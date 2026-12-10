@@ -27,6 +27,7 @@
   import { resolve } from "$app/paths";
   import { IconEye } from "@tabler/icons-svelte";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+  import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 
   let cursorX = $state(0);
   let cursorY = $state(0);
@@ -48,6 +49,8 @@
     return `transform: translate(${lassoManager.dragOffsetX * z}px, ${lassoManager.dragOffsetY * z}px);`;
   });
   const clip = $derived(canvasManager.sheet);
+  /** The zoom writing box strip is drawn (a view-only guest never gets it). */
+  const stripOpen = $derived(zoomBoxManager.open && !collabManager.isViewOnlyTab(tabManager.tab));
 
   // The stroke being drawn; a shape (an arrow, axes) may be several.
   const preview = $derived(
@@ -245,9 +248,13 @@
   <ViewControls />
   <PageRail />
 {:else}
+  <!-- Bottom left, where "Hide toolbars" sits; above the zoom writing box strip when it is open. -->
   <button
     data-ui="true"
-    class="fixed top-3 right-3 z-30 w-11 h-11 grid place-items-center rounded-2xl bg-base-1/75 backdrop-blur-md shadow-lg border border-content-1/10 text-content-2 hover:text-content-1 hover:bg-base-1 active:scale-90 transition-all"
+    class={[
+      "fixed left-3 z-30 w-11 h-11 grid place-items-center rounded-2xl bg-base-1/75 backdrop-blur-md shadow-lg border border-content-1/10 text-content-2 hover:text-content-1 hover:bg-base-1 active:scale-90 transition-all",
+      stripOpen ? "bottom-[calc(clamp(210px,32vh,340px)_+_0.75rem)]" : "bottom-3",
+    ]}
     onclick={() => canvasManager.toggleFocusMode()}
     aria-label="Show toolbars"
     title="Show toolbars (Ctrl+Shift+H)"
