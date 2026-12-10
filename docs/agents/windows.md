@@ -49,6 +49,9 @@ does not apply. The audience draws the page once into a cached canvas
 frame. It redraws the cache on a page or patch, state, size or scale change,
 a loaded image or font, or a view move in Follow; a view move in Fit repaints
 nothing. The editor copies laser points incrementally (`laserManager.plainStrokes`).
+The cached canvas must stay CPU-backed (`willReadFrequently`): filling a dense
+page on a GPU canvas lost the context on Intel graphics, which restarts
+WebView2's GPU process and flashes every window.
 Fit/Follow, Freeze and Blank live in `PresenterBar`. The laser tool is never
 saved. On Wayland the compositor decides where the window opens.
 Later: iPad/Android external displays need a native plugin (UIScene external

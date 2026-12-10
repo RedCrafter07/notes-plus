@@ -121,7 +121,10 @@
     const b = (backdrop ??= document.createElement("canvas"));
     if (b.width !== c.width) b.width = c.width;
     if (b.height !== c.height) b.height = c.height;
-    const ctx = b.getContext("2d");
+    // A CPU canvas, like the editor's ink cache: filling a dense page on a GPU
+    // canvas lost the context on Intel graphics, and every restart of the GPU
+    // process flashes both windows.
+    const ctx = b.getContext("2d", { willReadFrequently: true });
     if (!ctx) return b;
 
     // The context keeps the last draw's transform while the size stays.
