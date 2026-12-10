@@ -1,8 +1,10 @@
 import { encodeCanvas } from "#lib/util/encode.ts";
 import type { NoteData, Page } from "#lib/tauri/bindings.ts";
-import { boundsFromRect, padBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
+import { boundsFromRect, boundsIntersect, padBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } from "../pageFormats";
-import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
+import { hasPatternLayer, hasPdfLayer, isContentLayer, isPatternLayer, isPdfLayer } from "../layers";
+import { blockBounds } from "../blocks";
+import { renderFault } from "./renderCheck";
 import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { FULL_IMAGES, imagesFor, sizedImages, type ImageSet } from "./images";
@@ -85,7 +87,9 @@ export async function renderArea(
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width));
   canvas.height = Math.max(1, Math.round(height));
-  const ctx = canvas.getContext("2d");
+  // A CPU canvas: a GPU one dropped every draw call now and then on the author's
+  // machine, so a render came back blank and was cached or saved as such.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
 
   // A plain colour covers the output; paper paints its own sheet below.
@@ -139,24 +143,25 @@ export async function renderArea(
 }
 
 /**
- * Renders a whole page (paper, background and all visible layers) onto a new
- * canvas. Used for thumbnails, previews and export, so all of them match the
- * editor exactly.
+ * The area `renderPage` draws: the page's area, or for a thumbnail/preview
+ * (`maxSize`) the top of a very tall endless page instead of a sliver of it.
  */
-export async function renderPage(
-  page: Page,
-  assets: Assets,
-  { scale, maxSize, invertBackground, smallImages = false }: RenderOptions = {},
-): Promise<HTMLCanvasElement | null> {
+function drawnArea(page: Page, maxSize?: number): ContentBounds | null {
   let area = pageArea(page);
   if (!area) return null;
-
-  // For thumbnails/previews (`maxSize`), keep very tall endless pages legible
-  // by showing their top portion instead of shrinking width to a sliver.
   if (maxSize && isEndless(page) && area.height > area.width * 2) {
     area = boundsFromRect(area.min.x, area.min.y, area.width, area.width * 2);
   }
+  return area;
+}
 
+/** Draws `area` of `page` at `scale`, or at `maxSize` pixels on its longest edge. */
+function drawPage(
+  page: Page,
+  assets: Assets,
+  area: ContentBounds,
+  { scale, maxSize, invertBackground, smallImages = false }: RenderOptions,
+): Promise<HTMLCanvasElement | null> {
   const k = maxSize ? maxSize / Math.max(area.width, area.height) : (scale ?? 1);
   return renderArea(page, assets, area, {
     width: area.width * k,
@@ -166,19 +171,97 @@ export async function renderPage(
   });
 }
 
+/**
+ * Renders a whole page (paper, background and all visible layers) onto a new
+ * canvas. Used for thumbnails, previews and export, so all of them match the
+ * editor exactly.
+ */
+export async function renderPage(
+  page: Page,
+  assets: Assets,
+  options: RenderOptions = {},
+): Promise<HTMLCanvasElement | null> {
+  const area = drawnArea(page, options.maxSize);
+  return area ? drawPage(page, assets, area, options) : null;
+}
+
+/** A render with whether it is still blank after every try (see `renderPageChecked`). */
+export interface CheckedRender {
+  canvas: HTMLCanvasElement;
+  /**
+   * Blank even after the retries. Show it if there is nothing better, but do
+   * not cache it or store it: the next use draws the page again.
+   */
+  suspect: boolean;
+}
+
+/** Draws a blank thumbnail or preview again, this many times in all (the first draw included). */
+const RENDER_TRIES = 3;
+
+/** Whether a visible drawing layer has a block on `area`: ink this render should show. */
+function inkInArea(page: Page, area: ContentBounds): boolean {
+  return page.layers.some(
+    (l) =>
+      l.visible &&
+      isContentLayer(l) &&
+      plainBlocks(l.blocks).some((b) => {
+        const bounds = blockBounds(b);
+        return !!bounds && boundsIntersect(bounds, area);
+      }),
+  );
+}
+
+/**
+ * `renderPage` for a thumbnail or the stored preview (`maxSize`), checked by
+ * `renderFault` (renderCheck.ts). A blank draw is drawn again, up to
+ * `RENDER_TRIES` times. Ink is expected only where a block lands in the area
+ * drawn, so ink outside the sheet does not make a page look blank.
+ */
+export async function renderPageChecked(
+  page: Page,
+  assets: Assets,
+  options: RenderOptions & { maxSize: number },
+): Promise<CheckedRender | null> {
+  const area = drawnArea(page, options.maxSize);
+  if (!area) return null;
+  const expectInk = inkInArea(page, area);
+
+  let canvas: HTMLCanvasElement | null = null;
+  for (let attempt = 1; attempt <= RENDER_TRIES; attempt++) {
+    canvas = await drawPage(page, assets, area, options);
+    if (!canvas) return null;
+    if (!blankRender(canvas, expectInk)) return { canvas, suspect: false };
+    if (import.meta.env.DEV) console.warn("[thumbnail] blank render, retrying");
+  }
+  return { canvas: canvas!, suspect: true };
+}
+
+/** Whether `canvas` fails `renderFault`. A canvas that cannot be read is not judged. */
+function blankRender(canvas: HTMLCanvasElement, expectInk: boolean): boolean {
+  try {
+    const { width, height } = canvas;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+    return renderFault({ data, width, height, opaque: true, expectInk }) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Longest edge of the preview stored in each file, in pixels. */
 const PREVIEW_SIZE = 360;
 
 /**
  * A PNG data URL of the note's first page, stored in the file so the explorer
- * can show it without opening the note. `null` for an empty infinite page.
+ * can show it without opening the note. `null` for an empty infinite page,
+ * and for a page still blank after retries: a blank one is never stored.
  * Never throws: a missing preview must not stop a save.
  */
 export async function notePreview(note: NoteData, assets: Assets): Promise<string | null> {
   try {
     const page = note.content.pages[0];
-    const canvas = page && (await renderPage(page, assets, { maxSize: PREVIEW_SIZE }));
-    return canvas ? await encodeCanvas(canvas) : null;
+    const rendered = page && (await renderPageChecked(page, assets, { maxSize: PREVIEW_SIZE }));
+    if (!rendered || rendered.suspect) return null;
+    return await encodeCanvas(rendered.canvas);
   } catch {
     return null;
   }

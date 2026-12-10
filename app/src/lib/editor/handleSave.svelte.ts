@@ -49,6 +49,10 @@ function preview(tab: Tab, note: NoteData, quick: boolean) {
   if (last && quick && Date.now() - last.at < QUICK_PREVIEW_MAX_AGE) return last.image;
   const image = notePreview(note, sessionAssets(tab.assets));
   previews.set(tab, { key, image, at: Date.now() });
+  // A null (a blank draw) is not kept, so the next save draws the page again.
+  void image.then((v) => {
+    if (v === null && previews.get(tab)?.image === image) previews.delete(tab);
+  });
   return image;
 }
 

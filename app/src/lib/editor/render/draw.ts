@@ -193,7 +193,8 @@ export function drawLayer(
   scratch ??= document.createElement("canvas");
   if (scratch.width !== width) scratch.width = width;
   if (scratch.height !== height) scratch.height = height;
-  const s = scratch.getContext("2d")!;
+  // A CPU canvas, as in renderArea: a dropped highlighter layer would look like a blank render.
+  const s = scratch.getContext("2d", { willReadFrequently: true })!;
   s.resetTransform();
   s.clearRect(0, 0, width, height);
   s.setTransform(ctx.getTransform());

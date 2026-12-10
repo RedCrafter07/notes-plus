@@ -37,7 +37,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { encodeCanvas } from "#lib/util/encode.ts";
-  import { renderPage } from "#lib/editor/render/page.ts";
+  import { renderPageChecked } from "#lib/editor/render/page.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import type { Assets } from "#lib/editor/assets.ts";
 
@@ -77,13 +77,14 @@
     const snapshot = page;
     const render = () => {
       request = thumbQueue.request(snapshot, depsKey(d), async () => {
-        const canvas = await renderPage(snapshot, assets ?? contentManager.assets, {
+        const rendered = await renderPageChecked(snapshot, assets ?? contentManager.assets, {
           maxSize,
           smallImages: true,
         });
-        const next = canvas ? await encodeCanvas(canvas) : undefined;
+        const next = rendered ? await encodeCanvas(rendered.canvas) : undefined;
         // Cached even if this thumbnail has left the view: the work is done.
-        cache.set(snapshot, { deps: d, src: next });
+        // A blank render is shown but not cached, so the next view draws it again.
+        if (!rendered?.suspect) cache.set(snapshot, { deps: d, src: next });
         return next;
       });
       request.promise.then((next) => {
