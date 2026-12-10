@@ -24,11 +24,13 @@
   // As tall as the tab bar's other buttons, so the bar reads as one row.
   const btn =
     "w-9 sm:w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all";
+  // The same icon size as the tab bar's other buttons (Tabs.svelte BAR_ICON).
+  const BAR_ICON = 20;
 </script>
 
 <div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label="Window">
   <button class="{btn} hover:bg-overlay/30" onclick={() => platformWindow.minimize()} aria-label="Minimise" title="Minimise">
-    <IconMinus size={18} />
+    <IconMinus size={BAR_ICON} />
   </button>
   <button
     class="{btn} hover:bg-overlay/30"
@@ -37,9 +39,9 @@
     title={maximized ? "Restore" : "Maximise"}
   >
     {#if maximized}
-      <IconCopy size={16} class="-scale-x-100" />
+      <IconCopy size={BAR_ICON} class="-scale-x-100" />
     {:else}
-      <IconSquare size={15} />
+      <IconSquare size={BAR_ICON} />
     {/if}
   </button>
   <button
@@ -48,6 +50,6 @@
     aria-label="Close"
     title="Close"
   >
-    <IconX size={18} />
+    <IconX size={BAR_ICON} />
   </button>
 </div>

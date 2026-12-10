@@ -136,6 +136,9 @@
     return items;
   }
 
+  /** Icon size for every button in the bar, the same as the notification bell. */
+  const BAR_ICON = 20;
+
   /** Pixels a tab is dragged down, out of the bar, to move it into a new window. */
   const TEAR_OFF = 48;
 
@@ -193,7 +196,7 @@
     title="Home"
     aria-label="Home"
   >
-    <IconHome />
+    <IconHome size={BAR_ICON} />
   </button>
   <button
     class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10"
@@ -201,7 +204,7 @@
     aria-label="Quick open"
     title="Quick open: pages, notebooks, commands (Ctrl+K)"
   >
-    <IconSearch />
+    <IconSearch size={BAR_ICON} />
   </button>
   <div
     id="tab-bar"
@@ -262,7 +265,7 @@
               await handleSave(false);
             }}
           >
-            <IconDeviceFloppy />
+            <IconDeviceFloppy size={BAR_ICON} />
           </button>
         {/if}
         <button
@@ -274,7 +277,7 @@
             tabManager.remove(i);
           }}
         >
-          <IconX />
+          <IconX size={BAR_ICON} />
         </button>
       </div>
     {/each}
@@ -289,9 +292,9 @@
     title="Pages and layers"
   >
     {#if editorComponents.rightBarOpen}
-      <IconNotebookOff />
+      <IconNotebookOff size={BAR_ICON} />
     {:else}
-      <IconNotebook />
+      <IconNotebook size={BAR_ICON} />
     {/if}
   </button>
   <button
@@ -303,7 +306,7 @@
     aria-label="Export"
     title="Export (Ctrl+E)"
   >
-    <IconFileExport />
+    <IconFileExport size={BAR_ICON} />
   </button>
   {#if capabilities.presenter}
   <button
@@ -321,7 +324,7 @@
     aria-label={presenter.active ? "Stop presenting" : "Present on a second screen"}
     title={presenter.active ? "Stop presenting (F5)" : "Present on a second screen (F5)"}
   >
-    {#if presenter.active}<IconPresentationOff />{:else}<IconPresentation />{/if}
+    {#if presenter.active}<IconPresentationOff size={BAR_ICON} />{:else}<IconPresentation size={BAR_ICON} />{/if}
   </button>
   {/if}
   <button
@@ -332,7 +335,7 @@
     aria-label="Notebook settings and export"
     title="Notebook settings and export"
   >
-    <IconSettings />
+    <IconSettings size={BAR_ICON} />
   </button>
   {/if}
   {/if}
@@ -350,7 +353,7 @@
       aria-label={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
       title={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
     >
-      <IconUsers />
+      <IconUsers size={BAR_ICON} />
       {#if collabManager.active && collabManager.peerList.length > 0}
         <span
           class="absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums bg-primary text-base-1"
@@ -371,7 +374,7 @@
       aria-label="Notifications"
       title="Notifications"
     >
-      <IconBell size={20} />
+      <IconBell size={BAR_ICON} />
       {#if popupManager.unreadPermanentCount > 0}
         <span
           class={[
