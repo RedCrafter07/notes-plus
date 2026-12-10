@@ -18,8 +18,10 @@ import {
   IconPlus,
   IconPresentation,
   IconRuler2,
+  IconSchool,
   IconSettings,
   IconStar,
+  IconEye,
   IconEyeOff,
   IconZoomInArea,
   IconZoomReset,
@@ -34,6 +36,7 @@ import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
+import { hideAllNotebookTape, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
 import {
   SETTINGS_JUMP_EVENT,
@@ -277,6 +280,27 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       when: "editor",
       enabled: () => editable() && !!lassoManager.selection,
       run: () => lassoManager.deleteSelection(),
+    },
+    {
+      id: "editor.study-mode",
+      label: "Study mode",
+      icon: IconSchool,
+      when: "editor",
+      run: () => canvasManager.toggleStudyMode(),
+    },
+    {
+      id: "editor.reveal-all-tape",
+      label: "Reveal all tape",
+      icon: IconEye,
+      when: "editor",
+      run: () => revealAllNotebookTape(),
+    },
+    {
+      id: "editor.hide-all-tape",
+      label: "Hide all tape",
+      icon: IconEyeOff,
+      when: "editor",
+      run: () => hideAllNotebookTape(),
     },
     ...TOOL_KEYS.map(
       ([key, tool]): CommandDef => ({

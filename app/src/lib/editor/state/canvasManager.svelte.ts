@@ -203,7 +203,8 @@ class CanvasManager {
       $effect(() => {
         const next = {
           // A barrel-button lasso is temporary: remember the tool under it.
-          tool: this.#returnTo ?? this.#tool,
+          // Study mode is not remembered: the tool it came from is.
+          tool: this.#returnTo ?? (this.#tool === "study" ? this.#previousTool : this.#tool),
           colors: $state.snapshot(this.colors),
           sizes: $state.snapshot(this.sizes),
           eraserMode: this.eraserMode,
@@ -797,7 +798,8 @@ class CanvasManager {
       else if (tool === "lasso") lassoManager.isSelecting = true;
       if (this.#tool === "text") textEditor.commit();
 
-      this.#previousTool = prev;
+      // Study mode is left by going back, so it is never the tool to go back to.
+      if (prev !== "study") this.#previousTool = prev;
       this.#tool = tool;
     });
   }
@@ -808,6 +810,12 @@ class CanvasManager {
 
   public switchToLastTool() {
     this.tool = this.#previousTool;
+  }
+
+  /** Study mode on or off; off returns to the tool that was in use before it. */
+  public toggleStudyMode() {
+    if (this.#tool === "study") this.switchToLastTool();
+    else this.tool = "study";
   }
 
   /** Swaps between the two tool ids from the settings (see `nextTwoTools`). */

@@ -11,6 +11,8 @@ import { rulerManager } from "./state/rulerManager.svelte";
 import type { Similarity } from "./blocks";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { isSelectionTap } from "./selectionTap";
+import { plainPage } from "./plain.svelte";
+import { isRevealTap, REVEAL_TAP_MOVE, toggleRevealAt } from "#lib/study/reveal.ts";
 
 const ZOOM_STEP = 1.1;
 
@@ -186,7 +188,11 @@ export function canvasController(
   }
 
   function touchUp(e: PointerEvent) {
-    if (fingerInk?.id === e.pointerId) {
+    // Read before the lift changes them: a finger that drew, or took part in
+    // a gesture, never reveals a tape with its tap.
+    const drewStroke = fingerInk?.id === e.pointerId;
+    const inGesture = gestureTarget !== undefined;
+    if (drewStroke) {
       if (e.type === "pointercancel") cancelInk();
       else endInk(e);
     }
@@ -216,9 +222,29 @@ export function canvasController(
     if (activeTouch.size > 0 || !tap) return;
 
     // All fingers lifted: was it a quick multi-finger tap?
-    const quick = e.timeStamp - tap.start < TAP_MAX_MS && tap.travel <= TAP_MAX_MOVE;
+    const duration = e.timeStamp - tap.start;
+    const quick = duration < TAP_MAX_MS && tap.travel <= TAP_MAX_MOVE;
     if (quick && tap.fingers === 2) tabManager.undo();
     else if (quick && tap.fingers === 3) tabManager.redo();
+    // A quick one-finger tap reveals the tape under it, in any tool, unless
+    // the finger drew (touch_draw) or moved the ruler or a selection.
+    else if (
+      tap.fingers === 1 &&
+      e.type === "pointerup" &&
+      !drewStroke &&
+      !inGesture &&
+      isRevealTap(tap.travel, duration)
+    ) {
+      const at = tap.origin.get(e.pointerId);
+      if (at) {
+        toggleRevealAt(
+          tabManager.tab,
+          plainPage(contentManager.page),
+          pageAt(at),
+          REVEAL_TAP_MOVE / contentManager.zoom,
+        );
+      }
+    }
     tap = undefined;
   }
 
@@ -309,7 +335,9 @@ export function canvasController(
 
   /** A pen, mouse or drawing finger starts a gesture with the tool. */
   function startInk(e: PointerEvent, held?: Tool) {
-    if (collabManager.isViewOnlyTab(tabManager.tab)) return;
+    // A view-only guest changes nothing, so only study mode (which reveals
+    // tape, a view change) may start here.
+    if (collabManager.isViewOnlyTab(tabManager.tab) && (held ?? canvasManager.tool) !== "study") return;
     // Scroll mode: landing on another page in the column makes that page
     // current first, so the stroke goes onto it.
     const landed = canvasManager.pageAt(pageAt(e));

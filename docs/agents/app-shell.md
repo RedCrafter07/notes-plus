@@ -21,7 +21,7 @@ Buttons in the host chrome come from **slots** the same way
 in `AppShell`): `sidebarItems` is the whole dashboard sidebar except
 Collapse (`bottom` items sit at the foot, `badge` and `visible` are
 getters), and `toolbarItems` are the action buttons after the tools in the
-editor's main bar (paste, ruler, finger drawing). Items sort by `order`
+editor's main bar (paste, ruler, finger drawing, study mode). Items sort by `order`
 (built-ins in steps of 10, default 1000, `slots/order.ts`, tested); an id
 registered again replaces the earlier item. New buttons of that kind go
 into a slot, not into the markup.

@@ -36,7 +36,8 @@
   import { canvasManager } from "./state/canvasManager.svelte";
   import { textEditor } from "./state/textEditor.svelte";
   import { live, toolbarItems } from "#lib/slots/slots.svelte.ts";
-  import { TOOL_IDS, toolDef, type Tool } from "./tools/registry";
+  import { TOOL_BUTTONS, toolDef, type Tool } from "./tools/registry";
+  import { hideAllNotebookTape, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
   import { formatSize } from "#lib/util/format.ts";
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
@@ -173,6 +174,9 @@
   const btn = `${btnBase} ${btnIdle}`;
   const btnOn = (active: boolean) =>
     `${btnBase} ${active ? "bg-primary text-base-1" : btnIdle}`;
+  /** A secondary text button (STYLE.md), for actions with words rather than an icon. */
+  const textBtn =
+    "h-10 px-3 shrink-0 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
   const def = $derived(toolDef(canvasManager.tool));
   /** The active tool's swatches (pen/text share one set, highlighter has its own). */
@@ -231,7 +235,9 @@
   let fillOpen = $state(false);
   let fontOpen = $state(false);
   /** The active tool has something to set (the laser has nothing). */
-  const hasOptions = $derived(!!palette || !!def.size || canvasManager.tool === "lasso");
+  const hasOptions = $derived(
+    !!palette || !!def.size || canvasManager.tool === "lasso" || canvasManager.tool === "study",
+  );
 
   function selectTool(t: Tool) {
     canvasManager.tool = t;
@@ -539,7 +545,7 @@
 
     {@render sep()}
 
-    {#each TOOL_IDS as id (id)}
+    {#each TOOL_BUTTONS as id (id)}
       {@const t = toolDef(id)}
       {@const active = canvasManager.tool === id}
       <button
@@ -722,6 +728,24 @@
             </button>
           {/each}
           {@render sep()}
+        {/if}
+
+        {#if canvasManager.tool === "study"}
+          <!-- Whole notebook, not just this page: study mode reveals and covers tape in every page. -->
+          <button
+            class={textBtn}
+            onclick={revealAllNotebookTape}
+            title="Reveal every tape in this notebook"
+          >
+            Reveal all
+          </button>
+          <button
+            class={textBtn}
+            onclick={hideAllNotebookTape}
+            title="Cover every tape in this notebook again"
+          >
+            Hide all
+          </button>
         {/if}
 
         {#if canvasManager.tool === "eraser"}

@@ -5,6 +5,7 @@ import {
   IconLasso,
   IconPencil,
   IconPointer,
+  IconSchool,
   IconTriangleSquareCircle,
   IconTypography,
 } from "@tabler/icons-svelte";
@@ -12,6 +13,7 @@ import { eraser } from "./eraser";
 import { lasso } from "./lassoHandlers";
 import { highlighter, pen } from "./pen";
 import { shape } from "./shapeHandlers";
+import { study } from "./studyHandlers";
 import { tape } from "./tapeHandlers";
 import { TAPE_COLORS } from "../tape";
 import { text } from "./textHandlers";
@@ -64,10 +66,12 @@ export interface ToolDef {
   /** Opacity of strokes drawn with this tool. */
   opacity?: number;
   /**
-   * A pointer that never draws or saves (the laser). Not offered as a tool
-   * to switch to, e.g. by the barrel button's two-tools double press.
+   * A pointer that never draws or saves (the laser, study mode). Not offered
+   * as a tool to switch to, e.g. by the barrel button's two-tools double press.
    */
   transient?: boolean;
+  /** Not one of the toolbar's tool buttons; reached another way (study mode's slot button). */
+  hidden?: boolean;
 }
 
 export const TOOLS = {
@@ -138,6 +142,14 @@ export const TOOLS = {
     handlers: laser,
     transient: true,
   },
+  study: {
+    label: "Study mode",
+    action: "Study",
+    icon: IconSchool,
+    handlers: study,
+    transient: true,
+    hidden: true,
+  },
 } as const satisfies Record<string, ToolDef>;
 
 export type Tool = keyof typeof TOOLS;
@@ -146,6 +158,9 @@ export const TOOL_IDS = Object.keys(TOOLS) as Tool[];
 
 /** The tools a user may switch to (not transient ones such as the laser). */
 export const SWITCHABLE_TOOLS = TOOL_IDS.filter((id) => !toolDef(id).transient);
+
+/** The tools the toolbar lists as buttons (not the hidden ones). */
+export const TOOL_BUTTONS = TOOL_IDS.filter((id) => !toolDef(id).hidden);
 
 export function toolDef(t: Tool): ToolDef {
   return TOOLS[t];

@@ -10,6 +10,7 @@ import {
   IconHome,
   IconPlus,
   IconRuler2,
+  IconSchool,
   IconSettings,
   IconUsers,
 } from "@tabler/icons-svelte";
@@ -138,6 +139,16 @@ export function registerBuiltinSlots(): () => void {
           : "Draw with a finger (one finger uses the tool, two fingers move and zoom)",
       active: () => settingsStore.store.touch_draw,
       run: () => updateSettings({ touch_draw: !settingsStore.store.touch_draw }),
+    },
+    {
+      // Study mode: taps reveal tape and nothing draws (tools/studyHandlers.ts).
+      id: "study",
+      order: 40,
+      label: "Study mode",
+      title: "Study mode: tap tape to reveal it or cover it again; drag to move around",
+      icon: IconSchool,
+      active: () => canvasManager.tool === "study",
+      run: () => canvasManager.toggleStudyMode(),
     },
   ]);
 

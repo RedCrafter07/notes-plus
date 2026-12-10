@@ -79,8 +79,15 @@ out unless asked. The lasso selection draws a selected tape covered. Reveal is
 per tab and never saved (`lib/study/tapeView.svelte.ts`). The tape tool
 (`tools/tapeHandlers.ts`) drags a strip or box, previewed in `TapeOverlay`; a
 tap on a tape toggles its reveal, and a lasso's "Cover with tape" covers the
-selection in one step (`lassoManager.coverWithTape`). Guests get neither, as
-the tool's gestures never start for a view-only tab.
+selection in one step (`lassoManager.coverWithTape`). Study mode
+(`tools/studyHandlers.ts`, `TOOLS.study`: transient and `hidden`, so it is not
+a toolbar tool button) draws nothing: a tap reveals or covers the tape under
+it, a drag pans, and its options bar reveals or covers every tape in the
+notebook (`lib/study/notebookTape.ts`). Study mode is entered from its toolbar
+slot button or the Quick Open command, and is not remembered as the startup
+tool. Reveal is pure view logic in `lib/study/reveal.ts`. A view-only guest
+may use only study mode, since it changes nothing; the tape tool never starts
+for a view-only tab.
 
 Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
 `ImageSet` (`render/images.ts`): the full-size cache, which the editor,
@@ -113,6 +120,9 @@ inline script in `app.html` cancels Safari gesture events, ctrl+wheel and
 splash pinches from the first paint (`lib/util/pageZoomGuard.ts` installs
 its own copy only when that is missing, and the root layout undoes an
 applied zoom with `resetPageZoom`), so only the note's own zoom changes the view.
+A quick one-finger tap with `touch_draw` off reveals the tape under it in any
+tool (`isRevealTap`: it moves at most 12 px and lifts within 300 ms), unless
+the touch moved the ruler or a selection.
 With `touch_draw` (hand button in the toolbar) one finger uses the tool like
 the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
 the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
