@@ -93,9 +93,12 @@ fn classify(error: &IndexError) -> ProblemKind {
             RnpfError::NewerVersion(_) => ProblemKind::NewerVersion,
             RnpfError::InvalidVersion => ProblemKind::UnknownVersion,
             RnpfError::ArchiveError(_) => ProblemKind::NotANote,
-            RnpfError::FileError(_) | RnpfError::InvalidPath | RnpfError::AssetsTooLarge => {
-                ProblemKind::Unreadable
-            }
+            // NoteTooLarge is a save's refusal: indexing never produces it. It
+            // sits with the size refusal, AssetsTooLarge.
+            RnpfError::FileError(_)
+            | RnpfError::InvalidPath
+            | RnpfError::AssetsTooLarge
+            | RnpfError::NoteTooLarge => ProblemKind::Unreadable,
             RnpfError::SerializationError(_)
             | RnpfError::InvalidFile
             | RnpfError::InvalidAsset

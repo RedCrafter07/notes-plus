@@ -17,7 +17,8 @@
 //!   CRC, and every attachment the new order uses is in a source.
 //!
 //! Errors (`RnpfError`) are for what a full save refuses too: a note over the
-//! page cap, an attachment in no source, an invalid attachment id.
+//! page cap, a note whose pages are over the size limit (`NoteTooLarge`), an
+//! attachment in no source, an invalid attachment id.
 //!
 //! The new file is written beside the note and renamed over it
 //! (`io::atomic`), so the note is either the old one or the new one.
@@ -37,7 +38,7 @@ use zip::{ZipWriter, result::ZipError};
 use crate::{
     io::{
         archive::{
-            self, AssetFile, DATA, MAX_PAGE_ENTRY_BYTES, MAX_SMALL_ENTRY_BYTES, PREVIEW, Rnpf,
+            self, AssetFile, DATA, MAX_SMALL_ENTRY_BYTES, PAGE_LIMITS, PREVIEW, PageLimits, Rnpf,
             RnpfError, TEXT,
         },
         atomic::atomic_replace,
@@ -165,6 +166,18 @@ impl Rnpf {
         files: &BTreeMap<String, AssetFile>,
         before_replace: impl FnOnce(&BTreeSet<String>) -> Result<(), RnpfError>,
     ) -> Result<SaveOutcome, RnpfError> {
+        Self::save_pages_limited(path, save, files, before_replace, PAGE_LIMITS)
+    }
+
+    /// `save_pages_with` with the page limit given, so a test can save over a
+    /// small one.
+    pub(crate) fn save_pages_limited(
+        path: &Path,
+        save: &PagesSave,
+        files: &BTreeMap<String, AssetFile>,
+        before_replace: impl FnOnce(&BTreeSet<String>) -> Result<(), RnpfError>,
+        limits: PageLimits,
+    ) -> Result<SaveOutcome, RnpfError> {
         // A note over the cap is refused, as a full save refuses it.
         manifest::check_page_count(save.page_order.len()).map_err(RnpfError::DamagedPages)?;
         let preview = save
@@ -175,7 +188,7 @@ impl Rnpf {
             .map(|(_, bytes)| bytes);
 
         let tmp_path = archive::tmp_path_for(path);
-        let written = write_new_file(path, &tmp_path, save, files, preview.as_deref()).and_then(
+        let written = write_new_file(path, &tmp_path, save, files, preview.as_deref(), limits).and_then(
             |(revision, used)| {
                 before_replace(&used).map_err(Stop::Error)?;
                 atomic_replace(&tmp_path, path)
@@ -205,13 +218,14 @@ fn write_new_file(
     save: &PagesSave,
     files: &BTreeMap<String, AssetFile>,
     preview: Option<&[u8]>,
+    limits: PageLimits,
 ) -> Result<(String, BTreeSet<String>), Stop> {
     let (old, manifest) = open_old(path)?;
     if manifest.revision != save.expected_revision {
         return Err(NeedsFull::RevisionChanged.into());
     }
     let plan = plan_order(&save.page_order, &save.changed, &manifest)?;
-    let text = new_text(&old, &manifest, &plan)?;
+    let (text, page_budget) = new_text(&old, &manifest, &plan, limits)?;
     let used = used_assets(&plan);
     check_asset_sources(&old, &used, files)?;
     let prepared = Prepared { plan, text, used };
@@ -221,7 +235,8 @@ fn write_new_file(
         .create_new(true)
         .open(tmp_path)
         .map_err(RnpfError::from)?;
-    let revision = write_partial(file, &old, save, &prepared, files, preview).map_err(Stop::from)?;
+    let revision = write_partial(file, &old, save, &prepared, files, preview, page_budget)
+        .map_err(Stop::from)?;
     Ok((revision, prepared.used))
 }
 
@@ -297,15 +312,29 @@ fn plan_order<'a>(
 /// The searchable text of every page of the new order. A changed page's comes
 /// from its content. An unchanged one's comes from the old `text` entry, where
 /// that covers the page; otherwise the page is parsed from its own entry. Every
-/// unchanged entry is read on the way, which checks its CRC.
-fn new_text(old: &Rnpf, manifest: &Manifest, plan: &[Planned]) -> Result<NoteText, NeedsFull> {
+/// unchanged entry is read on the way, which checks its CRC, and its bytes are
+/// taken off the page budget. Returns the text and what the budget has left
+/// for the changed pages.
+fn new_text(
+    old: &Rnpf,
+    manifest: &Manifest,
+    plan: &[Planned],
+    limits: PageLimits,
+) -> Result<(NoteText, u64), Stop> {
     let mut known = aligned_text(read_text(old)?, manifest);
+    let mut budget = limits.total;
     let mut pages = Vec::with_capacity(plan.len());
     for item in plan {
         match item {
             Planned::Changed(page) => pages.push(PageText::from_page(page)),
             Planned::Kept(page_ref) => {
-                let bytes = read_unchanged(old, page_ref)?;
+                // Read against the whole limit, not what is left: an entry that
+                // does not fit the rest is then counted below as NoteTooLarge,
+                // not reported as damage.
+                let bytes = read_unchanged(old, page_ref, limits.total)?;
+                budget = budget
+                    .checked_sub(bytes.len() as u64)
+                    .ok_or(RnpfError::NoteTooLarge)?;
                 match known.remove(&page_ref.id) {
                     Some(text) => pages.push(text),
                     None => {
@@ -317,7 +346,7 @@ fn new_text(old: &Rnpf, manifest: &Manifest, plan: &[Planned]) -> Result<NoteTex
             }
         }
     }
-    Ok(NoteText { pages })
+    Ok((NoteText { pages }, budget))
 }
 
 fn read_text(old: &Rnpf) -> Result<Option<NoteText>, NeedsFull> {
@@ -345,8 +374,8 @@ fn aligned_text(text: Option<NoteText>, manifest: &Manifest) -> HashMap<String, 
 
 /// An unchanged page's entry, read through the zip reader so its CRC is
 /// checked. The page is not parsed here: the checksum is what a raw copy needs.
-fn read_unchanged(old: &Rnpf, page_ref: &PageRef) -> Result<Vec<u8>, NeedsFull> {
-    old.read_entry(&page_ref.entry, MAX_PAGE_ENTRY_BYTES)
+fn read_unchanged(old: &Rnpf, page_ref: &PageRef, limit: u64) -> Result<Vec<u8>, NeedsFull> {
+    old.read_entry(&page_ref.entry, limit)
         .map_err(|e| match e {
             RnpfError::ArchiveError(ZipError::FileNotFound) => {
                 NeedsFull::MissingEntry(page_ref.entry.clone())
@@ -405,6 +434,7 @@ fn write_partial(
     prepared: &Prepared,
     files: &BTreeMap<String, AssetFile>,
     preview: Option<&[u8]>,
+    page_budget: u64,
 ) -> Result<String, RnpfError> {
     let mut zip = ZipWriter::new(file);
     Rnpf::write_vec(&mut zip, "meta", &save.meta)?;
@@ -416,7 +446,7 @@ fn write_partial(
         |id, zip, options| archive::write_loose_file(files, id, zip, options),
         Some(old),
     )?;
-    let pages = write_page_entries(&mut zip, old, &prepared.plan)?;
+    let pages = write_page_entries(&mut zip, old, &prepared.plan, page_budget)?;
 
     let revision = Uuid::new_v4().to_string();
     let new_manifest = Manifest {
@@ -439,18 +469,24 @@ fn write_partial(
 
 /// The page entries of the new file, in the new order. A changed page is
 /// written under a new entry name. An unchanged one is copied raw under the
-/// name it has, so the bytes are the ones that were checked.
+/// name it has, so the bytes are the ones that were checked. `budget` is what
+/// the unchanged pages leave of the limit: the changed pages' JSON must fit it.
 fn write_page_entries<W: Write + Seek>(
     zip: &mut ZipWriter<W>,
     old: &Rnpf,
     plan: &[Planned],
+    mut budget: u64,
 ) -> Result<Vec<PageRef>, RnpfError> {
     let mut refs = Vec::with_capacity(plan.len());
     for item in plan {
         match item {
             Planned::Changed(page) => {
                 let entry = manifest::new_page_entry();
-                Rnpf::write_vec(zip, &entry, *page)?;
+                let json = serde_json::to_vec(*page)?;
+                budget = budget
+                    .checked_sub(json.len() as u64)
+                    .ok_or(RnpfError::NoteTooLarge)?;
+                Rnpf::write_bytes(zip, &entry, &json)?;
                 refs.push(PageRef {
                     id: page.id.clone(),
                     entry,
@@ -1377,6 +1413,55 @@ mod tests {
         assert!(outcome.is_err(), "the replace is refused: {outcome:?}");
         assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
         assert_eq!(dir.temp_files(), 0, "the temp file is removed");
+    }
+
+    /// A partial save counts the pages it keeps as well as the ones it changes.
+    /// Over the limit by one byte it is an error, not a request for a full save,
+    /// and the note is left as it was. Exactly the limit saves, and reads back
+    /// at that limit; the reader refuses the same note one byte lower.
+    #[test]
+    fn a_partial_save_over_the_limit_is_refused_and_exact_limit_saves() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let kept = page("p0", vec![text_block("t0", &"k".repeat(3000))]);
+        let note = note_with(vec![kept.clone(), page("p1", vec![text_block("t1", "small")])]);
+        Rnpf::create_from_data(&path, &note, None, archive::AssetSources::NONE).unwrap();
+        let before = fs::read(&path).unwrap();
+        let revision = manifest_of(&path).revision;
+
+        // p0 is kept as it is; p1 is replaced by a page of its own size. Each
+        // fits the limit alone, together they do not.
+        let changed = page("p1", vec![text_block("t1", &"c".repeat(2000))]);
+        let kept_size = serde_json::to_vec(&kept).unwrap().len() as u64;
+        let changed_size = serde_json::to_vec(&changed).unwrap().len() as u64;
+        let total = kept_size + changed_size;
+        let request = save(&["p0", "p1"], vec![changed], &revision);
+
+        let err = Rnpf::save_pages_limited(
+            &path,
+            &request,
+            &BTreeMap::new(),
+            |_| Ok(()),
+            PageLimits { total: total - 1 },
+        )
+        .unwrap_err();
+        assert!(matches!(err, RnpfError::NoteTooLarge), "{err}");
+        assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
+        assert_eq!(dir.temp_files(), 0, "the new file is removed");
+
+        let outcome = Rnpf::save_pages_limited(
+            &path,
+            &request,
+            &BTreeMap::new(),
+            |_| Ok(()),
+            PageLimits { total },
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let saved = Rnpf::new(&path).unwrap();
+        assert_eq!(saved.read_pages(PageLimits { total }).unwrap().pages.len(), 2);
+        let err = saved.read_pages(PageLimits { total: total - 1 }).unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
     }
 
     /// A small generator with a fixed seed, so a failing run can be replayed.

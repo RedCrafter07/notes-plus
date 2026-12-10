@@ -58,6 +58,8 @@ fn get_error_message(e: AppError) -> String {
         AppError::Rnpf(RnpfError::InvalidAsset) => {
             "An attachment in the note is invalid.".into()
         }
+        // The note is fine and still on disk: do not call it corrupt.
+        AppError::Rnpf(e @ RnpfError::NoteTooLarge) => e.to_string(),
         AppError::Rnpf(_) => "The archive could not be opened and may be corrupt.".into(),
         AppError::Tauri(e) => format!("Internal event error: {e}"),
         AppError::Index(e) => match e {

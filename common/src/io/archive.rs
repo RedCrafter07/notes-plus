@@ -41,6 +41,10 @@ pub enum RnpfError {
     MissingAsset(String),
     #[error("The note's attachments are too large to read at once")]
     AssetsTooLarge,
+    /// A save whose pages would be over the size a file may hold. Refused
+    /// before the note is replaced, so the note is left as it was.
+    #[error("The note's pages are over the 256 MB limit. Remove some pages to save it.")]
+    NoteTooLarge,
     /// A page, or the list of pages, does not read back as the note it was
     /// saved as. The message says which.
     #[error("The note's pages are invalid: {0}")]
@@ -88,21 +92,19 @@ pub(crate) const DATA: &str = "data";
 const MAX_VERSION_BYTES: u64 = 64;
 pub(crate) const MAX_SMALL_ENTRY_BYTES: u64 = 16 * 1024 * 1024; // meta, state, text, preview, asset index, manifest
 const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data before v11, individual attachments
-/// One page as JSON. A page with thousands of strokes is a few MiB.
-pub(crate) const MAX_PAGE_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
-/// All pages of a note together: the cap the single `data` entry had before v11.
+/// The page JSON of a whole note, all pages together: what a read may
+/// decompress and a write may hold. A write over it is refused before the note
+/// is replaced, so a saved note always reads back.
 const MAX_PAGES_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 
-/// How much of the pages a read may decompress: each page's own cap, and the
-/// total the pages share. Tests pass smaller ones.
+/// How much page JSON a read or a write may hold, all pages together. Tests
+/// pass smaller ones.
 #[derive(Debug, Clone, Copy)]
-struct PageLimits {
-    per_page: u64,
-    total: u64,
+pub(crate) struct PageLimits {
+    pub(crate) total: u64,
 }
 
-const PAGE_LIMITS: PageLimits = PageLimits {
-    per_page: MAX_PAGE_ENTRY_BYTES,
+pub(crate) const PAGE_LIMITS: PageLimits = PageLimits {
     total: MAX_PAGES_TOTAL_BYTES,
 };
 
@@ -211,6 +213,18 @@ impl Rnpf {
         preview: Option<&str>,
         assets: AssetSources,
     ) -> Result<String, RnpfError> {
+        Self::create_from_data_limited(path, note_data, preview, assets, PAGE_LIMITS)
+    }
+
+    /// `create_from_data_revised` with the page limit given, so a test can
+    /// save over a small one.
+    pub(crate) fn create_from_data_limited(
+        path: &Path,
+        note_data: &NoteData,
+        preview: Option<&str>,
+        assets: AssetSources,
+        limits: PageLimits,
+    ) -> Result<String, RnpfError> {
         let tmp_path = tmp_path_for(path);
         let result = (|| -> Result<String, RnpfError> {
             // Scoped so both files are closed before the rename (Windows
@@ -233,6 +247,7 @@ impl Rnpf {
                 // Without a new preview, the note's own file keeps its old one.
                 // Another file (a copy, a version) has its own first page.
                 assets.archive == Some(path),
+                limits,
             )?;
             Ok(revision)
         })();
@@ -263,6 +278,7 @@ impl Rnpf {
             |id, zip, options| write_loose_bytes(assets, id, zip, options),
             None,
             false,
+            PAGE_LIMITS,
         )
         .map(|(writer, _)| writer)
     }
@@ -284,6 +300,7 @@ impl Rnpf {
             |id, zip, options| write_loose_bytes(assets, id, zip, options),
             Some(source),
             true,
+            PAGE_LIMITS,
         )
         .map(|(writer, _)| writer)
     }
@@ -298,6 +315,7 @@ impl Rnpf {
         write_loose: F,
         source: Option<&Rnpf<R>>,
         keep_preview: bool,
+        limits: PageLimits,
     ) -> Result<(W, String), RnpfError>
     where
         W: Write + Seek,
@@ -313,7 +331,7 @@ impl Rnpf {
         Self::write_vec(&mut zip, "state", &note_data.state)?;
         Self::write_vec(&mut zip, TEXT, &NoteText::from_pages(&pages))?;
         Self::write_assets(&mut zip, &note_data.used_assets(), write_loose, source)?;
-        let revision = Self::write_pages(&mut zip, &pages)?;
+        let revision = Self::write_pages(&mut zip, &pages, limits)?;
         match preview {
             Some(url) => {
                 let (_, bytes) = decode_data_url(url)?;
@@ -390,6 +408,17 @@ impl Rnpf {
         file_name: &str,
         data: &T,
     ) -> Result<(), RnpfError> {
+        Self::write_bytes(zip, file_name, &serde_json::to_vec(data)?)
+    }
+
+    /// Writes `bytes` as the entry `file_name`, compressed as `write_vec` does.
+    /// A page is serialized once and written with this, so the bytes a write
+    /// counts against the limit are the bytes it stores.
+    pub(crate) fn write_bytes<W: Write + Seek>(
+        zip: &mut ZipWriter<W>,
+        file_name: &str,
+        bytes: &[u8],
+    ) -> Result<(), RnpfError> {
         #[cfg(not(target_arch = "wasm32"))]
         let method = CompressionMethod::Zstd;
         #[cfg(target_arch = "wasm32")]
@@ -397,7 +426,7 @@ impl Rnpf {
         let options = SimpleFileOptions::default().compression_method(method);
 
         zip.start_file(file_name, options)?;
-        zip.write_all(&serde_json::to_vec(data)?)?;
+        zip.write_all(bytes)?;
 
         Ok(())
     }
@@ -454,12 +483,22 @@ impl Rnpf {
 
     /// Writes every page as an entry of its own, then the manifest listing
     /// them. `pages` must have unique, non-empty ids (`repaired_pages`).
-    /// Returns the new manifest revision.
-    pub(crate) fn write_pages<W: Write + Seek>(zip: &mut ZipWriter<W>, pages: &[Page]) -> Result<String, RnpfError> {
+    /// Returns the new manifest revision. The pages' JSON, all together, must
+    /// fit `limits`: the reader counts the same bytes.
+    pub(crate) fn write_pages<W: Write + Seek>(
+        zip: &mut ZipWriter<W>,
+        pages: &[Page],
+        limits: PageLimits,
+    ) -> Result<String, RnpfError> {
+        let mut budget = limits.total;
         let mut refs = Vec::with_capacity(pages.len());
         for page in pages {
             let entry = manifest::new_page_entry();
-            Self::write_vec(zip, &entry, page)?;
+            let json = serde_json::to_vec(page)?;
+            budget = budget
+                .checked_sub(json.len() as u64)
+                .ok_or(RnpfError::NoteTooLarge)?;
+            Self::write_bytes(zip, &entry, &json)?;
             refs.push(PageRef {
                 id: page.id.clone(),
                 entry,
@@ -549,15 +588,15 @@ impl<R: Read + Seek> Rnpf<R> {
     }
 
     /// Reads a v11 note: the manifest, then each page entry in its order, with
-    /// the decompressed bytes held to `limits`.
-    fn read_pages(&self, limits: PageLimits) -> Result<Content, RnpfError> {
+    /// the decompressed bytes of all of them held to `limits`.
+    pub(crate) fn read_pages(&self, limits: PageLimits) -> Result<Content, RnpfError> {
         let manifest: Manifest = self.read_data(DATA, MAX_SMALL_ENTRY_BYTES)?;
         manifest::check(&manifest).map_err(RnpfError::DamagedPages)?;
 
         let mut budget = limits.total;
         let mut pages = Vec::with_capacity(manifest.pages.len());
         for page_ref in &manifest.pages {
-            let bytes = self.read_page_entry(page_ref, limits.per_page.min(budget))?;
+            let bytes = self.read_page_entry(page_ref, budget)?;
             budget -= bytes.len() as u64;
             pages.push(check_page(&bytes, page_ref)?);
         }
@@ -1730,8 +1769,10 @@ mod tests {
         assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("more than 10000 pages")), "{err}");
     }
 
+    /// One page may take the whole budget: there is no per-page share to run
+    /// out of first. The limit is passed in, so the page stays small.
     #[test]
-    fn a_page_over_its_size_limit_is_refused() {
+    fn one_page_may_take_the_whole_budget() {
         let dir = TempDir::new();
         let path = dir.0.join("note.rnpf");
         let mut note = NoteData::default();
@@ -1739,9 +1780,9 @@ mod tests {
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
 
         let archive = Rnpf::new(&path).unwrap();
-        let small = PageLimits { per_page: 1000, total: u64::MAX };
-        let err = archive.read_pages(small).unwrap_err();
-        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+        let size = serde_json::to_vec(&note.content.pages[0]).unwrap().len() as u64;
+        let whole = PageLimits { total: size };
+        assert_eq!(archive.read_pages(whole).unwrap().pages.len(), 1);
         assert_eq!(archive.read_pages(PAGE_LIMITS).unwrap().pages.len(), 1);
     }
 
@@ -1761,11 +1802,73 @@ mod tests {
             .iter()
             .map(|p| serde_json::to_vec(p).unwrap().len() as u64)
             .sum();
-        let exact = PageLimits { per_page: u64::MAX, total };
+        let exact = PageLimits { total };
         assert!(archive.read_pages(exact).is_ok(), "exactly the total fits");
 
-        let one_short = PageLimits { per_page: u64::MAX, total: total - 1 };
+        let one_short = PageLimits { total: total - 1 };
         let err = archive.read_pages(one_short).unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+    }
+
+    /// The pages of `note` as JSON, the way a write counts them.
+    fn pages_json_total(note: &NoteData) -> u64 {
+        note.content
+            .pages
+            .iter()
+            .map(|p| serde_json::to_vec(p).unwrap().len() as u64)
+            .sum()
+    }
+
+    /// A full save over the limit is refused before the note is replaced: the
+    /// old file is byte for byte as it was, with the same revision and no temp
+    /// file. Saving at exactly the limit works, and reads back at that limit;
+    /// one byte less refuses the same note on the read side too.
+    #[test]
+    fn a_full_save_over_the_limit_leaves_the_note_and_exact_limit_saves() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let old = three_page_note();
+        let files = three_page_files(&dir);
+        Rnpf::create_from_data(&path, &old, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let revision = Rnpf::new(&path).unwrap().revision().unwrap();
+
+        // Three pages, each about the same size: together they need `total`.
+        let mut bigger = three_page_note();
+        bigger.content.pages[1].background_text = Some("x".repeat(2000));
+        let total = pages_json_total(&bigger);
+
+        let err = Rnpf::create_from_data_limited(
+            &path,
+            &bigger,
+            None,
+            AssetSources::archive(&path),
+            PageLimits { total: total - 1 },
+        )
+        .unwrap_err();
+        assert!(matches!(err, RnpfError::NoteTooLarge), "{err}");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the note is as it was");
+        assert_eq!(Rnpf::new(&path).unwrap().revision().unwrap(), revision);
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
+
+        // Exactly the limit: saved, and read back at that limit.
+        Rnpf::create_from_data_limited(
+            &path,
+            &bigger,
+            None,
+            AssetSources::archive(&path),
+            PageLimits { total },
+        )
+        .unwrap();
+        let saved = Rnpf::new(&path).unwrap();
+        assert_eq!(saved.read_pages(PageLimits { total }).unwrap().pages.len(), 3);
+        // The reader counts the same bytes: one byte less refuses the note.
+        let err = saved.read_pages(PageLimits { total: total - 1 }).unwrap_err();
         assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
     }
 
