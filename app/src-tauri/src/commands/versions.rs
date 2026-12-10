@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use common::{
     io::{
         archive::{AssetSources, Rnpf, RnpfError},
+        atomic::atomic_replace,
         versions,
     },
     structs::data::Meta,
@@ -170,7 +171,7 @@ pub async fn restore_version(app: AppHandle, path: String, id: String) -> bool {
                     *m = current;
                     m.update_edited_at();
                 })?;
-                std::fs::rename(&tmp, path)?;
+                atomic_replace(&tmp, path)?;
                 Ok(())
             })();
             if restored.is_err() {

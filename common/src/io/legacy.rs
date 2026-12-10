@@ -109,7 +109,11 @@ pub fn upgrade_in_place(path: &Path) -> Result<bool, RnpfError> {
         return Ok(false);
     };
 
-    std::fs::copy(path, backup_path(path))?;
+    let backup = backup_path(path);
+    std::fs::copy(path, &backup)?;
+    // The backup must be on disk before the note is replaced below, or a power
+    // cut could leave the new note and an empty backup.
+    crate::io::atomic::sync_file(&backup)?;
     Rnpf::create_from_data(path, &note, None, AssetSources::NONE)?;
     Ok(true)
 }

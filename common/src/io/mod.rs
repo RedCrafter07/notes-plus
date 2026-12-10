@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod atomic;
 pub mod index;
 pub mod legacy;
 pub mod migrate;

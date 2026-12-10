@@ -19,6 +19,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::io::atomic::atomic_replace;
+
 const MINUTE_MS: i64 = 60 * 1000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
 const DAY_MS: i64 = 24 * HOUR_MS;
@@ -158,11 +160,18 @@ pub fn record_with_max_age(
         // Copied under a temporary name first, so a crash never leaves a
         // half-written version behind.
         let tmp = dir.join(format!("{saved_at}.{EXTENSION}.tmp"));
-        fs::copy(file, &tmp)?;
         // Copying may keep the note's own modification time; the copy's
         // says when the version was taken.
-        fs::File::options().write(true).open(&tmp)?.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(now.max(0) as u64))?;
-        fs::rename(&tmp, &target)?;
+        let copied = fs::copy(file, &tmp).and_then(|_| {
+            fs::File::options()
+                .write(true)
+                .open(&tmp)?
+                .set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(now.max(0) as u64))
+        });
+        if let Err(e) = copied.and_then(|()| atomic_replace(&tmp, &target)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
     }
     prune_with_max_age(dir, now, max_age_ms)?;
     Ok(due)

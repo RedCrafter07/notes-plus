@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::BTreeMap,
     ffi::OsString,
-    fs::{File, rename},
+    fs::File,
     io::{Read, Seek, Write},
     path::{Path, PathBuf},
 };
@@ -11,6 +11,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::SimpleFileOptions};
 
 use crate::{
+    io::atomic::atomic_replace,
     io::migrate::{CURRENT_VERSION, migrate_content, migrate_state, parse_version},
     io::search::NoteText,
     structs::data::{Content, FromToBin, Meta, NoteData, State},
@@ -198,7 +199,7 @@ impl Rnpf {
             Ok(())
         })();
 
-        if let Err(e) = result.and_then(|()| rename(&tmp_path, path).map_err(RnpfError::from)) {
+        if let Err(e) = result.and_then(|()| atomic_replace(&tmp_path, path).map_err(RnpfError::from)) {
             let _ = std::fs::remove_file(&tmp_path);
             return Err(e);
         }
