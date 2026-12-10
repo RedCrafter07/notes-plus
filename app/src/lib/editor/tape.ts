@@ -66,6 +66,9 @@ function makeTape(
   };
 }
 
+/** What the tape tool draws: a band along the drag, or the rectangle between its corners. */
+export type TapeShape = "strip" | "box";
+
 /**
  * The tape for a drag from `from` to `to`, or `undefined` for a drag shorter
  * than `TAPE_MIN_LENGTH`. A `strip` is `width` thick along the drag, flat
@@ -74,7 +77,7 @@ function makeTape(
 export function tapeFromDrag(
   from: Point2D,
   to: Point2D,
-  { shape, width, color }: { shape: "strip" | "box"; width: number; color: string },
+  { shape, width, color }: { shape: TapeShape; width: number; color: string },
 ): TapeBlock | undefined {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
@@ -141,6 +144,37 @@ export function tapeAt(page: Pick<Page, "layers">, p: Point2D, tolerance: number
   const tapes = pageTapes(page);
   for (let i = tapes.length - 1; i >= 0; i--) if (tapeNear(tapes[i], p, tolerance)) return tapes[i];
   return undefined;
+}
+
+/**
+ * What a tape-tool gesture from `from` to `to` does: a drag of
+ * `TAPE_MIN_LENGTH` or more makes a tape; a shorter one is a tap, which
+ * toggles the reveal of the tape under `from` and otherwise does nothing.
+ * `tolerance` is how far from a tape a tap still hits it (content units).
+ */
+export function tapeGesture(
+  page: Pick<Page, "layers">,
+  from: Point2D,
+  to: Point2D,
+  opts: { shape: TapeShape; width: number; color: string },
+  tolerance: number,
+): { kind: "create"; tape: TapeBlock } | { kind: "toggle"; tape: TapeBlock } | undefined {
+  const tape = tapeFromDrag(from, to, opts);
+  if (tape) return { kind: "create", tape };
+  const hit = tapeAt(page, from, tolerance);
+  return hit ? { kind: "toggle", tape: hit } : undefined;
+}
+
+/**
+ * The card ids of every tape in `pages`, hidden layers included. A tape that
+ * is pasted must not reuse one of these (see `pasteBlock`).
+ */
+export function tapeCardIds(pages: readonly Pick<Page, "layers">[]): Set<string> {
+  const ids = new Set<string>();
+  for (const page of pages)
+    for (const layer of page.layers)
+      for (const b of layer.blocks) if (b.type === "Tape") ids.add(b.card_id);
+  return ids;
 }
 
 /** The corners of a tape, clockwise from its top-left, in content units. */

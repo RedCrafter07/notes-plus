@@ -39,6 +39,7 @@ import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkCol
 import { nextTwoTools } from "../penButtons";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
+import type { TapeShape } from "../tape";
 import { along, pointOn, type EdgeLine } from "../ruler";
 import { rulerManager } from "./rulerManager.svelte";
 import { PRESSURE_THINNING } from "../pressure";
@@ -139,6 +140,10 @@ class CanvasManager {
   shapes = $state<Shape[]>();
   /** The figure the shape tool draws. */
   figure = $state<Figure>("rectangle");
+  /** What the tape tool draws: a strip along the drag, or a box. */
+  tapeShape = $state<TapeShape>("strip");
+  /** The tape tool's drag in progress, previewed in the tape overlay until it lifts. */
+  tapeDraft = $state<{ from: Point2D; to: Point2D }>();
   /** How new closed shapes (shape tool and hold-to-snap) are filled (fills.ts). */
   shapeFill = $state<ShapeFill>({ ...DEFAULT_FILL });
   /** A snapped closed shape as recognised, and where the pen was then. */
@@ -192,6 +197,7 @@ class CanvasManager {
     if (w.rotationLock !== undefined) lassoManager.rotationLock = w.rotationLock;
     if (w.figure) this.figure = w.figure;
     if (w.shapeFill) this.shapeFill = w.shapeFill;
+    if (w.tapeShape) this.tapeShape = w.tapeShape;
 
     $effect.root(() => {
       $effect(() => {
@@ -208,6 +214,7 @@ class CanvasManager {
           rotationLock: lassoManager.rotationLock,
           figure: this.figure,
           shapeFill: $state.snapshot(this.shapeFill),
+          tapeShape: this.tapeShape,
         };
         // Sliders change sizes many times a second; write once they settle.
         const timer = setTimeout(() => saveWorkspace(next), 500);

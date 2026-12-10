@@ -186,12 +186,31 @@ export function translateBlock(b: Block, dx: number, dy: number): Block {
 }
 
 /**
- * A copy with a fresh id, for duplicate/paste. A copy of a tape gets its own
+ * A copy with a fresh id, for duplicate. A copy of a tape gets its own
  * `card_id`: study progress belongs to one tape, not to every copy of it.
+ * (A paste is `pasteBlock`, which may keep a cut tape's card.)
  */
 export function cloneBlock(b: Block): Block {
   const c = translateBlock(b, 0, 0);
   return c.type === "Tape" ? { ...c, card_id: newId() } : c;
+}
+
+/**
+ * A pasted copy of `b`, moved by (dx, dy). A tape that was cut keeps its
+ * `card_id` when the note has no tape with it, so its study progress comes
+ * back with it. Any other copy, or a cut tape whose card the note still
+ * holds, gets a new card (`cardIdsInNote`, see `tapeCardIds`).
+ */
+export function pasteBlock(
+  b: Block,
+  dx: number,
+  dy: number,
+  { cut, cardIdsInNote }: { cut: boolean; cardIdsInNote: ReadonlySet<string> },
+): Block {
+  const c = translateBlock(b, dx, dy);
+  if (c.type !== "Tape") return c;
+  if (cut && !cardIdsInNote.has(c.card_id)) return c;
+  return { ...c, card_id: newId() };
 }
 
 /**

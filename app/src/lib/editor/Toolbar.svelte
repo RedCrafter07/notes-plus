@@ -14,6 +14,7 @@
     IconScribble,
     IconTypography,
     IconPhoto,
+    IconLine,
     IconRectangle,
     IconMathFunction,
     IconPlus,
@@ -50,6 +51,7 @@
   import FillPicker from "./FillPicker.svelte";
   import { TINT_OPACITY } from "./fills";
   import { toggleType } from "./lassoFilter";
+  import { TAPE_COLORS } from "./tape";
   import { fontLabel, TEXT_FONTS } from "./text";
   import type { TextAlign } from "#lib/tauri/bindings.ts";
 
@@ -684,6 +686,42 @@
               <Icon />
             </button>
           {/each}
+        {/if}
+
+        {#if canvasManager.tool === "tape"}
+          <!-- Strip (the default) or box, then the tape's fixed colours: not Settings swatches. -->
+          {#each [["strip", "Strip: drag a band, snapped flat", IconLine], ["box", "Box: drag a rectangle", IconRectangle]] as const as [shape, label, Icon] (shape)}
+            {@const active = canvasManager.tapeShape === shape}
+            <button
+              class={btnOn(active)}
+              onclick={() => (canvasManager.tapeShape = shape)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+            >
+              <Icon />
+            </button>
+          {/each}
+          {@render sep()}
+          {#each TAPE_COLORS as color (color)}
+            {@const active = color === canvasManager.color}
+            <button
+              class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
+              onclick={() => setColor(color)}
+              aria-label="Tape colour {color}"
+              aria-pressed={active}
+              title="Tape colour {color}"
+            >
+              <span
+                class={[
+                  "rounded-full transition-all border border-content-1/30 pointer-events-none",
+                  active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                ]}
+                style="background-color: {color};"
+              ></span>
+            </button>
+          {/each}
+          {@render sep()}
         {/if}
 
         {#if canvasManager.tool === "eraser"}

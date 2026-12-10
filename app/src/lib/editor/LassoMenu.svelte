@@ -2,6 +2,7 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import {
     IconArrowsDiagonal,
+    IconBandage,
     IconCopy,
     IconClipboard,
     IconColorPicker,
@@ -35,6 +36,9 @@
   import ColorPicker from "#lib/components/ColorPicker.svelte";
   import { untrack } from "svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+  import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { TAPE_COLORS } from "./tape";
   import FillPicker from "./FillPicker.svelte";
   import { IconBucketDroplet, IconPhoto } from "@tabler/icons-svelte";
   import { copySelectionImage } from "./export/export";
@@ -169,6 +173,9 @@
 
   // Drawing order within the layer (see arrange.ts).
   let arrangeOpen = $state(false);
+  /** A view-only guest of a live session cannot change the note, so no new tape either. */
+  const viewOnly = $derived(collabManager.isViewOnlyTab(tabManager.tab));
+
   const ARRANGE: { how: Arrange; label: string; icon: typeof IconStackFront }[] = [
     { how: "front", label: "Bring to front", icon: IconStackFront },
     { how: "forward", label: "Bring forward", icon: IconStackForward },
@@ -301,6 +308,17 @@
     >
       <IconCopy />
     </button>
+    {#if !viewOnly}
+      <button
+        class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={() => lassoManager.coverWithTape(canvasManager.colors.tape ?? TAPE_COLORS[0])}
+        aria-label="Cover with tape"
+        title="Cover with tape: one tape over the selection, on the active layer"
+      >
+        <IconBandage />
+      </button>
+    {/if}
     {@render sep()}
     <button
       class={[

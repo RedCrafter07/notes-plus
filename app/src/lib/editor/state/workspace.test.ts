@@ -34,6 +34,7 @@ describe("workspace", () => {
       rotationLock: true,
       figure: "axes-3d" as const,
       shapeFill: { mode: "custom" as const, color: "#89b4fa", opacity: 0.4 },
+      tapeShape: "box" as const,
     };
     saveWorkspace(w);
     expect(loadWorkspace()).toEqual(w);
@@ -54,6 +55,7 @@ describe("workspace", () => {
         rotationLock: "no",
         figure: "hexagon",
         shapeFill: { mode: "solid", color: "#000", opacity: 2 },
+        tapeShape: "circle",
       }),
     );
     expect(loadWorkspace()).toEqual({

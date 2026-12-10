@@ -30,6 +30,7 @@ import {
   translateBlock,
 } from "../blocks";
 import { applyImageCrop } from "../crop";
+import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
@@ -109,8 +110,9 @@ export class LassoManager {
   /** Ids of selected blocks; the canvas skips them and the overlay draws them. */
   selectedIds = $derived(new Set(selectionIds(this.selection)));
 
-  private getSelectionBoundingBox() {
-    if (!this.selection) return;
+  /** The unpadded bounds of everything selected, or null when nothing is. */
+  private getSelectionExtent(): ContentBounds | null {
+    if (!this.selection) return null;
 
     let acc: ContentBounds | null = null;
     for (const entries of Object.values(this.selection))
@@ -118,7 +120,13 @@ export class LassoManager {
         const b = blockBounds(block);
         if (b) acc = acc ? unionBounds(acc, b) : b;
       }
+    return acc;
+  }
 
+  private getSelectionBoundingBox() {
+    if (!this.selection) return;
+
+    const acc = this.getSelectionExtent();
     if (!acc) return { x: 0, y: 0, width: 0, height: 0 };
 
     const padding = 4;
@@ -167,6 +175,30 @@ export class LassoManager {
         const layer = contentManager.layers.find((l) => l.id === layerId);
         if (layer) layer.blocks = layer.blocks.filter((b) => !ids.has(b.id));
       }
+      this.reset();
+    });
+  }
+
+  /**
+   * Covers the selection with one tape on the active layer, then clears the
+   * selection. One undo step. `color` is the tape tool's colour.
+   */
+  coverWithTape(color: string) {
+    const extent = this.getSelectionExtent();
+    if (!extent) return;
+    const layer = contentManager.layers[contentManager.activeLayer];
+    if (!layer) return;
+    // The pen's rule: a locked or hidden layer takes no new ink.
+    if (layer.locked || !layer.visible) {
+      popupManager.add({
+        type: "warning",
+        message: `"${layer.name}" is ${layer.locked ? "locked" : "hidden"}.`,
+      });
+      return;
+    }
+
+    tabManager.transact("Cover with tape", () => {
+      layer.blocks = [...layer.blocks, coverTape(extent, color)];
       this.reset();
     });
   }

@@ -76,7 +76,11 @@ canvases and the selection canvas. Every other page render draws it last with
 `drawTapes`, with a `TapeMode`: thumbnails, the stored preview and scroll
 pages cover it, the zoom strip follows the tab's reveal, and export leaves it
 out unless asked. The lasso selection draws a selected tape covered. Reveal is
-per tab and never saved (`lib/study/tapeView.svelte.ts`).
+per tab and never saved (`lib/study/tapeView.svelte.ts`). The tape tool
+(`tools/tapeHandlers.ts`) drags a strip or box, previewed in `TapeOverlay`; a
+tap on a tape toggles its reveal, and a lasso's "Cover with tape" covers the
+selection in one step (`lassoManager.coverWithTape`). Guests get neither, as
+the tool's gestures never start for a view-only tab.
 
 Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
 `ImageSet` (`render/images.ts`): the full-size cache, which the editor,
@@ -118,8 +122,10 @@ Tools are defined once in `lib/editor/tools/registry.ts`.
 Tape and formulas (`Block::Tape`, `Block::Math`) are rectangles for bounds,
 hit tests and transforms, like images; a formula's font follows its box when
 the box scales evenly. A tape's `card_id` is its study identity: moves,
-recolours and edits keep it, while a copy (duplicate, paste, page duplicate)
-gets a new one (`cloneBlock`, `freshCopy`). Shares and embeds start with no
+recolours and edits keep it, while a copy (duplicate, copy-paste, page
+duplicate) gets a new one (`cloneBlock`, `freshCopy`). A cut tape keeps its
+card when it is pasted into a note with no tape holding that card
+(`pasteBlock`), so cut and paste keep the study progress. Shares and embeds start with no
 `state.cards`. The lasso's type filter (`lassoFilter.ts`, the toolbar chips)
 treats a saved filter of exactly Stroke, Text and Image as all types, since
 it predates tape and formulas.

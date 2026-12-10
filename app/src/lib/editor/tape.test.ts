@@ -8,7 +8,9 @@ import {
   coverTape,
   pageTapes,
   tapeAt,
+  tapeCardIds,
   tapeFromDrag,
+  tapeGesture,
   tapeLook,
   type TapeBlock,
 } from "./tape";
@@ -145,5 +147,56 @@ describe("tapeLook", () => {
     const mode = (x: TapeBlock) => (x.card_id === "open" ? "revealed" : "cover");
     expect(tapeLook(tape({ card_id: "open" }), mode)).toBe("revealed");
     expect(tapeLook(tape({ card_id: "shut" }), mode)).toBe("cover");
+  });
+});
+
+describe("tapeGesture", () => {
+  const opts = { shape: "strip" as const, width: 40, color: "#89b4fa" };
+  const page = pageWith(layer("a", [tape({ id: "hit", card_id: "hit-card", x: 0, y: 0, width: 100, height: 40 })]));
+  const TOL = 12;
+
+  test("a drag of the minimum length or more creates a tape", () => {
+    const g = tapeGesture(page, { x: 200, y: 200 }, { x: 260, y: 200 }, opts, TOL);
+    expect(g?.kind).toBe("create");
+    expect(g && g.kind === "create" && g.tape).toMatchObject({ x: 200, y: 180, width: 60, height: 40, color: "#89b4fa" });
+  });
+
+  test("a long drag that starts on a tape still makes a new one", () => {
+    const g = tapeGesture(page, { x: 10, y: 10 }, { x: 90, y: 10 }, opts, TOL);
+    expect(g?.kind).toBe("create");
+  });
+
+  test("a tap on a tape toggles that tape, and a short drag from it does too", () => {
+    const g = tapeGesture(page, { x: 50, y: 20 }, { x: 53, y: 21 }, opts, TOL);
+    expect(g).toMatchObject({ kind: "toggle", tape: { card_id: "hit-card" } });
+  });
+
+  test("a tap within the tolerance of a tape toggles it, one outside does nothing", () => {
+    expect(tapeGesture(page, { x: 110, y: 20 }, { x: 110, y: 20 }, opts, TOL)?.kind).toBe("toggle");
+    expect(tapeGesture(page, { x: 130, y: 20 }, { x: 130, y: 20 }, opts, TOL)).toBeUndefined();
+  });
+
+  test("a tap on empty page makes nothing", () => {
+    expect(tapeGesture(page, { x: 500, y: 500 }, { x: 501, y: 500 }, opts, TOL)).toBeUndefined();
+  });
+
+  test("a tape on a hidden layer cannot be tapped", () => {
+    const hidden = pageWith(layer("a", [tape({ x: 0, y: 0, width: 100, height: 40 })], false));
+    expect(tapeGesture(hidden, { x: 50, y: 20 }, { x: 50, y: 20 }, opts, TOL)).toBeUndefined();
+  });
+});
+
+describe("tapeCardIds", () => {
+  test("collects the card of every tape on every layer, hidden ones too", () => {
+    const pages = [
+      pageWith(layer("a", [tape({ card_id: "one" })]), layer("b", [tape({ card_id: "two" })], false)),
+      pageWith(layer("c", [tape({ card_id: "three" })])),
+    ];
+    expect([...tapeCardIds(pages)].sort()).toEqual(["one", "three", "two"]);
+  });
+
+  test("ignores blocks that are not tape", () => {
+    const stroke = { type: "Stroke", id: "s", points: [], color: "#000", thickness: 1, opacity: 1 } as Block;
+    expect(tapeCardIds([pageWith(layer("a", [stroke]))]).size).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import {
+  IconBandage,
   IconEraser,
   IconHighlight,
   IconLasso,
@@ -11,6 +12,8 @@ import { eraser } from "./eraser";
 import { lasso } from "./lassoHandlers";
 import { highlighter, pen } from "./pen";
 import { shape } from "./shapeHandlers";
+import { tape } from "./tapeHandlers";
+import { TAPE_COLORS } from "../tape";
 import { text } from "./textHandlers";
 import { laser } from "./laserHandlers";
 import type { ToolHandlers } from "./types";
@@ -50,7 +53,10 @@ export interface ToolDef {
   action: string;
   icon: typeof IconPencil;
   handlers: ToolHandlers;
-  /** The swatches this tool offers; none means the tool has no colour. */
+  /**
+   * The swatches this tool offers from Settings. A tool with a colour and no
+   * palette (the tape) has its own fixed swatches in the options bar.
+   */
   palette?: Palette;
   /** Colour the tool starts with. */
   defaultColor?: string;
@@ -116,6 +122,14 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     size: { label: "Font size", min: 16, max: 192, default: 36, presets: [28, 36, 56] },
+  },
+  tape: {
+    label: "Tape",
+    action: "Tape",
+    icon: IconBandage,
+    handlers: tape,
+    defaultColor: TAPE_COLORS[0],
+    size: { label: "Width", min: 8, max: 200, default: 40, presets: [24, 40, 72] },
   },
   laser: {
     label: "Laser pointer",

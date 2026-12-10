@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
-import { blockBounds, blockInPolygon, cloneBlock, mirrorBlock, recolorBlock, scaleBlock, transformBlock, translateBlock } from "./blocks";
+import { blockBounds, blockInPolygon, cloneBlock, mirrorBlock, pasteBlock, recolorBlock, scaleBlock, transformBlock, translateBlock } from "./blocks";
 
 const loop = (x: number, y: number, w: number, h: number): Point[] => [
   { x, y, pressure: 0.5 },
@@ -305,5 +305,33 @@ describe("formula scaling", () => {
   it("a similarity transform scales the font with the box", () => {
     const t = transformBlock(formula, { from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, scale: 3, angle: 0 }) as typeof formula;
     expect(t).toMatchObject({ width: 360, height: 180, font_size: 60 });
+  });
+});
+
+describe("pasteBlock", () => {
+  const none = new Set<string>();
+  const pasted = (b: Block, cut: boolean, cardIdsInNote: ReadonlySet<string> = none) =>
+    pasteBlock(b, 0, 0, { cut, cardIdsInNote }) as typeof tape;
+
+  it("a cut tape keeps its card when the note has no tape with it", () => {
+    const p = pasted(tape, true);
+    expect(p.card_id).toBe("card-1");
+    expect(p.id).not.toBe(tape.id);
+  });
+
+  it("a cut tape gets a new card when the note still holds its card", () => {
+    expect(pasted(tape, true, new Set(["card-1"])).card_id).not.toBe("card-1");
+  });
+
+  it("a copy always gets a new card, even where the note has none", () => {
+    expect(pasted(tape, false).card_id).not.toBe("card-1");
+  });
+
+  it("the offset applies to the copy, and other blocks get a new id and no card", () => {
+    const moved = pasteBlock(tape, 16, 16, { cut: true, cardIdsInNote: none }) as typeof tape;
+    expect(moved).toMatchObject({ x: 116, y: 66, card_id: "card-1" });
+    const img = pasteBlock(image, 16, 16, { cut: true, cardIdsInNote: none });
+    expect(img).toMatchObject({ type: "Image", x: 16, y: 16 });
+    expect(img.id).not.toBe(image.id);
   });
 });

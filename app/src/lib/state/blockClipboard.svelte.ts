@@ -1,7 +1,8 @@
-import { blockAsset, cloneBlock, translateBlock } from "#lib/editor/blocks.ts";
+import { blockAsset, pasteBlock } from "#lib/editor/blocks.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { selectionFromIds, selectionIds } from "#lib/editor/tools/lasso.ts";
+import { tapeCardIds } from "#lib/editor/tape.ts";
 import { commands } from "#lib/platform/index.ts";
 import type { Block } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
@@ -29,6 +30,8 @@ class BlockClipboard {
   #from: { note: string; page: string } | undefined;
   /** How many pastes since copying, to fan out repeated ones. */
   #pastes = 0;
+  /** The copy came from a cut: a pasted tape keeps its study card (see `pasteBlock`). */
+  #cut = false;
 
   /** Copies the lasso selection. */
   async copy(quiet = false): Promise<boolean> {
@@ -52,6 +55,7 @@ class BlockClipboard {
     this.blocks = blocks;
     this.#from = { note: tab.note.meta.id, page: contentManager.page.id };
     this.#pastes = 0;
+    this.#cut = false;
     if (!quiet) popupManager.add({ type: "success", message: `${plural(blocks.length)} copied` });
     return true;
   }
@@ -61,6 +65,7 @@ class BlockClipboard {
     const tab = tabManager.tab;
     if (!(await this.copy(true))) return;
     if (tabManager.tab !== tab) return;
+    this.#cut = true;
     const n = selectionIds(lassoManager.selection).length;
     lassoManager.deleteSelection();
     // A cut leaves nothing to keep apart from: paste right back in place.
@@ -84,8 +89,9 @@ class BlockClipboard {
 
     const here = this.#from?.note === tab.note.meta.id && this.#from.page === contentManager.page.id;
     const d = here ? OFFSET * ++this.#pastes : 0;
-    // A copy, so a tape gets its own card (`cloneBlock`).
-    const copies = blocks.map((b) => (d ? translateBlock(cloneBlock(b), d, d) : cloneBlock(b)));
+    // Read before the paste: a tape pasted now is in the note, so a second paste gets its own card.
+    const cardIdsInNote = tapeCardIds(contentManager.pages);
+    const copies = blocks.map((b) => pasteBlock(b, d, d, { cut: this.#cut, cardIdsInNote }));
 
     tabManager.transact("Paste", () => {
       const l = contentManager.layers[contentManager.activeLayer];
