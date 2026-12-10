@@ -1,0 +1,120 @@
+# Features
+
+What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writing box, reordering by hold and notebooks embedded in exports.
+
+## Tier 1 — blockers for real classroom use
+
+- [x] **Autosave.** 1.5 s after the last change; also on quit. Setting to turn off.
+- [x] **Text blocks.** Text tool, rich-text `contenteditable` overlay (bold, italic,
+      underline, strikethrough, inline colour/size/font, alignment, offline font
+      presets), wrap shared with the canvas.
+- [x] **Images and attachments.** Toolbar, paste, or drag and drop from the
+      file manager (`import/drop.ts`); stored as archive assets.
+- [x] **PDF import + annotation.** A dialog (`import/PdfImportDialog.svelte`)
+      shows page thumbnails; pick pages by tapping or ranges ("1-3, 7"), then
+      insert them as new pages (PDF page as background; after the current page
+      or at the end) or as images on the current page. From the sidebar or the
+      toolbar's insert button. Scans stored too large are detected and offered
+      at their real paper size (`import/pdfScale.ts`).
+- [x] **Export.** Dedicated page (`routes/export/[id]`, Ctrl+E): all/current
+      pages, the lasso selection, or **regions** saved on each page (a
+      format such as A4 or free-form; drag to move/resize, drag handle to
+      reorder, all undoable; "Cover content" tiles the drawing). PDF, PNG, JPG, SVG; resolution and a background choice
+      (paper, white, colour or transparent, plus a ruling switch; `render/background.ts`, the one place that decides it).
+      Transparent is white for PDF and JPG. PDF is raster (JPEG); SVG is vector.
+- [x] **Touch-only operation.** Undo/redo buttons and 2-/3-finger taps.
+- [x] **Highlighter.** `Stroke.opacity`, drawn with a multiply blend (`screen`
+      on dark paper) so ink underneath stays crisp. The blend is isolated per layer in every
+      renderer (`drawLayer` draws a layer with highlighter on a scratch
+      canvas; SVG `isolation: isolate`; PDF transparency-group forms), so a
+      highlighter never darkens the paper or the layers below differently
+      on screen and in export.
+
+## Tier 2 — competitive
+
+- [x] Shapes and straightedge: hold-to-snap shapes (`shapes.ts`; keep
+      the pen down after the snap to resize and turn it, `dragTransform`), the ruler
+      (`ruler.ts`), and a shape tool (`figures.ts`: lines, arrows,
+      rectangles, ellipses, triangles, 2D/3D coordinate axes), each shape
+      saved as plain strokes
+- [x] Layer panel
+- [x] Page navigator with real thumbnails, reorder, duplicate
+- [x] Page overview (`PageOverview.svelte`, Ctrl+G or the page counter):
+      grid of all pages, drag to move (grip, or anywhere with a mouse),
+      select several to duplicate/delete/merge/copy/cut/make a section,
+      context menus; paste pages from the page clipboard, also from another
+      note.
+- [x] Sections: a section is a run of consecutive pages with the same
+      `Page.section` id; every page carries the name, so section edits are
+      ordinary `pages` changes and undo works unchanged. Pure helpers in
+      `lib/editor/sections.ts` (tested); `contentManager.restructure(label,
+      fn)` applies one as an undo step and stays on the same page. A run
+      split in two becomes two sections (`splitRepeats`). Folding is view
+      state (`State.collapsed_sections`), not an undo step.
+- [x] Scroll mode for fixed pages (`scrollLayout.ts`, `ScrollPages.svelte`)
+      and Endless vertical pages (`width > 0, height = -1`, `pageFormats.ts`):
+      see `pages.md`.
+- [x] Pen presets (saved colour + width, one-tap switch)
+- [x] Search across notes: Ctrl+K "In notes" (`common::io::search`, a `text`
+      entry per file, cached in `src-tauri/src/search.rs`); tags: notebook
+      settings, "Tags…" in the menu, dashboard filter (`library/tags.ts`)
+- [ ] Stroke eraser vs pixel eraser; erase-by-lasso
+- [x] Selection transforms: move, scale, rotate, flip, move to another page
+      (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`);
+      text and images keep a stored rotation, images also flips and a crop
+      (see `pages.md`)
+- [ ] Snapping, stroke stabilization (straight-line snap: hold at the end)
+- [x] Hold-to-switch tools: the `barrel_button` setting (lasso, or eraser /
+      highlighter while held). A double-press (`barrel_double_press`) can swap
+      between `barrel_tool_a` and `barrel_tool_b` (`two_tools`, default pen and
+      lasso; `nextTwoTools` in `penButtons.ts`; the laser is never offered).
+      A settings file that still has the removed `pen_highlighter` value loads
+      as `two_tools` over pen and highlighter (`Settings::from_stored` on
+      desktop, `migrateLegacySettings` in `platform/webSettings.ts` on web).
+
+## Tier 3 — beyond class
+
+- [ ] Audio recording synced to strokes (tap a stroke, hear that moment)
+- [ ] Mobile/tablet builds
+- [ ] Sync (folder-based may be enough, given the file format)
+- [x] Templates: margin, Cornell, isometric, staff and weekly planner (`paper.ts`)
+- [ ] LaTeX blocks, shape/handwriting recognition
+- [ ] Note linking and backlinks, custom themes
+
+## Zoom writing box
+
+A magnified writing strip docked at the bottom of the editor (OneNote /
+GoodNotes style; `ZoomWritingBox.svelte`, state in
+`state/zoomBoxManager.svelte.ts`, geometry in `zoomBox.ts`, tested). The
+same component draws the dashed target frame on the page (`part="target"`,
+dragged to move) and the strip (`part="strip"`). The strip only writes: it
+takes the pen or highlighter and ignores other tools, and wraps each stroke
+in its own history step like `canvasController`, so undo and linked windows
+see it. Auto-advance moves the box right after a stroke reaches the last
+quarter of the **box** (`advanceThreshold`); the strip usually shows more
+than the box, so its tint is drawn from that page position, not as a
+fraction of the strip.
+
+## Reordering by hold
+
+`editor/holdReorder.svelte.ts` (`HoldReorder`, the `item` action) reorders
+toolbar swatches and pen presets: hold then drag with pen or finger, drag
+with a mouse; a hold without a move opens the editor. The Windows pen
+press-and-hold `contextmenu` counts as the hold. Use it for any in-place
+reorder.
+
+## Embedded notebooks in exports
+
+Exports can carry the notebook itself (`export/embed.ts`, tested): a PNG
+`rnPf` chunk, SVG metadata, or a PDF embedded file. Dropping or opening
+such an export (`open_embedded_note`) opens the note as **external and
+unfiled** (`Tab.unfiled`): it has no file of its own, counts as unsaved,
+autosave skips it, and the editor banner offers "Save to library…".
+`<cache>/embedded` is emptied at startup.
+
+The embedded copy is the exported pages (a selection: only its selected
+blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It never
+carries the folder or tags. The "Leave out dates / bookmarks / export
+regions" switches under "Embed editable notebook" apply `withoutPrivate`
+(`library/share.ts`, also used by the share dialog) and default to off, as
+the share dialog does.

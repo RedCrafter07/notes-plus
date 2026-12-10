@@ -1,0 +1,122 @@
+# App shell
+
+Commands, quick open, shortcuts, slots, the toolbar, settings, notifications, jot notes and known UI issues.
+
+## Commands, quick open and shortcuts
+
+Every keyboard shortcut and Quick Open command is a `CommandDef` in one
+registry (`lib/commands/registry.svelte.ts`; the built-in ones in
+`builtin.ts`, shortcut parsing in `shortcuts.ts`, tested). `AppShell` has the
+only keydown listener and dispatches through it with the scope (editor or
+dashboard) and whether a modal is up (overlay, palette, crop dialog,
+notification centre). A command fires over a modal only with `allowInModal`
+and in a text field only with `allowInInput`; `enabled` guards both firing
+and listing. Shortcuts that must keep working over overlays (save, undo/redo
+for the page overview, F5, which otherwise reloads the webview, and the
+tab and window shortcuts) carry `allowInModal`. `register` returns a
+disposer.
+
+Buttons in the host chrome come from **slots** the same way
+(`lib/slots/slots.svelte.ts`, built-ins in `slots/builtin.ts`, registered
+in `AppShell`): `sidebarItems` is the whole dashboard sidebar except
+Collapse (`bottom` items sit at the foot, `badge` and `visible` are
+getters), and `toolbarItems` are the action buttons after the tools in the
+editor's main bar (paste, ruler, finger drawing). Items sort by `order`
+(built-ins in steps of 10, default 1000, `slots/order.ts`, tested); an id
+registered again replaces the earlier item. New buttons of that kind go
+into a slot, not into the markup.
+
+`lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
+note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
+allFiles`) and the registry's commands for the scope, ranked by `fuzzy.ts`
+(tested). Tab switching goes through `switchTab` / `cycleTab` in
+`util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the files of the
+last ten closed tabs.
+
+## Replace the radial toolbar with a conventional bar (done)
+
+The radial menu (`lib/editor/Toolbar.svelte` + `PenToolbar.svelte`) is pinned to
+`right-0 top-1/2`, which is exactly where a right-handed user's palm rests. It
+also has nowhere to put a thickness slider, which is why stroke width and eraser
+size currently have **no UI at all**.
+
+The swap is low-risk: both files are self-contained, `<Toolbar />` is mounted in
+exactly one place, `toRadian` is used nowhere else, and the toolbar renders
+_outside_ the `use:canvasController` element, so there is no pointer-event
+plumbing to redo. `ColorEditPopup` is a full-screen overlay and is unaffected.
+
+Carry over when rewriting: tool selection, the swatch list from
+`settingsStore.store.colors`, the add-colour button, and `ColorEditPopup`.
+Replace the `ondblclick`-to-edit interaction (bad with a stylus) with long-press
+or an explicit edit affordance. Add while in there: **thickness, eraser size,
+and undo/redo buttons**.
+
+Done: `Toolbar.svelte` + `ViewControls.svelte` (zoom, pages). The toolbar is a
+main bar that never changes with the tool (so the tools do not jump) and a
+tool options bar beside it (colours, sizes, modes). The toolbar docks
+to any edge (`toolbar_dock` setting, drag the grip); it snaps rather than
+floating freely on purpose. The tab bar doubles as the window title bar
+(`decorations: false`, `data-tauri-drag-region`, `WindowControls.svelte`),
+with a `system_title_bar` setting to bring back the OS bar. On Windows the
+drag regions are also `app-region: drag` (app.css; wry enables WebView2's
+non-client regions), so Windows drags the window for mouse, pen and touch;
+Tauri's script-driven `start_dragging` only works with a mouse there. On
+Linux, `penWindowDrag.ts` moves the window for pen and touch.
+Do not maintain both shapes. If a radial menu returns later, it belongs as a
+long-press context menu at the pen tip, not as a second primary toolbar.
+
+## Settings page
+
+Settings are one scrolling page (`routes/(dashboard)/settings/+page.svelte`),
+not a route per category. `SETTINGS_CATEGORIES`
+(`library/settingsCategories.ts`) lists the sections in order; each `id` is
+the section's anchor (`/settings#pen`), which the sidebar and QuickOpen jump
+to (`SETTINGS_JUMP_EVENT` when the hash is already set). The larger sections
+are components in `lib/components/settings/`. A search box filters the
+settings and dims sections without a match (`library/settingsSearch.ts`,
+tested), and the sidebar follows the scroll (`pickActiveCategory`).
+
+## Notifications
+
+Toasts (`popupManager.add`) are also kept in a history of the last 50
+(`state/popupHistory.ts`, tested), shown in the notification centre
+(`NotificationCenter.svelte`, bell in the tab bar). Destructive and warning
+toasts default to `permanent`, the rest to `temporary`; a toast may carry
+one `action` button and then stays longer. Hovering a toast pauses its
+timer; dismissing it resumes the queue.
+
+## Jot notes
+
+Quick notes (`JotDown.svelte` for Ctrl+J, `jotStore.svelte.ts`,
+`commands/jot_down.rs`) with a checkbox, a due date and a link to a page
+(`JotPageRef`: path, note id, page id). The dashboard section is
+`JotNotes.svelte` (the list, its keys, Delete with Undo in a toast), and each
+row is `JotRow.svelte`. The list edits go through `jotList.ts` (pure, tested).
+Enter adds a jot, Up and Down move between rows, Delete removes one. Typing
+changes the text in the store and saving waits until focus leaves the list.
+Every window hears `jot-notes-changed`. The page picker (`JotPagePicker.svelte`,
+opened from a row's link button, which gets focus back on closing) shows
+notebooks, then the pages of one as thumbnails; arrows move between the
+thumbnails (`gridNav.ts`), and Escape goes back to the notebooks before it
+closes the picker. A notebook that is not open is read with `peek_note`,
+which leaves the recent list alone, and its asset session is closed on leaving.
+
+## UI/UX issues
+
+- **Dark paper:** low-contrast ink is drawn lighter on dark paper, and
+  "Dark pages" shows light pages dark on screen only (`inkColor.ts`). Text
+  and images are not adapted beyond the text colour; photos stay as they
+  are.
+- **Thumbnails** render through one queue (`render/thumbQueue.ts`): two at a
+  time, when the browser is idle; a render not yet started is dropped once
+  its thumbnail leaves the view, and one page with the same content is
+  rendered once for the side panel, the overview and the rail. They are
+  cached by page and content identity (`PageThumbnail.svelte`). An
+  attachment that arrives late re-renders only the thumbnails of pages that
+  draw it. An edited page still re-renders its thumbnail (debounced) as a
+  whole. Renders draw on CPU canvases (`willReadFrequently`), since a GPU
+  canvas once dropped every draw call. A thumbnail or stored preview is
+  checked (`render/renderCheck.ts`, through `renderPageChecked`): a blank
+  one (transparent, or paper with ink expected but none drawn) is drawn
+  again, up to three times in all. If it stays blank, the thumbnail shows it
+  but does not cache it, and the stored preview is not written (`null`).

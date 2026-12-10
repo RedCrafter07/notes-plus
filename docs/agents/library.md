@@ -1,0 +1,64 @@
+# Library
+
+Recent, pinned and external notebooks, notebook management, file problems and version history.
+
+## Recent, pinned and external notebooks
+
+Recent and pinned notebooks are lists of paths in `data.json`
+(`commands/library_state.rs`), not in the notes, so pinning never rewrites
+an archive and works for files outside the library. Opening or saving any
+note puts it at the top of the recent list (in Rust, `touch_recent`); the
+lists are resolved with `index_file` when the dashboard loads and missing
+files drop out. `OpenData.is_external` marks a note outside the notebooks
+folder: the editor shows a "Save to library…" banner (or opens the dialog
+automatically with `prompt_save_external`), which saves it into
+the library under a fresh id (`saveToLibrary`, the original stays).
+"Share .rnpf…" writes a clean copy (`library/share.ts`) with
+`AssetStore::write_copy`, which leaves the tab's own file alone. Export's
+Copy and the lasso menu's "Copy as image" go through `arboard`
+(`commands/clipboard.rs`), whose clipboard lives as long as the app (on
+Linux the app serves what it copied).
+
+The file browser drags with pointer events (`library/dragDrop.svelte.ts`):
+drop targets carry `data-drop-folder`, folder cards also `data-spring`, and
+custom-ordered notebooks carry `data-notebook-index` (manual order per folder
+stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
+mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
+
+## Notebook management
+
+Notebooks have a context menu (`use:contextMenu` action: right-click, or a
+long press with pen/touch; plus a ⋯ button) with Open, Rename, Move to folder,
+Tags, Duplicate, Show in file manager and Move to trash; folders have Open and
+Rename. Commands live in `commands/library.rs` and rewrite metadata with
+`Rnpf::update_meta`, after checking the path is a note in the notebooks
+folder. A notebook that is **open in a tab** is changed in the tab and saved
+from there instead, or the tab's next save would undo the change. Folders
+exist only as `Meta.folder` of the notes in them, so renaming a folder rewrites
+every note below it (`rename_folder`).
+
+## File problems
+
+`get_notebooks` returns the folder tree **and** `problems`: files that could
+not be indexed, classified by `common::io::index::FileProblem` (newer version,
+unknown version, damaged, not a note, unreadable). They are listed on the
+dashboard's Problems page (sidebar badge + home banner) with "Show in folder"
+(opener plugin) and "Move to trash" (`trash_note_file`, which only accepts
+`.rnpf` files inside the notebooks folder and uses the system trash).
+
+## Version history
+
+Before a save replaces a note, `keep_version` (`commands/versions.rs`)
+copies the file as it was to `<app data>/versions/<note id>/<saved at ms>.rnpf`
+(`common::io::versions`): at most one per 10 minutes, both since the last
+version was taken and between the saves they hold. They are thinned to all
+from the last hour, one per hour for a day, one per day for
+`version_history_days` days (default 30; 0 keeps them with no age limit),
+within a size budget per note (copies carry their attachments). The
+`version_history` setting turns it off, except for the forced copy a
+restore keeps; `prune_all` runs at
+startup, so versions of deleted notes age out too. "Version history…" (notebook
+menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
+"Open copy" puts one into the library as a new note, "Restore" closes the
+note's tab, keeps the current file as a version, writes the old one over it
+with today's title, folder and tags, and reopens it.

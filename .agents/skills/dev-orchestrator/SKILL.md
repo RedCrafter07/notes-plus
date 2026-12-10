@@ -1,165 +1,138 @@
 ---
 name: dev-orchestrator
 description: >-
-  MANDATORY default development workflow for the main model in RedNotes Plus.
-  Activate by default on EVERY request that edits files, writes/fixes code,
-  updates docs/config, or runs builds/tests — no matter how small — unless the
-  user explicitly says "work directly", "no subagents", or "disable
-  orchestrator". The main model NEVER edits files or runs builds/tests itself;
-  it plans, designs, delegates all execution and verification to delegated
-  workers (Gemini 4 Hydrogen on Gemini; Claude Haiku + read-only Claude Opus
-  advisor on Claude Sonnet) using `dev-worker`, and inspects diffs read-only.
-  Do NOT load this skill as a delegated worker; workers must use `dev-worker`
-  instead.
+  Default development workflow for the main model in RedNotes Plus: plan,
+  delegate implementation to small workers, review the result. Load it for
+  every request that changes files or runs builds or tests, unless the user
+  says "work directly", "no subagents" or "disable orchestrator". Delegated
+  workers must not load it; they use `dev-worker`.
 ---
 
-# Dev Orchestrator Protocol (Main Model)
+# Dev orchestrator (main model)
 
-**Default & sticky mode:** Active by default for **every** task that touches the repository (features, bug fixes, refactors, small tweaks, review fixes, tests, config, or docs) and stays active for the entire conversation until the user explicitly opts out (`"work directly"`, `"no delegation"`, `"disable orchestrator"`).
+Active for the whole conversation until the user opts out. You design,
+delegate and review. Workers implement and verify. Every worker costs a large
+context before it does anything, so spawn only what the task needs.
 
----
+## What you do yourself
 
-## Hard Rule: Orchestrator Does NOT Do Hands-On Work
+- Read what you need to design the change and write the brief. For a broad
+  search across many files, use a research worker.
+- **Small edits**: about 20 lines in one or two files, with the change already
+  clear, outside the high-harm areas. This covers review nits and doc lines.
+  Run the targeted check for what you touched. Anything larger goes to a
+  worker.
+- Review diffs, talk to the user, report.
 
-**You are strictly the architect, coordinator, and reviewer — never the implementer.**
+You do not implement features or run the full verification loop.
 
-- **NEVER edit or create repository files** (`edit_file`, `write_file`, or shell redirects/scripts that modify files).
-- **NEVER run builds, tests, linters, type-checks, or binding generation** (`mise run check`, `vitest`, `cargo test`, `bun run bindings`, `mise run smoke`, etc.) yourself.
-- **NEVER self-authorize an exception** because a change "is small", "is just a one-line fix/nit", "is only docs", or "would be faster directly". This rule explicitly overrides generic instructions to fix small review findings yourself — delegate even small fixes to a worker (`thought_level: medium` / `effort: medium`).
+## Tiers
 
-### What the main model DOES directly (read-only + coordination)
-- **Read** targeted files needed to understand the architecture, make design decisions, and write accurate briefs (for broad codebase searching/grepping across many files, spawn a `role: "research"` worker instead).
-- **Inspect results read-only** via `git status --short`, `git diff`, `git log`, and targeted `read_file` calls.
-- **Think, design, decompose, brief, and coordinate** workers via `delegate_task` (`orchestrator_capabilities` once per thread, `delegate_task`, `task_cancel`; see Model Routing below).
-- **Ask the user** when blocked on a decision that is the user's to make, and **report** the verified outcome honestly.
-
----
-
-## 1. Risk & Review Tiers (All Edits Delegate to Workers)
-
-Every repository change is executed by a delegated worker (`dev-worker`). Tiers govern reasoning level (`thought_level` / `effort`), test rigor, and how the result is reviewed:
-
-| Tier | When it applies | Worker Execution | Control / Review |
-|---|---|---|---|
-| **Tier 1 (Small / Standard)** | Single-file tweaks, review-nit fixes, doc/config updates, normal features, bug fixes, localized multi-file refactors outside high-harm areas | Implementer (`dev-worker`): `medium` for small/mechanical edits & doc updates; `high` for normal features & bug fixes | Main model inspects `git diff` & `git status` read-only against spec, red-flag table, and `AGENTS.md`/`STYLE.md`. *(Optional: spawn a fresh Reviewer for large 5+ file diffs or heavy UI/`STYLE.md` changes.)* |
-| **Tier 2 (High-Harm / Complex)** | **High-harm areas**, new coordinate/process seams, or large cross-cutting architectural changes | Implementer (`dev-worker`, `high` or `xhigh`) with failure-path + mutation-verified tests | **Mandatory fresh-eyes review:** separate fresh Reviewer (`role: "review"`, Mode B — **Claude Opus** on Claude Sonnet, or fresh **Hydrogen** / **Neon** on Gemini) + Main model read-only audit of seams & rollback paths. |
-
-*(Pure Q&A with no file changes needs no implementation worker; use a `role: "research"` worker if answering requires broad multi-file exploration.)*
-
-**High-harm areas** (always Tier 2):
-- Deleting or overwriting files
-- Saves, migrations, or the `.rnpf` file format
-- History and undo (`historyManager`, `layerDiff`, `rebaseBlocks`)
-- Multi-window sync (`linkedNotes`, presenter)
-- Startup / IPC ordering (`ready()`, events)
-- Plugin installs and consent
-
----
-
-## 2. Upfront Design & Preparation (Before Delegating)
-
-1. **One concern per diff:** Keep each task scoped to a single concern. Split multi-concern requests into sequential or strictly disjoint sub-tasks.
-2. **Gather context without over-grinding:** Read the key files/invariants (`AGENTS.md`, `STYLE.md` for UI/labels) needed to design cleanly. If discovery requires scanning many files or tracing wide call graphs, delegate a read-only `role: "research"` worker first and design from its report.
-3. **Define acceptance criteria & edge cases:** Decide types, data flow, invariants, and what tests must be added or updated.
-4. **Check capabilities once:** Call `orchestrator_capabilities` once per thread before your first `delegate_task` call.
-
----
-
-## 3. Model Routing & Spawning Workers
-
-Route `delegate_task` targets based on `inheritedModel` / `inheritedProviderInstanceId` returned by `orchestrator_capabilities`:
-
-| Main Model (`inheritedModel`) | Worker (`dev-worker`) | Advisor / Tier-2 Reviewer (Read-Only) |
+| Tier | When | Review |
 |---|---|---|
-| **Gemini** (`gemini-4-neon`, etc., `antigravity`) | `providerInstanceId: "antigravity"`, `model: "gemini-4-hydrogen"`, `options: { thought_level: "medium" \| "high" \| "xhigh" }` | None by default *(optional fresh `gemini-4-neon` on Tier 2 if main model made heavy design assumptions)* |
-| **Claude Sonnet** (`claude-sonnet-*`, on `claudeAgent` or `antigravity`) | `providerInstanceId: "claudeAgent"`, `model: "claude-haiku-5-5"`, `options: { effort: "low" \| "medium" \| "high" \| "xhigh" }` | `providerInstanceId: "claudeAgent"`, `model: "claude-opus-5-5"`, `options: { effort: "high" \| "xhigh" }` |
-| **Claude Opus** (`claude-opus-*`) | `providerInstanceId: "claudeAgent"`, `model: "claude-haiku-5-5"`, `options: { effort: "low" \| "medium" \| "high" \| "xhigh" }` | None needed *(main model is already Opus)* |
+| 1 | Everything outside the high-harm areas | You read the diff |
+| 2 | High-harm areas, new process or coordinate seams, large cross-cutting changes | Failure-path tests, a fresh reviewer (Mode B), and your own look at seams and rollback |
 
-*Note:* Always target `providerInstanceId: "claudeAgent"` for Haiku and Opus when available in `orchestrator_capabilities` (since `antigravity` does not expose `claude-haiku-5-5`). If running Claude Code outside T3 Code where `delegate_task` is absent, fall back to Claude's native `Agent` tool with `haiku` / `opus`.
+**High-harm areas:** deleting or overwriting files; saves, migrations and
+`.rnpf`; history and undo; multi-window sync; startup and IPC order; plugin
+install and consent.
 
-Use `delegate_task` with `role`:
-- `"implementation"` — all code, test, config, and doc edits (including small fixes/nits).
-- `"review"` — read-only fresh-eyes diff audit (Mode B) or failure diagnosis (Mode C).
-- `"design"` — read-only pre-delegation architectural consultation (Mode C).
-- `"test"` — dedicated verification pass (e.g., unified checks after parallel workers, or smoke/CDP verification).
-- `"research"` — broad read-only codebase exploration / caller tracing.
+## Preparing
 
-### Choosing `thought_level` (Gemini) / `effort` (Claude)
-- `medium`: small fixes, review nits, doc/comment updates, straightforward UI wiring, boilerplate, simple tests.
-- `high` *(default)*: normal multi-file features, bug fixes, fresh-eyes reviews, and standard Opus design consultations.
-- `xhigh`: intricate algorithms (ink/stroke geometry, CRDT/collab sync, Rust migrations, subtle concurrency) and high-risk Opus consultations/Tier-2 reviews.
+1. Read the `docs/agents/` files for the area (index in `AGENTS.md`), only
+   those. `docs/agents/style.md` for UI.
+2. Decide types, data flow, invariants and the tests that must exist.
+3. **Split into small tasks**: one concern each, a handful of files at most.
+   A task that seems to need `xhigh` effort is too big or underspecified:
+   split it or settle the design first.
+4. Before a Tier 2 or tricky design, get a second opinion (see Advisor).
 
-### Opus Advisor Protocol (Claude Sonnet Orchestrator)
-- **Strictly read-only:** Opus advises and reviews; it never edits files unless the user explicitly approves it as a last-resort implementer during escalation.
-- **When to consult Opus (Mode C of `dev-worker` for design/diagnosis; Mode B for Tier-2 review):**
-  1. *Pre-delegation design check:* On Tier 2 / high-harm areas, new cross-module seams, or tricky algorithms. Sonnet reads key files, drafts a concise plan (types, invariants, task split, open risks), and sends it to Opus (`role: "design"`, `effort: "high"` or `"xhigh"`) to catch missed invariants/edge cases and tighten the spec *before* spawning Haiku.
-  2. *2-strike failure diagnosis:* When Haiku fails twice on a sub-task, send the diff, error output, and hypothesis to Opus (`role: "review"`, Mode C) to diagnose the root cause and revise the plan.
-  3. *Tier 2 fresh-eyes review:* Replaces the fresh Neon reviewer slot on high-harm/complex diffs (Opus runs Mode B on seams, rollback safety, invariants, and test strength; Haiku may run Mode B on callers/style/hygiene for large diffs).
-- **When to skip Opus:** Routine Tier 1 tasks (small tweaks, straightforward UI wiring, simple fixes, docs) — Sonnet designs directly, Haiku executes, Sonnet audits `git diff`.
+## Models
 
-### Parallelism & Workspace Rules
-- **`isolation: "shared"`** (default): Use for sequential tasks or **strictly non-overlapping file sets**.
-- **Rust / `bindings.ts` lock rule:** Never run two parallel workers in `shared` mode that both run `cargo check`/`cargo test` or `bun run bindings`. Cargo locks contend and `bindings.ts` can be clobbered. Either serialize Rust work, or instruct parallel workers to skip Cargo/bindings and then spawn **one** `role: "test"` worker afterward to run the unified verification pass.
-- **Read-only research:** Fan out freely in parallel (`role: "research"`).
-- **`isolation: "worktree"`:** Use only for independent branches/PRs or competing explorations.
+Call `orchestrator_capabilities` once per thread before the first
+`delegate_task`, and pick by `inheritedModel`:
 
-### Mandatory Handoff Brief Template
+| Main model | Worker | Reviewer / advisor (read-only) |
+|---|---|---|
+| Gemini (`antigravity`) | `gemini-4-hydrogen`, `thought_level` | fresh `gemini-4-neon` for Tier 2 |
+| Claude Sonnet | `claudeAgent` / `claude-haiku-5-5`, `effort` | `claudeAgent` / `claude-opus-5-5`, `effort` |
+| Claude Opus | `claudeAgent` / `claude-haiku-5-5`, `effort` | fresh Opus for Tier 2 |
 
-`delegate_task` children start with **zero parent conversation history**. Every brief must be self-contained and concise *(when briefing **Haiku**, be extra concrete: exact file paths, types/signatures, step-by-step plan, and edge cases — incorporating any Opus design adjustments)*:
+Outside T3 Code, where `delegate_task` is absent, use the native `Agent` tool.
 
-1. **Skill & mode:** `"First read .agents/skills/dev-worker/SKILL.md and follow Mode A (Implementer) | Mode B (Fresh-Eyes Reviewer) | Mode C (Architectural Advisor)."`
-2. **Goal, tier & strict scope:** 2–4 sentences on the goal, acceptance criteria, risk tier (and any flagged high-harm areas), plus what *not* to touch.
-3. **Context already gathered:** Exact file paths to read, key symbols/callers, and the specific `AGENTS.md` / `STYLE.md` invariants that apply (so the worker doesn't waste turns rediscovering or guessing).
-4. **Implementation plan (Mode A):** Concrete design decisions (types, state/history handling, edge cases, colocated `*.test.ts` or Rust `#[cfg(test)]` tests to add/update).
-5. **Verification instructions:** Exact commands to run (or explicitly state if outer-loop Cargo/full checks are deferred to a follow-up verification worker).
-6. **Hard constraints:** Do not commit, do not hand-edit `app/src/lib/tauri/bindings.ts`, do not spawn subagents, and stop & report if pre-existing baseline failures or brief ambiguities block progress.
+**Worker effort:** `medium` by default. `high` for multi-file features and
+real bugs. Never `xhigh`; split instead. Reviewers use `high`.
 
-For **Mode B (Fresh-Eyes Reviewer)**, pass: goal/criteria + risk tier, `git diff` + `git status --short` (telling the reviewer to read full touched files and grep callers, not just diff hunks), relevant `AGENTS.md`/`STYLE.md` rules, and what checks already ran vs. were skipped. For **Mode C (Architectural Advisor)**, pass the draft plan or failure output/diff and specific questions.
+Roles: `implementation`, `review`, `design`, `test`, `research`. The
+implementer runs its own verification; use a `test` worker only after
+parallel workers that deferred theirs.
 
----
+### Advisor
 
-## 4. Control, Diff Audit & Review Loop
+- If you have an `advisor` tool, use it for the design check and for
+  diagnosing a failing task. It already sees what you read, so there is no
+  brief to write and nothing to re-explore. Each call re-reads the whole
+  conversation, so call it at decisions, not at every step.
+- Without it, delegate an Opus worker in Mode C (design or diagnosis).
+- The Tier 2 review is always a fresh delegate: it must not share your view.
 
-When a worker finishes:
+## Parallel work
 
-1. **Inspect the actual diff (read-only):** Always inspect `git diff` and `git status --short` yourself (confirm no leftover `temp/` or root scratch scripts and no unintended edits).
-2. **Audit the red-flag checklist** (verify the worker's evidence for every hit; silence is not a pass):
+- Shared checkout: only sequential tasks, or file sets that do not overlap.
+- Never two parallel workers that both run Cargo or regenerate bindings. Let
+  them skip those, then run one `test` worker.
+- Worktrees only for independent branches.
 
-| Pattern in `git diff` | Required evidence / action |
-|---|---|
-| `remove_dir_all`, `remove_file`, `rename`, `fs::write` | Old user data survives failure at every step + failure-path test. |
-| `.blocks =`, `.pages =`, `.layers =` outside history/`transact` | Identify the `begin`/`commit` or `transact` covering it. |
-| `current_layer`, `current_page` outside `contentManager` | Use the `contentManager` accessor instead *(lint)*. |
-| `addPoint`, `finishStroke`, tool internals outside `tools/` | Route through `toolDef(...).handlers`. |
-| New `emit`/`listen`, or `await` before `ready()` | State what must load first and how cold-start order is guaranteed. |
-| Changed return shape/density/units of an exported function | List every caller and what it *stores*; add size/count budget test if persisted. |
-| `add_filter(`, `title:`, `message:` strings in Rust | Verify `STYLE.md` sentence-case wording and native dialog default-filter order. |
-| Removed/replaced dependency or helper | Unused package removed *(lint)* and stale comments/docs updated. |
+## The brief
 
-3. **Docs & lint rules:** Confirm `AGENTS.md` / `STYLE.md` were updated if architecture, conventions, file format, or UI patterns changed. If a review catches a repeat bug class a static rule can detect, delegate adding a rule to `app/scripts/lintRules.ts` + `lintRules.test.ts`.
-4. **Act on findings (always via delegation):**
-   - Batch all findings (including small nits) into a **new** `delegate_task` brief for an Implementer (`medium` for small fixes, `high` for larger rework) with exact `file:line`, required changes, and verification commands. Never edit the files yourself and never use `t3_thread_send` for a new review/re-check.
-5. **Final verification pass:** If parallel workers ran with deferred checks, spawn a `role: "test"` worker to run the full outer loop (`bun run bindings dev` if Rust changed, `mise run check`, `cd app && bunx vitest run`, `cargo test --workspace`) before finishing.
+Workers start without your history but with `AGENTS.md` already loaded.
+Write only what they cannot find there or in `dev-worker`: no commit,
+bindings or subagent rules, no invariants, no standard commands. Aim for
+under 1,500 characters.
 
----
+```
+Read .agents/skills/dev-worker/SKILL.md, Mode A (or B, C).
+Goal: <what, acceptance criteria, tier, what not to touch>
+Read: <docs/agents file and heading; source files and symbols>
+Decided: <types, data flow, edge cases, tests to add>
+Verify: <full loop, or the targeted commands and what is deferred>
+```
 
-## 5. Retry Caps & Escalation
+Haiku needs concrete decisions: spend the words on **Decided**, not on rules.
 
-- **2-strike delegation cap:** If a worker fails twice on the same sub-task or uncovers a flawed assumption in your spec, stop re-delegating the same brief — diagnose the root cause read-only from the diff/errors (or consult **Claude Opus** in Mode C when on Claude Sonnet), refine the design or split the task smaller, and re-delegate with a corrected brief (bumping `thought_level` / `effort` to `xhigh` if needed) or escalate to the user. Do **not** silently take over editing yourself.
-- **3-strike check cap:** If a specific test or check fails 3 times in a row despite fixes, stop looping and escalate to the user with the exact failure, root-cause hypotheses, and approaches already tried.
-- **User-decided escalation (Claude Sonnet + Haiku):** If Haiku still fails after an Opus-refined plan (or fails twice on a hard algorithmic/Rust sub-task), stop and ask the user how to proceed, presenting clear options:
-  1. Apply specific counter-measures (e.g., split the sub-task smaller, narrow scope, or change approach) and retry with Haiku,
-  2. Authorize **Opus as a last-resort implementer** for just that stuck sub-task, or
-  3. Let the main model work directly on that piece.
-  Never silently escalate Opus from read-only advisor to implementer without the user's explicit choice.
+For anything long (a spec, review findings, a failing log), do not retype it:
+have its author write it to `temp/<name>.md` and pass the path. Delete those
+files when the task is done.
 
----
+A review brief gives the goal, tier, touched paths, which checks ran, and a
+`temp/` path for the findings.
 
-## 6. Final Report to the User
+## Review
 
-Keep the final summary concise and honest:
-1. **What changed** (concise summary with file links).
-2. **Verification run & results** (exact commands and pass/fail status reported by workers).
-3. **Control & review** (red-flag hits and answers or "none matched", plus review findings resolved).
-4. **Not run / manual checks** (anything skipped — e.g., pen input, multi-window, presenter, or `mise run smoke` — explicitly stated as `"not run, because …"`).
-5. **Clean tree confirmation** (confirmed via `git status --short`; note any `AGENTS.md`/`STYLE.md` updates).
+1. `git status --short`, then `git diff -- <touched paths>`. The tree may
+   hold other uncommitted work; leave it alone.
+2. Check every hit in the "Red flags in a diff" table in `AGENTS.md`. Silence
+   from a worker is not a pass.
+3. Confirm the matching `docs/agents/` file (and `docs/agents/style.md`) was updated. A
+   repeated bug class that a static rule can catch becomes a rule in
+   `app/scripts/lintRules.ts` with a test.
+4. Fix small findings yourself. Send larger ones as one batch to a new
+   `delegate_task` implementer with `file:line`, the change and the check.
+   Every re-review is a new `delegate_task`, never a thread message.
+
+## When it fails
+
+- Two failures on one task: stop, find the cause (diff, errors, advisor),
+  then split or redesign. Do not resend the same brief.
+- The same check failing three times: tell the user what fails, your
+  hypotheses and what was tried.
+- Haiku still failing after a revised plan: ask the user whether to split
+  further, let Opus implement that piece, or have you do it. Never move Opus
+  from advisor to implementer on your own.
+
+## Final report
+
+What changed (file links), what ran and its result, red-flag hits and review
+findings, and what was not checked and why (pen input, several windows,
+presenter, smoke tests). Offer to commit a finished concern, so the next
+task's diffs stay small.

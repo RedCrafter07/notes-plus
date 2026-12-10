@@ -2,7 +2,7 @@
 
 How the app looks, feels and reads, so every part follows one style. It is
 for anyone who writes UI here, people and AI assistants alike (`AGENTS.md`
-imports it). When a pattern below does not fit, copy the closest existing
+sends every UI change here). When a pattern below does not fit, copy the closest existing
 component instead of inventing a new look, and add the new pattern here.
 
 ## Principles
@@ -77,7 +77,7 @@ for a destructive hover. Borders are `border-content-1/10`; a stronger
 
 Use these as written (they appear in the files named).
 
-**Icon button** (`NoteCard.svelte`, dashboard jot rows):
+**Icon button** (`NoteCard.svelte`, `JotRow.svelte`):
 `w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all`.
 In the editor the 44 px version (`ViewControls.svelte` `btn`):
 `w-11 h-11 grid place-items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-90 transition-all`.
@@ -95,6 +95,11 @@ with an inner `×` button `w-6 h-6 grid place-items-center rounded-md hover:bg-p
 Tap the chip's label to open what it names; the `×` removes it. A warning
 state swaps `primary` for `warning` (an overdue date).
 
+**Status chip** (a plugin's On / Off / Error, `PluginsSettings.svelte`): not a
+button, so no `×`: `h-8 px-2.5 flex items-center rounded-lg text-sm font-semibold`
+with `bg-primary/15 text-primary` (on), `bg-overlay/30 text-content-2` (off) or
+`bg-destructive/15 text-destructive` (error).
+
 **Field**: `h-11 px-3 rounded-xl bg-base-2 border-2 border-transparent focus-within:border-primary`
 (or `focus-within:ring-2 focus-within:ring-primary`). Labels above fields:
 `text-sm font-semibold text-content-2`. Use `Input.svelte`, `TagInput.svelte`,
@@ -111,7 +116,8 @@ header `text-xl font-semibold` with a Tabler icon.
 **Tab bar** (`Tabs.svelte`, also the title bar): `h-14 py-2`, so every
 button in it, the window controls included, is 40 px tall; square icon
 buttons are `aspect-square h-full rounded-xl border-2 border-content-1/10
-bg-overlay/5`. Nothing floats alone in it: with no tabs open, items move
+bg-overlay/5`. Every icon in the bar is 20 px (`BAR_ICON`, the notification
+bell's size; window controls included), so their strokes match. Nothing floats alone in it: with no tabs open, items move
 to the dashboard sidebar (the notification bell does).
 
 **Banner** (update available, external notebook): full-width strip,
@@ -121,7 +127,10 @@ an icon, one sentence, and its action as `h-8 px-3 rounded-lg font-semibold text
 **Overlay / dialog**: `Overlay.svelte` (title, close button, scrolling
 body), opened through `overlayManager` (`setOpen` replaces, `push` stacks)
 so Escape closes it. Inside, controls that must not scroll away are
-`shrink-0`, or `sticky` at the top of the body.
+`shrink-0`, or `sticky` at the top of the body. A confirm for something
+that cannot be undone is one of these with the question as its title, a
+secondary Cancel and a `bg-destructive text-destructive-content` button for
+the action (`PluginsSettings.svelte`, like `UnsavedClose.svelte`).
 
 **Context menu**: `use:contextMenu` (right-click, or a long press with pen
 or finger). It is the place for secondary and destructive actions; give a
@@ -152,9 +161,14 @@ not the open one); notebook previews in a `bg-base-3` well with
 - **UI over the canvas** carries `data-ui="true"` when it is inside the
   `use:canvasController` element.
 - **Keyboard:** every overlay closes on Escape; shortcuts are listed in
-  their buttons' `title` ("Save (Ctrl+S)").
+  their buttons' `title` ("Save (Ctrl+S)"). Every interactive element shows a
+  keyboard focus ring: `focus:outline-none focus-visible:ring-2 focus-visible:ring-primary`
+  (`focus-visible`, so a tap or a click shows none). A list of rows moves
+  with Up and Down, and a grid of thumbnails or days with the arrow keys
+  (`lib/util/gridNav.ts`). Escape backs out one level inside a picker that
+  has levels (a notebook's pages, then the notebooks) before it closes.
 - **Destructive actions** go through a confirm dialog or are undoable;
-  prefer undoable.
+  prefer undoable. A removed row is put back from its toast's "Undo".
 
 ## Icons
 

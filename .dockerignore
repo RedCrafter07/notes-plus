@@ -14,7 +14,7 @@ graphify-out
 temp
 **/*.log
 
-# Docs and notes: the build does not read any Markdown (AGENTS.md, STYLE.md, ROADMAP.md, FINDINGS.md)
+# Docs and notes: the build does not read any Markdown (AGENTS.md, docs/agents/style.md, ROADMAP.md, FINDINGS.md)
 **/*.md
 FINDINGS.md
 /docs

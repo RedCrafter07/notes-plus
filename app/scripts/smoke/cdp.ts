@@ -1,7 +1,7 @@
 /*
  * A small Chrome DevTools Protocol client for the smoke tests: they drive
  * the running dev app through WebView2's remote debugging (see "Driving the
- * running app" in AGENTS.md). Start the app with
+ * running app" in docs/agents/tooling.md). Start the app with
  *
  *   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" bun tauri dev
  *

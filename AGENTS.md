@@ -14,37 +14,59 @@ repo. Codex and others read `AGENTS.md` directly, Gemini CLI through
 `CLAUDE.md`, which only imports this file. Put nothing else in `CLAUDE.md`
 and add no `GEMINI.md`: one file, so the assistants never disagree.
 
-The UI style is in `STYLE.md`, imported here:
+It holds only what every task needs, because every assistant and worker
+loads all of it. The details are in the files under "Project docs": read the
+ones your task touches, and only those. Do not import them with `@`.
 
-@./STYLE.md
+**Before any UI change, read `docs/agents/style.md`** (colours, sizes, buttons, chips,
+pen/touch interaction, wording). Copy the closest existing component before
+inventing a look, and add any new pattern to `docs/agents/style.md` in the same change.
 
-### Keeping this file current
+## Project docs
 
-- **This file is the shared memory** for facts about the project. When a
+All in `docs/agents/`. Search a file for its heading and read that part when
+you need only one.
+
+| File | Read it when you touch |
+| --- | --- |
+| `style.md` | Any UI change |
+| `tooling.md` | Commands, lint, bindings, driving the app over CDP, smoke tests, CI, the web image |
+| `file-format.md` | `NoteData`, `.rnpf`, migrations, saving |
+| `attachments.md` | Images, PDF backgrounds, assets |
+| `editor.md` | State managers, history, canvas rendering, ink, pointer input, tools |
+| `pages.md` | Page formats, sections, layers, rotation, crop, scroll mode |
+| `features.md` | Export, import, search, selection, presets, zoom writing box, reordering |
+| `app-shell.md` | Shortcuts, quick open, slots, toolbar, settings, notifications, jot notes |
+| `windows.md` | Several windows, linked notes, presenter |
+| `collaboration.md` | Live sessions, `collab/`, `collab-wasm/` |
+| `library.md` | Dashboard files, recent/pinned, notebook menus, version history |
+| `plugins.md` | Plugins, `.rnpp` packages, importers, consent |
+| `release.md` | Updater, release channels, portable mode |
+| `decisions.md` | Framework choices, known issues and tech debt |
+
+### Keeping the docs current
+
+- **These files are the shared memory** for facts about the project. When a
   change adds or alters architecture, a convention, a file format detail or
-  a decision, update the matching section here in the same commit, written
-  as the current state (no change logs).
-- **Follow `STYLE.md`** for every UI change (colours, sizes, buttons,
-  chips, pen/touch interaction, wording). Copy the closest existing
-  component before inventing a look, and add any new pattern to `STYLE.md`
-  in the same change.
+  a decision, update the matching section in the same commit, written as the
+  current state (no change logs).
+- A fact goes in the `docs/agents/` file for its area. Only a rule that
+  almost any task can break belongs here, in a line or two.
 
 ### How to work
 
 **Default workflow (`dev-orchestrator` / `dev-worker`):** Unless the user
 explicitly asks to work directly (`"work directly"`, `"no subagents"`,
 `"disable orchestrator"`), the main model MUST load
-`.agents/skills/dev-orchestrator/SKILL.md` and act **strictly as
-planner, orchestrator, and read-only reviewer** — never edit files, write
-code/tests/docs, or run builds/tests directly (even for small tweaks or review
-nits). Delegate all edits, implementation, and verification to worker
+`.agents/skills/dev-orchestrator/SKILL.md` and act as planner, orchestrator
+and reviewer. It delegates implementation and verification to worker
 subagents (`.agents/skills/dev-worker/SKILL.md`) — **Gemini 4 Hydrogen** when
-running on Gemini, or **Claude Haiku** (with **Claude Opus** as a read-only
-advisor) when running on Claude Sonnet.
+running on Gemini, **Claude Haiku** when running on Claude — and edits files
+itself only for the small changes the skill allows.
 
-1. **Understand first.** Read the files you will touch and the code that
-   calls them. Look for an existing helper or component before writing a
-   new one. Check APIs in the code or the generated bindings; do not guess.
+1. **Understand first.** Find the code you will change and what calls it.
+   Look for an existing helper or component before writing a new one. Check
+   APIs in the code or the generated bindings; do not guess.
 2. **Small, reviewable changes.** The author writes much of the code and
    reviews yours: one concern per change, following the existing
    structure, no unrelated rewrites, renames or reformatting.
@@ -67,95 +89,19 @@ advisor) when running on Claude Sonnet.
 ## Commands
 
 Task runner is [mise](https://mise.jdx.dev). Package manager is **bun** (not npm).
+More in `docs/agents/tooling.md`.
 
 ```bash
-mise run dev            # alias: d   -- start in dev mode (cd app && bun tauri dev)
-mise run build-wasm     #              -- build common-wasm & collab-wasm bindings (dev)
-mise run dev-web        # alias: dw    -- build wasm + start the web dev server (TARGET=web bun run dev)
-mise run build-web      #              -- release wasm + production static web PWA build (app/build/)
-mise run build          # alias: b   -- production build
-mise run check          # alias: c   -- rust + frontend checks + project lint
-mise run check-rust     # alias: crs -- cargo check + clippy, every workspace crate
-mise run check-frontend # alias: cfr -- svelte-check
-mise run lint           # alias: l   -- project rules (app/scripts/lint.ts)
-mise run smoke          #              -- smoke tests against the running dev app (see below)
-cd app && bunx vitest run  # frontend tests, as CI runs them
-mise run bump alpha     # version in package.json, tauri.conf.json, every crate's Cargo.toml, Cargo.lock
-                        # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
+mise run dev                  # start the desktop app in dev mode
+mise run dev-web              # web dev server (builds the wasm first)
+mise run check                # rust + frontend checks + project lint
+mise run lint                 # project rules only (app/scripts/lint.ts)
+cd app && bunx vitest run     # frontend tests, as CI runs them (not `bun test`)
+cargo test -p <crate>         # Rust tests of one crate
+cd app && bun run bindings dev  # regenerate bindings.ts; never hand-edit it
 ```
 
-`bun test` runs Bun's own test runner, not vitest; it happens to pass the
-same tests, but CI uses vitest, so use `bunx vitest run` (`bun run test`
-starts vitest in watch mode in a terminal). The plugins in `plugins/` are
-the exception: they test with `bun test`.
-
-**Project lint** (`app/scripts/lint.ts`, rules in `lintRules.ts`, tested)
-checks what svelte-check and clippy cannot: icon-only buttons need `title`
-and `aria-label` (STYLE.md), layers are never indexed with
-`state.current_layer` outside `contentManager` (use `activeLayer`),
-runtime `@tauri-apps/*` and `bindings.ts` `commands`/`events` imports stay
-inside `app/src/lib/platform/tauri.ts` (callers use `#lib/platform/index.ts`,
-swapped to `web.ts` at build time when `TARGET=web`), and no
-dependency in `package.json` goes unused. A rule that a review keeps
-finding by hand belongs here; add its test beside the others.
-
-**Regenerating TypeScript bindings:** `app/src/lib/tauri/bindings.ts` is generated
-by specta and kept out of git. Dev builds export it on every start; a
-production build runs `prebuild`. Manually:
-
-```bash
-cd app && bun run bindings       # release profile, as `tauri build` compiles it
-cd app && bun run bindings dev   # debug profile (CI, quick local runs)
-```
-
-Both run the `export_bindings` example (`app/scripts/bindings.ts`). The
-release variant uses the same profile and `tauri/custom-protocol` feature as
-`tauri build`, so the two share every compiled dependency; the old
-`cargo test` export built the whole tree a second time in the debug profile.
-Never hand-edit `bindings.ts`. Change the Rust type, then regenerate.
-
-**Driving the running app** (Windows): start the dev build with WebView2
-remote debugging, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" bun tauri dev`
-(from `app/`), then speak the Chrome DevTools Protocol to the targets
-listed at `http://127.0.0.1:9333/json`: `Runtime.evaluate` to click
-buttons by `aria-label`, read state or call
-`window.__TAURI_INTERNALS__.invoke(...)`, `Page.captureScreenshot`, and
-`Input.dispatchMouseEvent` for real pointer drags. Notes:
-
-- Every window is its own target (`/`, `/edit/<id>`, `/present`,
-  `/plugin-consent`); pick by URL, not the first in the list.
-- Screenshots are in device pixels; input coordinates are CSS pixels.
-- `import()` of a module from CDP gives the app's own instance only with
-  the exact URL the app loaded (see `performance.getEntriesByType("resource")`),
-  e.g. `/src/lib/state/popupManager.svelte.ts`.
-- Attaching replays earlier console messages, so old errors show again.
-- Changing a Rust file, a capability or `tauri.conf.json` rebuilds and
-  restarts the app; the first page load after a start may be blank while
-  Vite bundles dependencies (reload).
-- It works on the real library: use a new notebook and close it unedited.
-
-**Smoke tests** (`app/scripts/smoke/`, `mise run smoke`) drive the running
-dev app this way with real pointer input: `zoomStrip.ts` (strip strokes
-undo, other tools do not draw, auto-advance only in the tint) and
-`editing.ts` (pen, highlighter, shapes, eraser, lasso, pages, undo/redo).
-Both fail on any `[history]` warning. They work in a new notebook marked
-unfiled, so autosave never writes it, and close it; drags are placed on
-the page (`onPage`) and refused if they would start on a bar. `cdp.ts` is
-the small CDP client to build more on. They need the app running with
-remote debugging, so CI does not run them.
-
-**CI** (`.github/workflows/`): `ci.yml` runs clippy (`-D warnings`), the Rust
-and frontend tests and svelte-check on Windows and Ubuntu for every push to
-`main` and every PR. `release.yml` builds the installers on a `v*` tag and
-attaches them to a draft release. Commits follow Conventional Commits.
-
-**Web image** (`Dockerfile`, `docker/web-server/`): `docker build -t rednotes-plus-web .`
-builds the web PWA (the `build-web` steps, without mise) and packs it with a
-stdlib Go server into a distroless `nonroot` image with no shell. Run it with
-`docker run --rm -p 8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges:true rednotes-plus-web`.
-It serves the web build only: collaboration is off there, per `capabilities`.
-A service worker needs HTTPS or localhost, so production use needs a
-TLS-terminating reverse proxy in front. The Go tests run during the image build.
+The plugins in `plugins/` are the exception: they test with `bun test`.
 
 ## Architecture
 
@@ -168,26 +114,9 @@ Cargo workspace with five crates plus a SvelteKit 3 frontend:
   (`mise run build-wasm` outputs to `app/src/lib/platform/wasm/`, gitignored).
   The web wasm is built with wasm-bindgen only; wasm-opt is off because binaryen
   108 (what Ubuntu and Debian ship) breaks the externref table.
-- **`collab/`** — real-time collaboration CRDT (`yrs`), ticket/wire protocol,
-  decoupled `CollabTransport` trait, and native `iroh` P2P networking
-  (`iroh-net` feature: `iroh` + `iroh-gossip` for live deltas, presence and
-  policy on the room's topic; the room protocol `rednotes/sync/2` (`room.rs`)
-  for admission and state pulls, `rednotes/asset/1` for attachments (desktop
-  only); `iroh-blobs` for P2P `.rnpf` sharing;
-  configurable relay URL; `driver.rs` runs a room's gossip session and
-  `resync.rs` schedules its pulls). Room tickets are `rnp-room:`. Presence
-  carries a sequence number that the sending node sets (rising with the wall
-  clock, so a restart still counts up); a receiver keeps the last one per peer
-  and drops a repeat or an older one unless that peer was silent for the 10 s
-  TTL (`driver::presence_is_new`). Gossip drops identical bytes, so unnumbered
-  heartbeats would reach a peer only once. The node repeats its window's last
-  presence every 3 s with a fresh number (`ActiveSession.presence`, so a
-  throttled window stays present); the window sends presence only on join and
-  when its page or name changes. The app drops a peer it has not heard from in
-  10 s, and a silent peer frees its place under the cap of shown peers.
-- **`collab-wasm/`** — separate lazy-loaded `wasm-bindgen` wrapper over `collab/`
-  for the web target (`app/src/lib/collab/wasm/`, gitignored; loaded on demand
-  when starting/joining a session or transferring a notebook).
+- **`collab/`** — real-time collaboration (`yrs` CRDT, wire protocol, `iroh`
+  P2P behind the `iroh-net` feature). See `docs/agents/collaboration.md`.
+- **`collab-wasm/`** — its separate, lazy-loaded `wasm-bindgen` wrapper for the web.
 - **`app/src-tauri/`** — Tauri commands, settings, window/lifecycle, drag-drop,
   and native `iroh` collaboration runtime (`commands/collab.rs`).
 - **`app/src/`** — SvelteKit (static adapter) frontend. There is no
@@ -195,845 +124,51 @@ Cargo workspace with five crates plus a SvelteKit 3 frontend:
   `sveltekit()` plugin in `vite.config.ts`, and `tsconfig.json` extends the
   generated `$app/tsconfig`.
 
-### Data model (`common/src/structs/data/`)
-
-```
-NoteData { meta, content, state }
-  Meta    -> id, title, folder, tags, created_at, edited_at
-  Content -> pages: Vec<Page>
-    Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
-             layers, width, height, pattern, pattern_scale, colors, name,
-             background_asset (imported PDF page),
-             background_crop (optional CropRect of that PDF page),
-             regions: Vec<ExportRegion> (export order; format id or "free"),
-             created_at (optional, ms; shown with the `page_dates` setting)
-             default is A4 (1587 x 2245 units, 192 units per inch,
-             `UNITS_PER_INCH` in `pageFormats.ts`; before Nov 2026 it was 96);
-             width/height of -1.0 means INFINITE
-    Layer -> id, blocks, visible, locked, name,
-             kind (optional: absent/"content" = drawing layer; "pattern" =
-             the page's ruling, named "Background"; "pdf" = the page's PDF
-             background. Both special layers hold no blocks, stay locked and
-             are never active; see "Layers" below)
-    Block -> #[serde(tag = "type")] enum { Stroke, Text, Image }
-             TS: ({ type: "Stroke" } & Stroke) | ... -- every variant has `id`
-    Stroke-> id, points (x, y, pressure), color, thickness, opacity,
-             smoothed (optional: points are the drawn centre line, as left
-             by the eraser; drawn without smoothing again, see `strokeToPath`),
-             thinning (optional: pressure response it was drawn with, from
-             the `pen_pressure` setting; absent = even width),
-             fill / fill_opacity (optional: a closed shape's fill, drawn
-             behind the outline along its points; see `editor/fills.ts`)
-    Text  -> id, x, y, width, text, font_size, color,
-             rotation (optional, radians clockwise around the box centre),
-             font_family (optional preset key or CSS family),
-             align (optional "left" | "center" | "right"),
-             runs (optional Vec<TextRun>: bold, italic, underline, strikethrough,
-             optional color / font_size / font_family; `text` keeps plain text)
-    Image -> id, x, y, width, height, asset,
-             crop (optional CropRect), rotation (as Text),
-             flip_x / flip_y (optional, mirrored in image space before rotation)
-    CropRect -> x, y, width, height, normalised 0..1 over the source image;
-             absent = uncropped (`editor/crop.ts`)
-  State   -> zoom, pan_x, pan_y, current_page,
-             active_layers (page id -> the drawing layer id it shows),
-             current_layer (that layer's index on the current page; kept
-             for older versions, see "Layers"),
-             collapsed_sections  (persisted per note)
-  attachments are not in NoteData: blocks/pages hold an asset id, and the
-  bytes stay in the archive or the cache (see "Attachments" below)
-```
-
-### File format: `.rnpf`
-
-A zip archive (`common/src/io/archive.rs`) containing `meta`, `data`, `state`,
-`version`, `assets/index` + `assets/<id>` (raw attachment bytes), `text`
-(what search reads, written on every save; absent in older files), and an
-optional `preview` (PNG of the first page, rewritten on every save, read by the
-file browser; absent in older files, which show an icon). Current
-version is **10** (v5 added page ids and sections; v6 the paper patterns
-Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
-pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and
-flips of text and images: `v8_to_v9` puts a "PDF" layer (PDF pages only) and
-a "Background" layer below each page's layers; v10 rich text runs, font family
-and alignment on `TextBlock`, no data change). `common/src/io/migrate.rs` upgrades older `data` JSON step by
-step before deserializing; to change the format, bump `CURRENT_VERSION` and add
-a `vN_to_vN+1`. `migrate_state` fixes `state` to match (v9 shifted
-`current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
-with a `REDNOTES` header and MessagePack, not a zip) are converted in place
-the first time `Rnpf::new` meets one (`common/src/io/legacy.rs`), keeping the
-original as `<name>.alpha3`.
-
-### Attachments (`app/src-tauri/src/assets.rs`, `lib/editor/assets.ts`)
-
-Images and PDF page renders never travel to the frontend as data and are
-never all in memory. Each open tab has an **asset session** (`Tab.assets`,
-from `OpenData.assets` or a fresh UUID for a new note). The webviews load an
-attachment from `rnasset://localhost/<session>/<id>` (`http://rnasset.localhost/`
-on Windows/Android; `sessionAssets()` builds it), which `AssetStore` answers
-from the note's file, or from a cache file in `<app cache>/assets/<session>/`
-for new attachments (`addAsset` sends one once, as a data URL) and for ones a
-save dropped. Saves send no attachment data: `AssetStore::save` writes them
-from the cache and copies the rest from the old file as raw zip entries
-(`AssetSources`). An attachment used but found nowhere fails the save
-(`MissingAsset`) instead of vanishing.
-
-Pages copied between notes take their attachments along: the page
-clipboard (`state/pageClipboard.svelte.ts`) copies them into a session of
-its own, and pasting copies them into the target's (`copy_assets`).
-
-Unused attachments leave the file at save time, never on delete, and the
-session keeps a cache copy, so undo can restore a block whose asset was
-"removed". Closing a tab deletes its cache; the cache is also emptied at
-startup. Responses carry `Access-Control-Allow-Origin: *` and images load with
-`crossOrigin = "anonymous"`, or canvases drawing them could not be exported.
-SVG export embeds attachments as data URLs (`assetDataUrl`). The decoded
-image cache (`render/images.ts`) keeps the 48 most recently used.
-
-A live room shares its attachments on desktop, over `rednotes/asset/1`
-(`collab/src/room.rs`, `app/src-tauri/src/collab_assets.rs`). The room's CRDT
-holds only a manifest (`assets`: id -> `AssetInfo`, with mime, size, BLAKE3
-hash and origin; the bytes never enter it). The host lists the attachments its
-note uses when it opens the room (`collab_host_room`, given the tab's session);
-a sender lists new ones in the same update as its change (`collab_send_change`,
-read and hashed before the session lock). A node serves an attachment only to
-an admitted peer the policy lets read, only for an id `is_valid_asset_id`
-accepts, at most 4 at once, and only up to 64 MiB (`MAX_ASSET_BYTES`). A joined
-window fetches the attachments the room lists that it lacks: 3 at once,
-the host first and then the entry's origin only when the room admits it
-(`RoomShared::may_read`; the manifest is written by any editor), 5 tries with
-waits of 2, 4, 8 and 16 s, and at most 256 attachments and 512 MiB stored or
-in flight per room at once (a given-up one frees its place; the caps' first
-refusal is reported once per session to the session's window). When the host holds the id and its reply
-does not match the manifest, the fetch ends there and the origin is not asked.
-A body may take 30 s plus its size at 256 KiB/s, at most 5 min
-(`transfer_timeout`). A reply is kept only when its mime and size are the
-manifest's and its bytes hash to the manifest's hash. `AssetStore::put` stores it in the window's session, which
-never replaces an id it already holds, and the owning window gets
-`collab-asset-ready { assetId }`. Until then a save that uses the attachment
-fails with `MissingAsset`. The webview then adds the arrival to the URL:
-`sessionAssets` appends `?r=<revision>` (`editor/assetRevisions.svelte.ts`) to
-`rnasset:` URLs, and the editor, thumbnails and scroll pages repaint on it, since
-a failed load of the old URL would otherwise stick.
-
-On the web target (`platform/webAssets.ts`) attachments are `blob:` URLs, and
-only raster types are served as themselves. An SVG is kept only as the bytes
-`platform/webSvg.ts` cleans (script, handlers, external links and CSS
-`url()` removed); one it refuses is stored as `application/octet-stream`.
-Files dropped on the page (`platform/web.ts` `handleDrop`, classified by
-`platform/webDrop.ts`) open `.rnpf` notes as desktop does, and images and
-PDFs reach the editor through `droppedFiles` in the same shape as desktop.
-Other files are refused with a message: the web has no importers.
-
-### Frontend state (`app/src/lib/state/`)
-
-Singleton classes using Svelte 5 runes:
-
-- `tabManager` — open tabs; each `Tab` owns its `NoteData` and a `HistoryManager`.
-- `contentManager` — a **view onto the active tab's note** (`get #note() { return tabManager.note }`).
-- `canvasManager` (`lib/editor/state/`) — tool, colour, per-tool sizes, view
-  (pan/zoom, `fitPage`, `clampPan`) and painting the layer canvases.
-- `historyManager` — per-tab undo/redo; gesture-scoped. Records before/after
-  block arrays per layer, and before/after `pages` arrays for structural edits
-  (add/delete/move page, page setup, layers). Capped at 100 entries. Each
-  commit, undo and redo is reported (`onCommit`) as a `HistoryChange` of
-  block-level diffs (`layerDiff.ts`), which linked windows send each other;
-  undo applies its patch with `rebaseBlocks`, and a pages step with
-  `rebasePages` (`pageDiff.ts`); both work by id, so edits and pages another
-  window added since survive. Undo and redo find their page by id. Each
-  change also carries the page list as it now is. In dev builds it remembers the note as it left it and
-  warns (`[history] … changed outside an undo step`) at the next gesture
-  if blocks or pages changed in between (`historyGuard.ts`, tested): such
-  a change cannot be undone and never reaches linked windows. Changes
-  made outside history on purpose call `history.forget()` (another
-  window's edit does).
-- `lassoManager`, `textEditor`, `overlayManager`, `popupManager`,
-  `settingsStore` (`updateSettings(patch)`), `fsStore`.
-
-**Immutability rule:** blocks, pages and layer lists are never edited in place.
-A change assigns a new object/array (a changed block gets a new id). History
-diffs by identity, the renderer watches identity, and the geometry caches are
-keyed by block id — all three rely on this.
-
-### Rendering
-
-One `<canvas>` per drawing layer, stacked over `Paper.svelte part="base"`
-(paper colour, shadow, page date). The PDF and Background layers are
-`Paper part="pdf"` / `part="pattern"` (SVG in content space) at their place
-in the stack, so the ruling can sit above images or a PDF; a page without
-those layers gets them from the base part. Every renderer follows the layer
-order the same way (`render/page.ts`, `render/svg.ts`, the presenter):
-`drawPaperBase`, then `drawPaperPdf` / `drawPaperPattern` where their layers
-are. While a lasso selection is up, ink and the PDF fade (`dimmed`) but the
-ruling does not. Painting is reactive: `canvasManager.watch()`
-runs in one `$effect`, and any change schedules a single repaint through
-`render/scheduler.ts` (one rAF loop, dirty flag). Blocks outside the viewport
-are culled using cached bounds (`blocks.ts`). The in-progress stroke is an SVG
-`<path>` overlay, committed on pointer-up. The lasso selection is drawn on its
-own canvas above the layers (same `drawBlocks`), which a drag only moves with
-a CSS transform; the frame and the lasso loop stay SVG. Gestures that change
-many blocks (eraser, lasso drop) work outside the note's deep `$state` and
-assign once at the end; per-move writes into it were the cause of their lag.
-
-Hot paths never read blocks through the note's proxies (about 40 times
-slower): `plainBlocks` / `plainBlock` (`editor/plain.svelte.ts`) keep plain
-copies by block id, which painting, the lasso, the eraser and saves
-(`snapshotNote`) use. Each layer canvas and the selection canvas copy a
-bitmap of their ink (`render/inkCache.ts`, a CPU canvas: the GPU rasters
-thousands of strokes 3-4 times slower) that covers the view plus a
-margin: panning moves the picture instead of having the GPU draw every
-stroke again (65-375 ms a frame on a 7000-stroke page). Appended strokes and
-the eraser's area are drawn into it in place; during a zoom it is shown
-scaled and drawn sharp once the zoom rests. Anything that changes how the
-same blocks draw without a state change (an image or font loading) calls
-`invalidateInk()`.
-
-Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
-`ImageSet` (`render/images.ts`): the full-size cache, which the editor,
-export and presenter use, or, for thumbnails only, bitmaps decoded at about
-their drawn size (`smallImages`, a 64 MiB LRU keyed by URL and size bucket).
-Cropped images always use full size. Thumbnail and scroll pages depend only
-on the revisions of their own attachments (`pageAssetRevs`,
-`editor/pageAssets.ts`); the live canvas still reads `assetEpoch()`.
-
-Ink: stored points are the input as recorded. At render time `denoise`
-(`lib/editor/denoise.ts`) applies corner-aware Gaussian smoothing to remove
-the device-pixel staircase WebView2 puts into pen positions while preserving
-sharp corners, then `lib/editor/svg.ts` resamples along arc length and builds
-a variable-width ribbon outline with smooth central normals, round outer joins
-and clamped inner miters (`centerLine` for the eraser goes through the same
-steps, so cuts match the ink). The centre line is sampled every fraction of
-a unit; the eraser thins it out with `simplifyLine` (Douglas-Peucker, width
-included) before cutting, because its pieces are stored and would otherwise
-multiply the points of every stroke they touch.
-
-`render/draw.ts` holds pure draw functions shared by the live canvas, page
-thumbnails and export (`render/page.ts`), so what you see is what you export.
-Block-type logic lives behind exhaustive switches in `lib/editor/blocks.ts`.
-
-Input is handled in `lib/editor/canvasController.svelte.ts`: pointer events with
-`getCoalescedEvents()` for pen, one-finger pan, two-finger pinch-zoom, two-/three-
-finger tap for undo/redo, touch ignored while the pen is down, wheel zoom/pan.
-The page itself never zooms: `html, body` allow only pan-x/pan-y, and the
-inline script in `app.html` cancels Safari gesture events, ctrl+wheel and
-splash pinches from the first paint (`lib/util/pageZoomGuard.ts` installs
-its own copy only when that is missing, and the root layout undoes an
-applied zoom with `resetPageZoom`), so only the note's own zoom changes the view.
-With `touch_draw` (hand button in the toolbar) one finger uses the tool like
-the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
-the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
-cancels it too.
-Tools are defined once in `lib/editor/tools/registry.ts`.
-
-## Decisions made
-
-### Stay on Tauri — do not rewrite in GPUI
-
-Evaluated and rejected (Nov 2026). Reasons, in order of weight:
-
-1. **GPUI has no stylus pressure API.** zed#63250 ("Report stylus pressure on the
-   mouse events") has been open and unmerged since Aug 2026; zed#66706 (Wayland
-   graphics tablet support) was closed unmerged. The only `pressure` in GPUI
-   today is macOS force-touch trackpads. Pressure-sensitive pen input is this
-   app's whole premise, and the webview provides it for free on every platform.
-2. **Windows is GPUI's youngest backend** (DirectX 11, official around Oct 2025)
-   and is generally ranked behind macOS and Linux — and Windows is the primary
-   target here.
-3. **No mobile story.** `gpui-mobile` is third-party at 0.1.0 and depends on Zed
-   crates not published to crates.io. Tauri has first-party iOS/Android, and
-   Android icons already exist in `app/src-tauri/icons/android/`.
-
-If rendering performance ever becomes the wall, move **only the canvas** to
-WebGPU inside Tauri and keep the Svelte shell. `common/` already isolates the
-data model, so that is not a rewrite.
-
-### Replace the radial toolbar with a conventional bar (done)
-
-The radial menu (`lib/editor/Toolbar.svelte` + `PenToolbar.svelte`) is pinned to
-`right-0 top-1/2`, which is exactly where a right-handed user's palm rests. It
-also has nowhere to put a thickness slider, which is why stroke width and eraser
-size currently have **no UI at all**.
-
-The swap is low-risk: both files are self-contained, `<Toolbar />` is mounted in
-exactly one place, `toRadian` is used nowhere else, and the toolbar renders
-_outside_ the `use:canvasController` element, so there is no pointer-event
-plumbing to redo. `ColorEditPopup` is a full-screen overlay and is unaffected.
-
-Carry over when rewriting: tool selection, the swatch list from
-`settingsStore.store.colors`, the add-colour button, and `ColorEditPopup`.
-Replace the `ondblclick`-to-edit interaction (bad with a stylus) with long-press
-or an explicit edit affordance. Add while in there: **thickness, eraser size,
-and undo/redo buttons**.
-
-Done: `Toolbar.svelte` + `ViewControls.svelte` (zoom, pages). The toolbar is a
-main bar that never changes with the tool (so the tools do not jump) and a
-tool options bar beside it (colours, sizes, modes). The toolbar docks
-to any edge (`toolbar_dock` setting, drag the grip); it snaps rather than
-floating freely on purpose. The tab bar doubles as the window title bar
-(`decorations: false`, `data-tauri-drag-region`, `WindowControls.svelte`),
-with a `system_title_bar` setting to bring back the OS bar. On Windows the
-drag regions are also `app-region: drag` (app.css; wry enables WebView2's
-non-client regions), so Windows drags the window for mouse, pen and touch;
-Tauri's script-driven `start_dragging` only works with a mouse there. On
-Linux, `penWindowDrag.ts` moves the window for pen and touch.
-Do not maintain both shapes. If a radial menu returns later, it belongs as a
-long-press context menu at the pen tip, not as a second primary toolbar.
-
-## Roadmap
-
-The forward plan, in phases, is in `ROADMAP.md`. This section records what is
-done and how it was built.
-
-### Pages
-
-A note is a list of pages. Each page has a format (A4 default; A5, Letter,
-16:9, 4:3, Square, Endless, or Infinite) recognised from its width/height
-(`lib/editor/pageFormats.ts`). Fixed pages (`width > 0, height > 0`) are drawn
-as a sheet on a desk, ink is clipped to the sheet, and panning is clamped so
-the sheet cannot be lost. Endless pages (`width > 0, height = -1`, OneNote
-style) have a fixed portrait or landscape width and grow downward as content
-is added; Infinite pages (`-1 × -1`) grow in every direction.
-
-### Tier 1 — blockers for real classroom use
-
-- [x] **Autosave.** 1.5 s after the last change; also on quit. Setting to turn off.
-- [x] **Text blocks.** Text tool, rich-text `contenteditable` overlay (bold, italic,
-      underline, strikethrough, inline colour/size/font, alignment, offline font
-      presets), wrap shared with the canvas.
-- [x] **Images and attachments.** Toolbar, paste, or drag and drop from the
-      file manager (`import/drop.ts`); stored as archive assets.
-- [x] **PDF import + annotation.** A dialog (`import/PdfImportDialog.svelte`)
-      shows page thumbnails; pick pages by tapping or ranges ("1-3, 7"), then
-      insert them as new pages (PDF page as background; after the current page
-      or at the end) or as images on the current page. From the sidebar or the
-      toolbar's insert button. Scans stored too large are detected and offered
-      at their real paper size (`import/pdfScale.ts`).
-- [x] **Export.** Dedicated page (`routes/export/[id]`, Ctrl+E): all/current
-      pages, the lasso selection, or **regions** saved on each page (a
-      format such as A4 or free-form; drag to move/resize, drag handle to
-      reorder, all undoable; "Cover content" tiles the drawing). PDF, PNG, JPG, SVG; resolution and a background choice
-      (paper, white, colour or transparent, plus a ruling switch; `render/background.ts`, the one place that decides it).
-      Transparent is white for PDF and JPG. PDF is raster (JPEG); SVG is vector.
-- [x] **Touch-only operation.** Undo/redo buttons and 2-/3-finger taps.
-- [x] **Highlighter.** `Stroke.opacity`, drawn with a multiply blend (`screen`
-      on dark paper) so ink underneath stays crisp. The blend is isolated per layer in every
-      renderer (`drawLayer` draws a layer with highlighter on a scratch
-      canvas; SVG `isolation: isolate`; PDF transparency-group forms), so a
-      highlighter never darkens the paper or the layers below differently
-      on screen and in export.
-
-### Tier 2 — competitive
-
-- [x] Shapes and straightedge: hold-to-snap shapes (`shapes.ts`; keep
-      the pen down after the snap to resize and turn it, `dragTransform`), the ruler
-      (`ruler.ts`), and a shape tool (`figures.ts`: lines, arrows,
-      rectangles, ellipses, triangles, 2D/3D coordinate axes), each shape
-      saved as plain strokes
-- [x] Layer panel
-- [x] Page navigator with real thumbnails, reorder, duplicate
-- [x] Page overview (`PageOverview.svelte`, Ctrl+G or the page counter):
-      grid of all pages, drag to move (grip, or anywhere with a mouse),
-      select several to duplicate/delete/merge/copy/cut/make a section,
-      context menus; paste pages from the page clipboard, also from another
-      note.
-- [x] Sections: a section is a run of consecutive pages with the same
-      `Page.section` id; every page carries the name, so section edits are
-      ordinary `pages` changes and undo works unchanged. Pure helpers in
-      `lib/editor/sections.ts` (tested); `contentManager.restructure(label,
-      fn)` applies one as an undo step and stays on the same page. A run
-      split in two becomes two sections (`splitRepeats`). Folding is view
-      state (`State.collapsed_sections`), not an undo step.
-- [x] Scroll mode for fixed pages (`scrollLayout.ts`, `ScrollPages.svelte`)
-      and Endless vertical pages (`width > 0, height = -1`, `pageFormats.ts`):
-      see "Scroll mode" below.
-- [x] Pen presets (saved colour + width, one-tap switch)
-- [x] Search across notes: Ctrl+K "In notes" (`common::io::search`, a `text`
-      entry per file, cached in `src-tauri/src/search.rs`); tags: notebook
-      settings, "Tags…" in the menu, dashboard filter (`library/tags.ts`)
-- [ ] Stroke eraser vs pixel eraser; erase-by-lasso
-- [x] Selection transforms: move, scale, rotate, flip, move to another page
-      (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`);
-      text and images keep a stored rotation, images also flips and a crop
-      (see "Layers, rotation and crop")
-- [ ] Snapping, stroke stabilization (straight-line snap: hold at the end)
-- [x] Hold-to-switch tools: the `barrel_button` setting (lasso, or eraser /
-      highlighter while held). A double-press (`barrel_double_press`) can swap
-      between `barrel_tool_a` and `barrel_tool_b` (`two_tools`, default pen and
-      lasso; `nextTwoTools` in `penButtons.ts`; the laser is never offered).
-
-### Layers, rotation and crop
-
-`lib/editor/layers.ts` has the kind helpers (`isContentLayer`, ...). A new
-page gets a Background layer below "Layer 1", an imported PDF page a PDF
-layer below that. The layer panel moves, hides and renames them like any
-layer, but they cannot be locked, deleted or made active:
-`contentManager.activeLayer` only ever names a drawing layer and falls back
-to the first one. Code that picks a layer to put blocks on must skip the
-special ones (`movePage.ts` does). With the `attachments_own_layer` setting,
-inserted images and PDF-as-images go onto an "Attachments" drawing layer
-just below Background (`contentManager.ensureAttachmentsLayer`, created in
-the same undo step).
-
-Text and images rotate around their box centre (`rotatedCorners` gives the
-outline for bounds and the lasso); `transformBlock` adds the turn to
-`rotation`, and `mirrorBlock` negates it and, for images, toggles a flip
-(text stays readable). A crop is non-destructive (`crop.ts`): changing it
-keeps the visible pixels where they are on the page (`applyImageCrop`); a
-PDF page's crop (`applyPagePdfCrop`) resizes the page to the cropped part
-and moves its blocks and regions along. `CropDialog.svelte` (state in
-`cropDialog.svelte.ts`) opens from the lasso menu for one selected image and
-from Page setup for a PDF page; Escape closes it, and undo/redo wait while
-it is open.
-
-Which layer a page shows is kept per note in `State.active_layers`, by page
-and layer id, not in the page: choosing a layer is view state, so it is no
-undo step and no edit (like a folded section), and it never reaches a
-collaborator's page data. `contentManager.activeLayer` resolves it for the
-current page (`resolveActiveLayer` in `lib/editor/activeLayer.ts`: the chosen
-layer if it is still a drawing layer, else the first drawing layer); the
-setter records the choice with `withActiveLayer`. `normalize` prunes entries
-for pages or layers that are gone, and fills in the page it was saved on from
-the old `current_layer` index for files from before the map. Copies for
-someone else leave the map out: shared copies (`shareCopy`), embedded
-notebooks (`embeddedNote`) and the peer-to-peer notebook share
-(`withoutActiveLayers`). The `current_layer` index is still written, so older
-versions open on the same layer.
-
-### Scroll mode
-
-Per note (`State.scroll`, button by the page counter). The pages form a
-centred column (`scrollLayout.ts`). Everything still works on **one current
-page** in its own coordinates; the others are shown as rendered images at
-their offset (`ScrollPages.svelte`, LRU cache in `render/pageImages.ts`).
-`canvasManager.clampPan` clamps to the whole column and, when another page
-reaches the middle of the view, `switchToPage` makes it current and shifts
-the pan by its offset, so the view does not move; `scrolledTo` tells the
-editor's page-change effect not to refit. A pen landing on another page
-switches first (`canvasController`). A note with an infinite page cannot
-scroll. Touches are captured by the editor element and lifts are also
-noticed window-wide: a page switch replaces the layer canvases, and a lift
-lost with one left a phantom finger that turned drags into pinches.
-
-A page rail (`PageRail.svelte`) is off by default. The `page_rail` setting
-(Settings → Pages) puts it on a hand's edge: `left_hand` on the right edge,
-`right_hand` on the left. A toolbar docked on that edge moves the rail to the
-other one (`pageRailSide` in `lib/editor/pageRail.ts`, tested). With the rail
-off, the page counter, the page overview and scrolling change pages. The rail
-previews the page under the pointer and opens it on release; it works in both
-modes. It fades out and ignores input during a canvas gesture and for 1.2 s
-after, so ink near the edge cannot switch pages.
-
-### Commands, quick open and shortcuts
-
-Every keyboard shortcut and Quick Open command is a `CommandDef` in one
-registry (`lib/commands/registry.svelte.ts`; the built-in ones in
-`builtin.ts`, shortcut parsing in `shortcuts.ts`, tested). `AppShell` has the
-only keydown listener and dispatches through it with the scope (editor or
-dashboard) and whether a modal is up (overlay, palette, crop dialog,
-notification centre). A command fires over a modal only with `allowInModal`
-and in a text field only with `allowInInput`; `enabled` guards both firing
-and listing. Shortcuts that must keep working over overlays (save, undo/redo
-for the page overview, F5, which otherwise reloads the webview, and the
-tab and window shortcuts) carry `allowInModal`. `register` returns a
-disposer.
-
-Buttons in the host chrome come from **slots** the same way
-(`lib/slots/slots.svelte.ts`, built-ins in `slots/builtin.ts`, registered
-in `AppShell`): `sidebarItems` is the whole dashboard sidebar except
-Collapse (`bottom` items sit at the foot, `badge` and `visible` are
-getters), and `toolbarItems` are the action buttons after the tools in the
-editor's main bar (paste, ruler, finger drawing). Items sort by `order`
-(built-ins in steps of 10, default 1000, `slots/order.ts`, tested); an id
-registered again replaces the earlier item. New buttons of that kind go
-into a slot, not into the markup.
-
-`lib/palette/`: `QuickOpen.svelte` (mounted in `AppShell`) lists the current
-note's pages and sections, open tabs, all notebooks (`FileSystemNavigator.
-allFiles`) and the registry's commands for the scope, ranked by `fuzzy.ts`
-(tested). Tab switching goes through `switchTab` / `cycleTab` in
-`util/notes.svelte.ts`; `tabManager.recentlyClosed` keeps the files of the
-last ten closed tabs.
-
-### Presenter mode
-
-F5 or the tab-bar button opens an `audience` window (`routes/present`) full
-screen on a second display, or as a normal window to share in a video call.
-OS *mirroring* cannot show different content on desktop, hence a separate
-window on an *extended* display. The audience window renders only the page:
-the root layout skips the app shell when the window label is `audience`. The
-editor streams messages (`lib/present/protocol.ts`, coalesced per frame):
-page per committed edit (with the asset session, so images load by URL),
-view, live in-progress ink, laser.
-Fit/Follow, Freeze and Blank live in `PresenterBar`. The laser tool is never
-saved. On Wayland the compositor decides where the window opens.
-Later: iPad/Android external displays need a native plugin (UIScene external
-display role / Android `Presentation`).
-
-### Windows and linked notes
-
-Any number of editor windows (`main`, then `win-<n>`; `src-tauri/src/windows.rs`,
-`WindowRegistry`). A file is registered to the window that has it open;
-opening it elsewhere focuses that window (`focus_owner`, which skips the
-asking window). A tab dragged off the bar or "Move to new window" saves and
-reopens it there; the move is refused if the save fails. Window-level calls
-(`quit`, `ready`, dialogs) name their window, and `emit_dialog` goes to the
-focused one.
-
-**Listen per window.** Tauri's global `listen()` also hears events sent to
-other windows. Frontend listeners go through `events.*` / `channel.listen`
-in `#lib/platform/index.ts`, which `platform/tauri.ts` scopes with
-`getCurrentWebviewWindow().listen`; a global one made every window react to
-another's "already open" check.
-
-"Duplicate in new window" opens a **linked** window on the same note
-(`state/linkedNotes.svelte.ts`): the owner saves and holds the file; mirrors
-(`Tab.linkedOwner`) have their own page, view and undo, and share the
-owner's asset session. Edits travel as block diffs (`layerDiff.ts`, tested),
-mirror → owner → other mirrors, so two windows drawing at once keep both
-strokes. A mirror's Ctrl+S asks the owner to save; Save As and "Save to
-library" are blocked while linked. When the owner closes, Rust promotes a
-mirror (`promoted`). The presenter belongs to the window that started it
-(`present.rs`, `PRESENTER`). `minWidth` is 480 so windows can sit side by
-side.
-
-### Live collaboration
-
-A live session (`collab/`, `commands/collab.rs`) belongs to the window that
-started it, and ends when that window closes or the app exits. Its events go
-to the owning window only (`emit_to`), and the frontend hears them through
-`channel.listen`. Session commands act only for the owning window: host, join and
-share refuse while another window holds a live session. Each delta is signed by
-the author's endpoint key over the room, the author's policy sequence and the
-update (`rnp2/delta`). Only the host changes the room's policy: it signs each
-numbered `PolicySnapshot` (`rnp2/policy`), sends it to the room as `Policy`, and
-every peer checks it against the host's key before taking it. A delta is applied
-only when its author may write under the policy the author saw
-(`RoomShared::check_delta`): the host always, an editor in an editor room, and
-never a banned peer. A kick, or the demotion of an editor in an editor room, replaces
-the room's invite (`rotate_invite`, `PolicySnapshot::demotion_replaces_invite`), so
-the old ticket no longer joins. Other role changes, and any demotion in a view-only
-room, leave the invite as it is. The host's window gets the new ticket as
-`collab-ticket-changed`. The invite is only in tickets.
-
-A kick also moves the room to a new gossip topic (`RoomShared::change_policy`
-draws it whenever the policy's epoch rises; a demotion does not move it). The
-host joins the new topic, announces the kick on the old one, moves, and keeps
-reading the old topic for 15 s. An admitted guest pulls the new topic from the
-host (the reply's topic, taken only from the host), joins it with the host as
-bootstrap, and sends a change it held during the move or made in the last 10 s.
-A move that comes in any pull reply the guest takes, a writer's included, starts
-the same move: the guest holds its changes and pulls the host, since only the
-host's reply names the topic (`SessionCore::follows_move`). The guest switches only
-once the host is a neighbour on the new topic, since gossip drops a send on a topic
-with no neighbour and still reports it sent; local changes are held until then. A
-removed peer hears the kick on the old topic and ends. It never joins the new one, and no ticket
-admits it. Topics reach admitted peers alone, in `rednotes/sync/2` replies. What
-a move does not undo: content a peer already received cannot be un-seen; a
-message sent on the old topic during the move can still reach a guest for a few
-seconds; a host change made before a moved guest has joined the new topic reaches
-that guest only with a later host change, whose missing updates then trigger a
-pull; and an invite is a bearer secret, so anyone holding a ticket can join
-until the host kicks someone or demotes an editor in an editor room, which
-replaces it. A remote snapshot is folded into the local pages by
-`collab/mergeContent.ts`, which keeps every unchanged page, layer and block
-object, so history and the ink caches stay valid. A change this window has
-not sent yet (`collab/pendingIds.ts`, held until its queued send settles)
-wins over the snapshot here, so it is not dropped. A tab in a live session
-cannot be duplicated into a second window, and a tab that is open in a second
-window cannot start a session. A page or layer shell this
-version cannot read is left out of the note, and structural writes keep it.
-
-Resync happens in place. A session's driver (`collab/src/driver.rs`:
-`SessionCore` decides, `run` does the I/O; the app forwards its notices as
-events) pulls the room's state when gossip drops events, when a delta reports
-missing updates or was signed under a newer policy, when a `Changed` notice names
-a change this copy lacks, when a kick moves the room, and on a guest's timer
-(60 s ±10 s, from the host). A pull asks the change's author, then the host; a
-host asks the writers it heard last after a lag. Only the host and peers that
-may write are asked, and a reply from any other peer is not applied. Pulls are
-spaced and retried after 2, 4 and 8 s
-(`collab/src/resync.rs`). A remote delta is applied at once, and the window is
-told of the note at most every 50 ms (`collab-update`). A change gossip refuses
-as too big goes out as a `Changed` notice that the others pull; if that fails
-too, it is announced again every 5 s. A host policy that does not broadcast is
-resent every 5 s until a newer one replaces it. Gossip subscriptions buffer 4096
-events. A guest that cannot catch up gets `collab-resync-needed` and leaves, the
-last resort. The host never leaves: it gets `collab-sync-warning`, at most once a
-minute. `collab-disconnected` (the gossip stream ended) marks the session dead
-until the user leaves it.
-
-Attachments sync with the room as well (see "Attachments"). The web build has
-no collaboration (`capabilities.collab` is false): it never hosts, joins or
-fetches attachments, and `collab-wasm` only follows the CRDT and its manifest
-(`doc.rs`).
-
-### Embedded notebooks in exports
-
-Exports can carry the notebook itself (`export/embed.ts`, tested): a PNG
-`rnPf` chunk, SVG metadata, or a PDF embedded file. Dropping or opening
-such an export (`open_embedded_note`) opens the note as **external and
-unfiled** (`Tab.unfiled`): it has no file of its own, counts as unsaved,
-autosave skips it, and the editor banner offers "Save to library…".
-`<cache>/embedded` is emptied at startup.
-
-The embedded copy is the exported pages (a selection: only its selected
-blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It never
-carries the folder or tags. The "Leave out dates / bookmarks / export
-regions" switches under "Embed editable notebook" apply `withoutPrivate`
-(`library/share.ts`, also used by the share dialog) and default to off, as
-the share dialog does.
-
-### Jot notes
-
-Quick notes (`JotDown.svelte`, `jotStore.svelte.ts`, `commands/jot_down.rs`)
-with a checkbox, a due date and a link to a page (`JotPageRef`: path, note
-id, page id). Every window hears `jot-notes-changed`. The page picker
-(`JotPagePicker.svelte`) shows notebooks, then the pages of one as
-thumbnails; a notebook that is not open is read with `peek_note`, which
-leaves the recent list alone, and its asset session is closed on leaving.
-
-### Zoom writing box
-
-A magnified writing strip docked at the bottom of the editor (OneNote /
-GoodNotes style; `ZoomWritingBox.svelte`, state in
-`state/zoomBoxManager.svelte.ts`, geometry in `zoomBox.ts`, tested). The
-same component draws the dashed target frame on the page (`part="target"`,
-dragged to move) and the strip (`part="strip"`). The strip only writes: it
-takes the pen or highlighter and ignores other tools, and wraps each stroke
-in its own history step like `canvasController`, so undo and linked windows
-see it. Auto-advance moves the box right after a stroke reaches the last
-quarter of the **box** (`advanceThreshold`); the strip usually shows more
-than the box, so its tint is drawn from that page position, not as a
-fraction of the strip.
-
-### Reordering by hold
-
-`editor/holdReorder.svelte.ts` (`HoldReorder`, the `item` action) reorders
-toolbar swatches and pen presets: hold then drag with pen or finger, drag
-with a mouse; a hold without a move opens the editor. The Windows pen
-press-and-hold `contextmenu` counts as the hold. Use it for any in-place
-reorder.
-
-### Tier 3 — beyond class
-
-- [ ] Audio recording synced to strokes (tap a stroke, hear that moment)
-- [ ] Mobile/tablet builds
-- [ ] Sync (folder-based may be enough, given the file format)
-- [x] Templates: margin, Cornell, isometric, staff and weekly planner (`paper.ts`)
-- [ ] LaTeX blocks, shape/handwriting recognition
-- [ ] Note linking and backlinks, custom themes
-
-## Tech debt / known issues
-
-Resolved in Nov 2026: the `cleanCache()` page/tab bug, viewport culling, the
-manual redraw call sites, `Block` typing, the duplicated tool lists, one command
-per setting, the missing format migration, and the `contentManager` ↔
-`canvasManager` import cycle. Resolved in Dec 2026: text and images that
-could not be rotated (format v9). Still open:
-
-1. **History stores full before/after block arrays** per layer per entry.
-   Stroke-level patches would be lighter and would make sync/merge feasible later.
-2. **Text layout is measured with canvas `measureText`** and the editing
-   `contenteditable` overlay wraps with the browser's own algorithm; they agree
-   closely but not perfectly for unusual text.
-3. **Every page is still kept in the frontend** as JSON (strokes, text,
-   asset ids). Attachments are not, but a note with thousands of strokes per
-   page is loaded and saved whole.
-
-## Recent, pinned and external notebooks
-
-Recent and pinned notebooks are lists of paths in `data.json`
-(`commands/library_state.rs`), not in the notes, so pinning never rewrites
-an archive and works for files outside the library. Opening or saving any
-note puts it at the top of the recent list (in Rust, `touch_recent`); the
-lists are resolved with `index_file` when the dashboard loads and missing
-files drop out. `OpenData.is_external` marks a note outside the notebooks
-folder: the editor shows a "Save to library…" banner (or opens the dialog
-automatically with `prompt_save_external`), which saves it into
-the library under a fresh id (`saveToLibrary`, the original stays).
-"Share .rnpf…" writes a clean copy (`library/share.ts`) with
-`AssetStore::write_copy`, which leaves the tab's own file alone. Export's
-Copy and the lasso menu's "Copy as image" go through `arboard`
-(`commands/clipboard.rs`), whose clipboard lives as long as the app (on
-Linux the app serves what it copied).
-
-The file browser drags with pointer events (`library/dragDrop.svelte.ts`):
-drop targets carry `data-drop-folder`, folder cards also `data-spring`, and
-custom-ordered notebooks carry `data-notebook-index` (manual order per folder
-stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
-mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
-
-## Version history
-
-Before a save replaces a note, `keep_version` (`commands/versions.rs`)
-copies the file as it was to `<app data>/versions/<note id>/<saved at ms>.rnpf`
-(`common::io::versions`): at most one per 10 minutes, both since the last
-version was taken and between the saves they hold. They are thinned to all
-from the last hour, one per hour for a day, one per day for
-`version_history_days` days (default 30; 0 keeps them with no age limit),
-within a size budget per note (copies carry their attachments). The
-`version_history` setting turns it off, except for the forced copy a
-restore keeps; `prune_all` runs at
-startup, so versions of deleted notes age out too. "Version history…" (notebook
-menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
-"Open copy" puts one into the library as a new note, "Restore" closes the
-note's tab, keeps the current file as a version, writes the old one over it
-with today's title, folder and tags, and reopens it.
-
-## Updates
-
-`tauri-plugin-updater` (desktop) checks the `latest.json` of the GitHub
-release tagged `updater`, signed with the updater key (public key in
-`tauri.conf.json`, private key and password only in the repo secrets
-`TAURI_SIGNING_PRIVATE_KEY` / `_PASSWORD`; losing it strands every
-install). `release.yml` builds with `tauri.release.conf.json`
-(`createUpdaterArtifacts`, so local builds need no key) and uploads
-`latest.json` to the draft; publishing it runs `updater.yml`, which copies
-that file into the `updater` release. Drafts never reach users;
-pre-releases do. `latest.json` there is the alpha channel (every
-published release; what every build up to now reads, so its meaning must
-not change); `stable.json` gets only full releases, for stable builds and
-a later "Alpha updates" setting.
-
-`update_support` says whether this copy can replace itself: the NSIS
-installer and the AppImage (`APPIMAGE` set) can; dev builds and
-`.deb`/`.rpm` installs cannot, and show no update UI. A portable copy
-reports `Portable`: About says to replace the app file by hand.
-`updater.svelte.ts` checks on start only with the `update_checks` setting
-(`null` until the home page has asked once), and installs only from
-Settings → About, after saving every tab; it then restarts (on Windows the
-installer does).
-
-## Portable mode
-
-A `portable` file or folder beside the executable (beside the `.AppImage`
-on Linux) keeps all app data (`data.json`, `notebooks/`, `versions/`,
-`cache/` and the webview profile) in a `data/` folder there instead of the
-OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
-`cache_dir`) for these locations, never `app.path()` directly.
-
-## Plugins
-
-`<data>/plugins/<id>/manifest.json` (`id` = folder name, `name`,
-`version`, `apiVersion`, optional `description`, `author`, `main` =
-`main.js`, optional `fileHandlers: [{ label, extensions }]`) plus an ES module
-whose default export (or `activate`) gets the `PluginApi` (`lib/plugins/plugins.ts`:
-commands, sidebar/toolbar items, importers, `note` snapshot/transact facade,
-scoped `storage` persisted at `<data>/plugins/<id>/data.json`) and may return
-a cleanup. Rust (`src-tauri/src/plugins.rs`, tested) scans the folders, installs
-`.rnpp` zip packages (via Settings → Plugins, drag-and-drop, or CLI / "Open with",
-preserving `data.json` and keeping consent required), adds enabled plugins'
-`fileHandlers` to `open_notes_dialog` and CLI routing, and serves an enabled
-plugin's files from `rnplugin://localhost/<id>/<path>`; every editor window
-loads the enabled ones at start (`startPlugins` in `AppShell`) and follows
-`plugins-changed`. Everything registered through the API (commands, sidebar and
-toolbar items, all ids prefixed `plugin:<id>:`) is tracked and removed when the
-plugin is turned off. Settings → Plugins lists them. `--safe-mode` loads none. A window waits
-for its first plugin load (at most 3 s, `pluginsLoaded`) before `ready()`,
-which emits the files of "Open with": a plugin's file type needs its
-importer by then. An upgrade install moves the old folder aside and puts it
-back if the new one cannot be moved in; staging and backup folders start
-with a dot and are not listed.
-
-**Importers** (`registerImporter`, `lib/plugins/importers.svelte.ts`)
-open other apps' files as notebooks. An importer returns an
-`ImportedNote` (`plugins/importTypes.ts`: pages in content units, blocks
-without ids, attachments as Blobs, shapes as `Shape`s), never `NoteData`,
-so format changes stay inside the app. Text blocks may also carry
-`font_family`, `align` and `runs`; the builder drops runs that do not join to
-the text and any font name the app cannot draw. `editor/import/importNote.svelte.ts`
-stores each Blob once in a fresh asset session (PDF pages rendered as
-JPEG backgrounds), builds the pages (`importedNote.ts`, tested) and opens
-the note unfiled, like an embedded export. Rust passes dropped files that
-are not notes, images or PDFs on as `application/octet-stream`
-(`dropped_mime`), and `drop.ts` hands them to the importer for their
-extension. "Import…" (sidebar, Quick Open) shows only while an importer
-is registered.
-
-Plugins built in this repo live in `plugins/<id>/` (TypeScript, `bun run
-build` bundles `dist/main.js` + `manifest.json`, `bun test` runs their
-tests, in CI too); copy `dist/` into the plugins folder as `<id>/` to
-install. `release.yml` attaches each as `RedNotes-Plus_<version>_<id>.rnpp`.
-`plugins/goodnotes/` imports `.goodnotes` notebooks.
-
-**Trust model (decided Dec 2026): full access, explicit consent.** An
-enabled plugin runs in the webview with everything the app can do. So:
-nothing is enabled by default, and a plugin can never enable itself or
-another plugin. Only `enable_plugin` enables, and only after the user
-says yes in the `plugin-consent` window (`routes/plugin-consent`), which
-Rust opens. That window never loads plugins (the root layout skips the
-app shell for it, as for `audience`), and `answer_plugin_consent` /
-`plugin_consent_request` ignore every other window label, which webview
-code cannot fake. The editor windows may not create, script or navigate
-windows (`core:default` has no such permission; never add one); closing
-the consent window counts as no. An in-app overlay would not do: a
-plugin could click it. Consent lives in `<data>/plugin-consent.json`,
-written only by Rust; the webview has no store or fs permission, so
-nothing in it can write that file (never add `store:` or `fs:`
-permissions to the `default` capability). Consent records a hash of the
-manifest and main file, so changed code is off until confirmed again
-(`PluginInfo.fingerprint`; a window reloads a plugin whose hash changed).
-Disabling needs no confirmation.
-
-## Settings page
-
-Settings are one scrolling page (`routes/(dashboard)/settings/+page.svelte`),
-not a route per category. `SETTINGS_CATEGORIES`
-(`library/settingsCategories.ts`) lists the sections in order; each `id` is
-the section's anchor (`/settings#pen`), which the sidebar and QuickOpen jump
-to (`SETTINGS_JUMP_EVENT` when the hash is already set). The larger sections
-are components in `lib/components/settings/`. A search box filters the
-settings and dims sections without a match (`library/settingsSearch.ts`,
-tested), and the sidebar follows the scroll (`pickActiveCategory`).
-
-## Notifications
-
-Toasts (`popupManager.add`) are also kept in a history of the last 50
-(`state/popupHistory.ts`, tested), shown in the notification centre
-(`NotificationCenter.svelte`, bell in the tab bar). Destructive and warning
-toasts default to `permanent`, the rest to `temporary`; a toast may carry
-one `action` button and then stays longer. Hovering a toast pauses its
-timer; dismissing it resumes the queue.
-
-## File problems
-
-`get_notebooks` returns the folder tree **and** `problems`: files that could
-not be indexed, classified by `common::io::index::FileProblem` (newer version,
-unknown version, damaged, not a note, unreadable). They are listed on the
-dashboard's Problems page (sidebar badge + home banner) with "Show in folder"
-(opener plugin) and "Move to trash" (`trash_note_file`, which only accepts
-`.rnpf` files inside the notebooks folder and uses the system trash).
-
-## Notebook management
-
-Notebooks have a context menu (`use:contextMenu` action: right-click, or a
-long press with pen/touch; plus a ⋯ button) with Open, Rename, Move to folder,
-Tags, Duplicate, Show in file manager and Move to trash; folders have Open and
-Rename. Commands live in `commands/library.rs` and rewrite metadata with
-`Rnpf::update_meta`, after checking the path is a note in the notebooks
-folder. A notebook that is **open in a tab** is changed in the tab and saved
-from there instead, or the tab's next save would undo the change. Folders
-exist only as `Meta.folder` of the notes in them, so renaming a folder rewrites
-every note below it (`rename_folder`).
-
-## UI/UX issues
-
-- **Dark paper:** low-contrast ink is drawn lighter on dark paper, and
-  "Dark pages" shows light pages dark on screen only (`inkColor.ts`). Text
-  and images are not adapted beyond the text colour; photos stay as they
-  are.
-- **Thumbnails** render through one queue (`render/thumbQueue.ts`): two at a
-  time, when the browser is idle; a render not yet started is dropped once
-  its thumbnail leaves the view, and one page with the same content is
-  rendered once for the side panel, the overview and the rail. They are
-  cached by page and content identity (`PageThumbnail.svelte`). An
-  attachment that arrives late re-renders only the thumbnails of pages that
-  draw it. An edited page still re-renders its thumbnail (debounced) as a
-  whole.
+## Invariants
+
+- **Immutability:** blocks, pages and layer lists are never edited in place.
+  A change assigns a new object or array, and a changed block gets a new id.
+  History, the renderer and the geometry caches all rely on identity.
+- **Undo:** note edits run inside `history.begin`/`commit` or `transact`
+  (`contentManager.restructure` for pages and sections).
+- **Layers:** use `contentManager.activeLayer`, never `state.current_layer`.
+  The "pdf" and "pattern" layers hold no blocks and are never active.
+- **Hot paths** read `plainBlocks` / `plainBlock`, not the `$state` proxies.
+- **Tools** are defined once in `lib/editor/tools/registry.ts`; call them
+  through `toolDef(...).handlers`.
+- **Platform boundary:** runtime `@tauri-apps/*` and `bindings.ts`
+  `commands`/`events` stay inside `app/src/lib/platform/tauri.ts`. Listen per
+  window, never with Tauri's global `listen()`.
+- **`common/`** stays UI-independent and compiles to wasm.
+- **Writes** that replace a note or version file go through
+  `io::atomic::atomic_replace`. A format change bumps `CURRENT_VERSION` and
+  adds a migration, except the planned note links, study tape and formulas:
+  they go into the unreleased v11 (`docs/agents/file-format.md`).
+- **App data paths** come from `util/paths.rs`, never `app.path()` (portable
+  mode).
+- **Plugins:** never add `store:`, `fs:` or window-creating permissions to
+  the `default` capability; the consent design depends on it.
+- **Stay on Tauri:** a GPUI rewrite was evaluated and rejected
+  (`docs/agents/decisions.md`).
+
+## Red flags in a diff
+
+Check every hit before calling work done.
+
+| Pattern in `git diff` | Needed |
+| --- | --- |
+| `remove_dir_all`, `remove_file`, `rename`, `fs::write` | Old user data survives failure at every step, with a failure-path test |
+| `.blocks =`, `.pages =`, `.layers =` | Covered by `begin`/`commit` or `transact` |
+| `current_layer`, `current_page` outside `contentManager` | Use the accessor |
+| `addPoint`, `finishStroke`, tool internals outside `tools/` | Go through `toolDef(...).handlers` |
+| New `emit`/`listen`, or `await` before `ready()` | Say what must load first and what guarantees the cold-start order |
+| Changed shape, density or units of an exported function | Check every caller and what it stores; budget test if persisted |
+| `add_filter(`, `title:`, `message:` strings in Rust | `docs/agents/style.md` wording and default-filter order |
+| Removed or replaced dependency or helper | Unused package removed, stale comments and docs updated |
 
 ## Conventions
 
-- UI follows `STYLE.md`.
+- UI follows `docs/agents/style.md`.
 
 - Features with no browser equivalent are gated on `capabilities`
   (`platform/types.ts`), never stubbed into a visible button. Web-only

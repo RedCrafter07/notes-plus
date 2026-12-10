@@ -1,0 +1,103 @@
+# Editor internals
+
+Frontend state, history, rendering, caches, ink and pointer input.
+
+## Frontend state (`app/src/lib/state/`)
+
+Singleton classes using Svelte 5 runes:
+
+- `tabManager` — open tabs; each `Tab` owns its `NoteData` and a `HistoryManager`.
+- `contentManager` — a **view onto the active tab's note** (`get #note() { return tabManager.note }`).
+- `canvasManager` (`lib/editor/state/`) — tool, colour, per-tool sizes, view
+  (pan/zoom, `fitPage`, `clampPan`) and painting the layer canvases.
+- `historyManager` — per-tab undo/redo; gesture-scoped. Records before/after
+  block arrays per layer, and before/after `pages` arrays for structural edits
+  (add/delete/move page, page setup, layers). Capped at 100 entries. Each
+  commit, undo and redo is reported (`onCommit`) as a `HistoryChange` of
+  block-level diffs (`layerDiff.ts`), which linked windows send each other;
+  undo applies its patch with `rebaseBlocks`, and a pages step with
+  `rebasePages` (`pageDiff.ts`); both work by id, so edits and pages another
+  window added since survive. Undo and redo find their page by id. Each
+  change also carries the page list as it now is. In dev builds it remembers the note as it left it and
+  warns (`[history] … changed outside an undo step`) at the next gesture
+  if blocks or pages changed in between (`historyGuard.ts`, tested): such
+  a change cannot be undone and never reaches linked windows. Changes
+  made outside history on purpose call `history.forget()` (another
+  window's edit does).
+- `lassoManager`, `textEditor`, `overlayManager`, `popupManager`,
+  `settingsStore` (`updateSettings(patch)`), `fsStore`.
+
+**Immutability rule:** blocks, pages and layer lists are never edited in place.
+A change assigns a new object/array (a changed block gets a new id). History
+diffs by identity, the renderer watches identity, and the geometry caches are
+keyed by block id — all three rely on this.
+
+## Rendering
+
+One `<canvas>` per drawing layer, stacked over `Paper.svelte part="base"`
+(paper colour, shadow, page date). The PDF and Background layers are
+`Paper part="pdf"` / `part="pattern"` (SVG in content space) at their place
+in the stack, so the ruling can sit above images or a PDF; a page without
+those layers gets them from the base part. Every renderer follows the layer
+order the same way (`render/page.ts`, `render/svg.ts`, the presenter):
+`drawPaperBase`, then `drawPaperPdf` / `drawPaperPattern` where their layers
+are. While a lasso selection is up, ink and the PDF fade (`dimmed`) but the
+ruling does not. Painting is reactive: `canvasManager.watch()`
+runs in one `$effect`, and any change schedules a single repaint through
+`render/scheduler.ts` (one rAF loop, dirty flag). Blocks outside the viewport
+are culled using cached bounds (`blocks.ts`). The in-progress stroke is an SVG
+`<path>` overlay, committed on pointer-up. The lasso selection is drawn on its
+own canvas above the layers (same `drawBlocks`), which a drag only moves with
+a CSS transform; the frame and the lasso loop stay SVG. Gestures that change
+many blocks (eraser, lasso drop) work outside the note's deep `$state` and
+assign once at the end; per-move writes into it were the cause of their lag.
+
+Hot paths never read blocks through the note's proxies (about 40 times
+slower): `plainBlocks` / `plainBlock` (`editor/plain.svelte.ts`) keep plain
+copies by block id, which painting, the lasso, the eraser and saves
+(`snapshotNote`) use. Each layer canvas and the selection canvas copy a
+bitmap of their ink (`render/inkCache.ts`, a CPU canvas: the GPU rasters
+thousands of strokes 3-4 times slower) that covers the view plus a
+margin: panning moves the picture instead of having the GPU draw every
+stroke again (65-375 ms a frame on a 7000-stroke page). Appended strokes and
+the eraser's area are drawn into it in place; during a zoom it is shown
+scaled and drawn sharp once the zoom rests. Anything that changes how the
+same blocks draw without a state change (an image or font loading) calls
+`invalidateInk()`.
+
+Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
+`ImageSet` (`render/images.ts`): the full-size cache, which the editor,
+export and presenter use, or, for thumbnails only, bitmaps decoded at about
+their drawn size (`smallImages`, a 64 MiB LRU keyed by URL and size bucket).
+Cropped images always use full size. Thumbnail and scroll pages depend only
+on the revisions of their own attachments (`pageAssetRevs`,
+`editor/pageAssets.ts`); the live canvas still reads `assetEpoch()`.
+
+Ink: stored points are the input as recorded. At render time `denoise`
+(`lib/editor/denoise.ts`) applies corner-aware Gaussian smoothing to remove
+the device-pixel staircase WebView2 puts into pen positions while preserving
+sharp corners, then `lib/editor/svg.ts` resamples along arc length and builds
+a variable-width ribbon outline with smooth central normals, round outer joins
+and clamped inner miters (`centerLine` for the eraser goes through the same
+steps, so cuts match the ink). The centre line is sampled every fraction of
+a unit; the eraser thins it out with `simplifyLine` (Douglas-Peucker, width
+included) before cutting, because its pieces are stored and would otherwise
+multiply the points of every stroke they touch.
+
+`render/draw.ts` holds pure draw functions shared by the live canvas, page
+thumbnails and export (`render/page.ts`), so what you see is what you export.
+Block-type logic lives behind exhaustive switches in `lib/editor/blocks.ts`.
+
+Input is handled in `lib/editor/canvasController.svelte.ts`: pointer events with
+`getCoalescedEvents()` for pen, one-finger pan, two-finger pinch-zoom, two-/three-
+finger tap for undo/redo, touch ignored while the pen is down, wheel zoom/pan.
+The page itself never zooms: `html, body` allow only pan-x/pan-y, and the
+inline script in `app.html` cancels Safari gesture events, ctrl+wheel and
+splash pinches from the first paint (`lib/util/pageZoomGuard.ts` installs
+its own copy only when that is missing, and the root layout undoes an
+applied zoom with `resetPageZoom`), so only the note's own zoom changes the view.
+With `touch_draw` (hand button in the toolbar) one finger uses the tool like
+the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
+the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
+cancels it too.
+Tools are defined once in `lib/editor/tools/registry.ts`.

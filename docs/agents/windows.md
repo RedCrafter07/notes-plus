@@ -1,0 +1,45 @@
+# Windows and presenter
+
+Several editor windows, linked notes and the presenter.
+
+## Windows and linked notes
+
+Any number of editor windows (`main`, then `win-<n>`; `src-tauri/src/windows.rs`,
+`WindowRegistry`). A file is registered to the window that has it open;
+opening it elsewhere focuses that window (`focus_owner`, which skips the
+asking window). A tab dragged off the bar or "Move to new window" saves and
+reopens it there; the move is refused if the save fails. Window-level calls
+(`quit`, `ready`, dialogs) name their window, and `emit_dialog` goes to the
+focused one.
+
+**Listen per window.** Tauri's global `listen()` also hears events sent to
+other windows. Frontend listeners go through `events.*` / `channel.listen`
+in `#lib/platform/index.ts`, which `platform/tauri.ts` scopes with
+`getCurrentWebviewWindow().listen`; a global one made every window react to
+another's "already open" check.
+
+"Duplicate in new window" opens a **linked** window on the same note
+(`state/linkedNotes.svelte.ts`): the owner saves and holds the file; mirrors
+(`Tab.linkedOwner`) have their own page, view and undo, and share the
+owner's asset session. Edits travel as block diffs (`layerDiff.ts`, tested),
+mirror → owner → other mirrors, so two windows drawing at once keep both
+strokes. A mirror's Ctrl+S asks the owner to save; Save As and "Save to
+library" are blocked while linked. When the owner closes, Rust promotes a
+mirror (`promoted`). The presenter belongs to the window that started it
+(`present.rs`, `PRESENTER`). `minWidth` is 480 so windows can sit side by
+side.
+
+## Presenter mode
+
+F5 or the tab-bar button opens an `audience` window (`routes/present`) full
+screen on a second display, or as a normal window to share in a video call.
+OS *mirroring* cannot show different content on desktop, hence a separate
+window on an *extended* display. The audience window renders only the page:
+the root layout skips the app shell when the window label is `audience`. The
+editor streams messages (`lib/present/protocol.ts`, coalesced per frame):
+page per committed edit (with the asset session, so images load by URL),
+view, live in-progress ink, laser.
+Fit/Follow, Freeze and Blank live in `PresenterBar`. The laser tool is never
+saved. On Wayland the compositor decides where the window opens.
+Later: iPad/Android external displays need a native plugin (UIScene external
+display role / Android `Presentation`).

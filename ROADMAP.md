@@ -1,7 +1,7 @@
 # RedNotes Plus Roadmap
 
 Where the app goes from "works in class" to a notes app you would pick over
-OneNote, Notability, or GoodNotes. `AGENTS.md` keeps the record of what is
+OneNote, Notability, or GoodNotes. `docs/agents/` keeps the record of what is
 built and why; this file is the plan.
 
 **Current release:** `v0.1.0-alpha.8` · **Target:** `v0.1.0` (stable file format + rock-solid lecture workflow on Windows and Linux)

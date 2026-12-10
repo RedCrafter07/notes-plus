@@ -35,7 +35,7 @@ export function tagEnd(text: string, from: number): number {
 }
 
 /**
- * STYLE.md: "`title` and `aria-label` on every icon-only button". A button
+ * docs/agents/style.md: "`title` and `aria-label` on every icon-only button". A button
  * whose only content is one icon component needs both: `aria-label` for
  * screen readers, `title` for the tooltip mouse users rely on.
  */
@@ -54,9 +54,9 @@ export function iconButtonsWithoutTitle(file: string, text: string): Problem[] {
     if (!iconOnly) continue;
     const has = (name: string) => new RegExp(`(^|\\s)${name}\\s*=`).test(attrs);
     if (has("aria-label") && !has("title"))
-      out.push({ file, line: lineAt(text, m.index), message: "icon-only button has aria-label but no title (STYLE.md)" });
+      out.push({ file, line: lineAt(text, m.index), message: "icon-only button has aria-label but no title (docs/agents/style.md)" });
     else if (!has("aria-label"))
-      out.push({ file, line: lineAt(text, m.index), message: "icon-only button has no aria-label (STYLE.md)" });
+      out.push({ file, line: lineAt(text, m.index), message: "icon-only button has no aria-label (docs/agents/style.md)" });
   }
   return out;
 }

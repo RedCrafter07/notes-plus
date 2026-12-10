@@ -1,0 +1,152 @@
+# Data model and file format
+
+`NoteData`, the `.rnpf` archive, migrations, atomic writes and incremental saves.
+
+## Data model (`common/src/structs/data/`)
+
+```
+NoteData { meta, content, state }
+  Meta    -> id, title, folder, tags, created_at, edited_at
+  Content -> pages: Vec<Page>
+    Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
+             layers, width, height, pattern, pattern_scale, colors, name,
+             background_asset (imported PDF page),
+             background_crop (optional CropRect of that PDF page),
+             regions: Vec<ExportRegion> (export order; format id or "free"),
+             created_at (optional, ms; shown with the `page_dates` setting)
+             default is A4 (1587 x 2245 units, 192 units per inch,
+             `UNITS_PER_INCH` in `pageFormats.ts`; before Nov 2026 it was 96);
+             width/height of -1.0 means INFINITE
+    Layer -> id, blocks, visible, locked, name,
+             kind (optional: absent/"content" = drawing layer; "pattern" =
+             the page's ruling, named "Background"; "pdf" = the page's PDF
+             background. Both special layers hold no blocks, stay locked and
+             are never active; see `pages.md`)
+    Block -> #[serde(tag = "type")] enum { Stroke, Text, Image }
+             TS: ({ type: "Stroke" } & Stroke) | ... -- every variant has `id`
+    Stroke-> id, points (x, y, pressure), color, thickness, opacity,
+             smoothed (optional: points are the drawn centre line, as left
+             by the eraser; drawn without smoothing again, see `strokeToPath`),
+             thinning (optional: pressure response it was drawn with, from
+             the `pen_pressure` setting; absent = even width),
+             fill / fill_opacity (optional: a closed shape's fill, drawn
+             behind the outline along its points; see `editor/fills.ts`)
+    Text  -> id, x, y, width, text, font_size, color,
+             rotation (optional, radians clockwise around the box centre),
+             font_family (optional preset key or CSS family),
+             align (optional "left" | "center" | "right"),
+             runs (optional Vec<TextRun>: bold, italic, underline, strikethrough,
+             optional color / font_size / font_family; `text` keeps plain text)
+    Image -> id, x, y, width, height, asset,
+             crop (optional CropRect), rotation (as Text),
+             flip_x / flip_y (optional, mirrored in image space before rotation)
+    CropRect -> x, y, width, height, normalised 0..1 over the source image;
+             absent = uncropped (`editor/crop.ts`)
+  State   -> zoom, pan_x, pan_y, current_page,
+             active_layers (page id -> the drawing layer id it shows),
+             current_layer (that layer's index on the current page; kept
+             for older versions, see `pages.md`),
+             collapsed_sections  (persisted per note)
+  attachments are not in NoteData: blocks/pages hold an asset id, and the
+  bytes stay in the archive or the cache (see `attachments.md`)
+```
+
+## File format: `.rnpf`
+
+A zip archive (`common/src/io/archive.rs`) containing `version`, `meta`,
+`state`, `text` (what search reads, written on every save; absent in older
+files), `assets/index` + `assets/<id>` (raw attachment bytes), an optional
+`preview` (PNG of the first page, rewritten on every save, read by the file
+browser; absent in older files, which show an icon), `data` and one
+`pages/<name>` entry per page. Current version is **11**: `data` is a manifest
+(`common/src/io/manifest.rs`), `{ "revision", "pages": [{ "id", "entry",
+"assets" }] }`, listing the pages in note order; each page entry holds one
+`Page` as JSON, and its `assets` are what `Page::used_assets` returns. The
+reader refuses more than 10,000 pages, entry names that are not `pages/` and
+one plain name, duplicate page ids, a missing entry, and a page whose id or
+attachments differ from its manifest entry, each as `RnpfError::DamagedPages`.
+The page JSON of a note is capped at 256 MiB for all its pages together
+(`MAX_PAGES_TOTAL_BYTES`), on read and on write: a save over it fails with
+`RnpfError::NoteTooLarge` before the note is replaced, so a saved note always
+reads back. Both sides count the same bytes, each page's serialized JSON. There
+is no per-page cap. Earlier versions (v5 added
+page ids and sections; v6 the paper patterns
+Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
+pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and
+flips of text and images: `v8_to_v9` puts a "PDF" layer (PDF pages only) and
+a "Background" layer below each page's layers; v10 rich text runs, font family
+and alignment on `TextBlock`, no data change). Files up to v10 keep the whole
+note as `Content` JSON in `data`, which `common/src/io/migrate.rs` upgrades step
+by step before deserializing; `get_data` is the one reader of `data`. To change
+the format, bump `CURRENT_VERSION` and add a `vN_to_vN+1`.
+
+**Decided by the author:** note links, study tape, LaTeX blocks and inline maths
+go into v11, with no new version or migration, because v11 has not been released.
+If v11 is released before they are built, ask the author first: older v11 builds
+would drop the new data.
+
+`migrate_state` fixes `state` to match (v9 shifted
+`current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream
+with a `REDNOTES` header and MessagePack, not a zip) are converted in place
+the first time `Rnpf::new` meets one (`common/src/io/legacy.rs`), keeping the
+original as `<name>.alpha3`.
+
+Every write that replaces a note or a version file goes through
+`io::atomic::atomic_replace`: the finished temp file (same directory) is
+synced, renamed over the target (retried briefly on Windows sharing
+conflicts), and removed on failure, leaving the target as it was.
+`Rnpf::create_from_data` is the one whole-note writer (`write_copy`, saves, the
+alpha.3 upgrade and `update_meta` on files before v11 go through it;
+`create_from_data_revised` is the same writer and returns the revision it wrote); version
+copies and `restore_version` call the helper themselves. A backup copied before
+a note is replaced is synced first. With no `preview`, a save over the note's own
+file keeps that file's preview; a copy saved to another file has none unless given one.
+
+Incremental saves (`Rnpf::save_pages`, `io/partial.rs`) write only the changed
+pages. The caller gives the new page order, the changed pages whole, the
+attachments of this save as loose files and the revision it last read. The save
+returns `NeedsFull`, and the caller writes the whole note instead, unless the
+file is v11, has that revision, and every page of the order is changed or in the
+manifest; nothing is written before that is known. Each unchanged page's entry is
+copied raw under its own name, after the zip reader has checked its CRC; its
+attachments are the ones its manifest lists, and its text comes from the old
+`text` entry when that lines up with the manifest (otherwise the page is parsed).
+The attachments kept are the union over all pages of the new order, so an
+unchanged page's attachment is never dropped, and the new manifest has a fresh
+revision. `update_meta` on a v11 file copies every entry raw except `meta`, which
+keeps the revision and the pages; older files are rewritten whole. A revision
+names one state of the pages: each full write makes a new one, and a copy or
+`update_meta` keeps the one it has. `save_pages_with` takes a hook that runs
+once the new file is complete and before it replaces the note; a `NeedsFull`
+or an error never reaches it.
+
+Desktop saves use it through `save_note_pages` (`commands/notes.rs`). The
+frontend never sends a revision. Each attachment session (`AssetStore`) keeps
+the revision of the file it last opened or wrote, with the path it belongs to
+(`Session::revision`). A whole save (`save_note`, `save_note_to_storage`,
+`save_note_dialog`) records the revision it writes; a Save As or a new note
+moves it to the new file. A partial save returns `NeedsFull` with
+`UnknownRevision` when the session has none for that path (a new note, an
+older file, another file), and with `RevisionChanged` when the file was saved
+since, and writes nothing in either case. Only the session's own writes change
+the revision it holds, so a file changed by someone else is never merged into.
+The hook keeps a version of the file as it was (`keep_version`) and copies the
+attachments the save drops into the session cache, so undo still finds them.
+Both kinds of save take the same steps, in `save_full` / `save_partial`
+(`with_save_steps`): the version, then the recent list, and only for a write.
+A failed save changes nothing; the command returns `status: "failed"` after
+showing the error, as `save_note` does.
+
+The frontend chooses the save in `editor/savePlan.ts` (`saveTab`, Save As is
+always whole). `Tab.savedPages` holds the page keys (`savedPages.ts`) of the
+file the window last read or wrote, tagged with its path, and is used only
+while the tab's path is that path. It is set in `tabManager.add` for a note
+read from a file (not a linked mirror) and by each save that wrote the file; a
+promoted mirror drops it, and `markSaved` without keys does too. A page is changed when its settings JSON or a
+layer's `blocks` array (by identity, the live Svelte proxies) differs. Blocks
+are never edited in place, so a change always gives a new array; a block pushed
+in place is missed here and `saveGuard.ts` reports it in dev builds. Keys and
+the save payload are taken in one step before the first `await`, so an edit
+made while the file is written is sent by the next save. `needsFull` falls back
+to the whole note in the same operation; `failed` stops there. The web build has
+`capabilities.partialSave` false and writes whole notes.

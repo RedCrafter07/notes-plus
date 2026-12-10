@@ -78,7 +78,7 @@ run = "cd app && bun scripts/lint.ts"
 alias = "l"
 
 [tasks.smoke]
-description = "Smoke tests against the running dev app (start it with remote debugging, see AGENTS.md)"
+description = "Smoke tests against the running dev app (start it with remote debugging, see docs/agents/tooling.md)"
 run = "cd app && bun scripts/smoke/zoomStrip.ts && bun scripts/smoke/editing.ts"
 
 [tasks.check-win]
