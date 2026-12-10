@@ -9,7 +9,7 @@ pub(crate) fn load_settings(app: &tauri::AppHandle) -> Settings {
     };
     let notes = store
         .get("settings")
-        .and_then(|v| serde_json::from_value(v).ok())
+        .and_then(Settings::from_stored)
         .unwrap_or_default();
     store.close_resource();
 

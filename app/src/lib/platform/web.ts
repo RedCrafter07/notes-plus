@@ -20,6 +20,7 @@ import type {
 import type { PlatformBackend, PlatformCommands, Unlisten } from "./types";
 import { base64ToBytes, bytesToBase64, WebAssetManager } from "./webAssets";
 import { classifyDroppedFile } from "./webDrop";
+import { migrateLegacySettings } from "./webSettings";
 import {
   FsAccessBlobStore,
   pickDirectoryHandle,
@@ -1297,7 +1298,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     // Settings & jot notes.
     getSettings: async (): Promise<Settings> => {
       const saved = await baseStore.getKv<Partial<Settings>>(KV_SETTINGS);
-      return { ...DEFAULT_SETTINGS, ...(saved ?? {}) };
+      return { ...DEFAULT_SETTINGS, ...migrateLegacySettings(saved ?? {}) };
     },
 
     setSettings: async (settings: Settings) => {

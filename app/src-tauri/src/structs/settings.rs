@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use specta::Type;
 
 /// Which edge of the editor the toolbar is docked to.
@@ -43,8 +44,6 @@ pub enum BarrelDoublePress {
     /// Flips between the current and previous tool.
     #[default]
     LastTool,
-    /// Always swaps between Pen and Highlighter.
-    PenHighlighter,
     /// Swaps between the two tools in `barrel_tool_a` and `barrel_tool_b`.
     TwoTools,
     /// Cycles through saved pen presets.
@@ -172,6 +171,30 @@ pub struct Settings {
     pub collab_name: String,
 }
 
+impl Settings {
+    /// Reads the settings object as it is stored. A value from an older
+    /// version is migrated first, because an unknown enum value would fail
+    /// the whole object and reset every setting. `None` if it does not parse.
+    pub fn from_stored(mut value: Value) -> Option<Self> {
+        migrate_legacy(&mut value);
+        serde_json::from_value(value).ok()
+    }
+}
+
+/// The removed `pen_highlighter` double-press always swapped pen and
+/// highlighter, which is what `two_tools` over those two does now.
+fn migrate_legacy(value: &mut Value) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    if map.get("barrel_double_press").and_then(Value::as_str) != Some("pen_highlighter") {
+        return;
+    }
+    map.insert("barrel_double_press".into(), json!("two_tools"));
+    map.insert("barrel_tool_a".into(), json!("pen"));
+    map.insert("barrel_tool_b".into(), json!("highlighter"));
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -235,5 +258,61 @@ mod tests {
             serde_json::from_str(r#"{"page_rail":"right_hand","barrel_double_press":"two_tools"}"#).unwrap();
         assert_eq!(s.page_rail, PageRailMode::RightHand);
         assert_eq!(s.barrel_double_press, BarrelDoublePress::TwoTools);
+    }
+
+    /// Every field of a stored file, as `set_settings` writes it.
+    fn stored(extra: Value) -> Value {
+        let mut value = json!(Settings::default());
+        value.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        value
+    }
+
+    #[test]
+    fn the_removed_pen_highlighter_loads_as_two_tools_over_pen_and_highlighter() {
+        let s = Settings::from_stored(stored(json!({
+            "barrel_double_press": "pen_highlighter",
+            "barrel_tool_a": "lasso",
+            "barrel_tool_b": "text",
+        })))
+        .expect("a legacy value must not fail the file");
+        assert_eq!(s.barrel_double_press, BarrelDoublePress::TwoTools);
+        assert_eq!(s.barrel_tool_a, "pen");
+        assert_eq!(s.barrel_tool_b, "highlighter");
+    }
+
+    #[test]
+    fn the_other_settings_survive_the_migration() {
+        let s = Settings::from_stored(stored(json!({
+            "barrel_double_press": "pen_highlighter",
+            "page_rail": "right_hand",
+            "pen_pressure": "strong",
+            "barrel_button": "eraser",
+            "colors": ["#123456"],
+            "collab_name": "Ada",
+        })))
+        .unwrap();
+        assert_eq!(s.page_rail, PageRailMode::RightHand);
+        assert_eq!(s.pen_pressure, PenPressure::Strong);
+        assert_eq!(s.barrel_button, BarrelButton::Eraser);
+        assert_eq!(s.colors, vec!["#123456".to_string()]);
+        assert_eq!(s.collab_name, "Ada");
+    }
+
+    #[test]
+    fn other_double_press_values_are_left_alone() {
+        let s = Settings::from_stored(stored(json!({
+            "barrel_double_press": "two_tools",
+            "barrel_tool_a": "text",
+            "barrel_tool_b": "eraser",
+        })))
+        .unwrap();
+        assert_eq!(s.barrel_double_press, BarrelDoublePress::TwoTools);
+        assert_eq!(s.barrel_tool_a, "text");
+        assert_eq!(s.barrel_tool_b, "eraser");
+
+        let s = Settings::from_stored(stored(json!({ "barrel_double_press": "last_tool" }))).unwrap();
+        assert_eq!(s.barrel_double_press, BarrelDoublePress::LastTool);
+        assert_eq!(s.barrel_tool_a, "pen");
+        assert_eq!(s.barrel_tool_b, "lasso");
     }
 }

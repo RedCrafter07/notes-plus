@@ -35,7 +35,6 @@
   ];
   const BARREL_DOUBLE_OPTIONS: { id: BarrelDoublePress; label: string; hint: string }[] = [
     { id: "last_tool", label: "Last tool", hint: "Flips between your current and previous tool." },
-    { id: "pen_highlighter", label: "Pen / highlighter", hint: "Always swaps between the pen and highlighter." },
     { id: "two_tools", label: "Two tools", hint: "Swaps between the two tools you pick below, such as pen and lasso." },
     { id: "cycle_presets", label: "Cycle presets", hint: "Steps through your saved pen presets." },
     { id: "undo", label: "Undo", hint: "Undoes the last edit." },

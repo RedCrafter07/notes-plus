@@ -36,7 +36,7 @@ import {
 import { erase, untouched } from "../tools/erase";
 import { centerLine, simplifyLine } from "../svg";
 import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
-import { nextPenHighlighterTool, nextTwoTools } from "../penButtons";
+import { nextTwoTools } from "../penButtons";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
 import { figureShapes, type Figure } from "../figures";
 import { along, pointOn, type EdgeLine } from "../ruler";
@@ -801,10 +801,6 @@ class CanvasManager {
 
   public switchToLastTool() {
     this.tool = this.#previousTool;
-  }
-
-  public togglePenHighlighter() {
-    this.tool = nextPenHighlighterTool(this.#tool);
   }
 
   /** Swaps between the two tool ids from the settings (see `nextTwoTools`). */

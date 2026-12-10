@@ -37,14 +37,6 @@ export function penOverride(
   return undefined;
 }
 
-/**
- * Target tool for the pen/highlighter double-press toggle: swaps between pen
- * and highlighter, and defaults to pen when coming from any other tool.
- */
-export function nextPenHighlighterTool(current: Tool): Tool {
-  return nextTwoTools(current, "pen", "highlighter", ["pen", "highlighter"]);
-}
-
 /** The two tools a double press swaps between when the settings name none that exist. */
 export const TWO_TOOLS_DEFAULT: readonly [Tool, Tool] = ["pen", "lasso"];
 

@@ -228,9 +228,6 @@ export function canvasController(
       case "last_tool":
         canvasManager.switchToLastTool();
         break;
-      case "pen_highlighter":
-        canvasManager.togglePenHighlighter();
-        break;
       case "two_tools":
         canvasManager.toggleTwoTools(settingsStore.store.barrel_tool_a, settingsStore.store.barrel_tool_b);
         break;
