@@ -1,3 +1,4 @@
+import { seedPlain } from "#lib/editor/plain.svelte.ts";
 import type { SaveGuard } from "#lib/editor/saveGuard.ts";
 import type { SavedPages } from "#lib/editor/savedPages.ts";
 import type { NoteData } from "#lib/tauri/bindings.ts";
@@ -56,6 +57,8 @@ export class Tab {
   #savedEdits = $state(0);
 
   constructor(data: NoteData, path?: string, assets: string = crypto.randomUUID(), external = false) {
+    // While `data` is still plain: the hot paths read its blocks as they are.
+    seedPlain(data);
     this.note = data;
     this.path = path;
     this.assets = assets;

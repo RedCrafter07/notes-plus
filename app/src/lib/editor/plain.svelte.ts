@@ -1,4 +1,4 @@
-import type { Block, NoteData } from "#lib/tauri/bindings.ts";
+import type { Block, NoteData, Page } from "#lib/tauri/bindings.ts";
 
 /*
  * The note is deep `$state`, so every block and every point in it is read
@@ -10,6 +10,9 @@ import type { Block, NoteData } from "#lib/tauri/bindings.ts";
  * copy taken once stays right for as long as the id exists. Hot paths read
  * these copies instead of the note. They are for reading only: a change
  * still assigns new blocks to the note as before.
+ *
+ * A note that is opened needs no copies at all: `seedPlain` takes its blocks
+ * as they were loaded.
  */
 
 const byId = new Map<string, Block>();
@@ -27,6 +30,18 @@ export function plainBlock(b: Block): Block {
 }
 
 /**
+ * Uses a note's own block objects as its plain copies. Call it with the plain
+ * note, before it becomes `$state`: the proxy never writes to the object it
+ * wraps, and a block is never changed in place. Without this the first save
+ * read every point through the proxies, and Svelte built one for each (about
+ * 720 bytes a point).
+ */
+export function seedPlain(note: NoteData) {
+  for (const page of note.content.pages)
+    for (const layer of page.layers) for (const b of layer.blocks) if (!byId.has(b.id)) byId.set(b.id, b);
+}
+
+/**
  * Plain copies of a layer's blocks, in order. Layers get a new `blocks`
  * array on every change, so the list is cached by that array.
  */
@@ -37,6 +52,18 @@ export function plainBlocks(blocks: readonly Block[]): Block[] {
     lists.set(blocks, p);
   }
   return p;
+}
+
+/** `$state.snapshot(page)`, with the blocks from the plain copies above. */
+export function plainPage(page: Page): Page {
+  const { layers, ...fields } = page;
+  return {
+    ...$state.snapshot(fields),
+    layers: layers.map((layer) => {
+      const { blocks, ...layerFields } = layer;
+      return { ...$state.snapshot(layerFields), blocks: plainBlocks(blocks) };
+    }),
+  } as Page;
 }
 
 /**
@@ -50,16 +77,7 @@ export function snapshotNote(note: NoteData): NoteData {
     ...$state.snapshot(rest),
     content: {
       ...$state.snapshot({ ...content, pages: [] }),
-      pages: content.pages.map((page) => {
-        const { layers, ...fields } = page;
-        return {
-          ...$state.snapshot(fields),
-          layers: layers.map((layer) => {
-            const { blocks, ...layerFields } = layer;
-            return { ...$state.snapshot(layerFields), blocks: plainBlocks(blocks) };
-          }),
-        };
-      }),
+      pages: content.pages.map(plainPage),
     },
   } as NoteData;
 }

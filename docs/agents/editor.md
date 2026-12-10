@@ -55,7 +55,11 @@ assign once at the end; per-move writes into it were the cause of their lag.
 Hot paths never read blocks through the note's proxies (about 40 times
 slower): `plainBlocks` / `plainBlock` (`editor/plain.svelte.ts`) keep plain
 copies by block id, which painting, the lasso, the eraser and saves
-(`snapshotNote`) use. Each layer canvas and the selection canvas copy a
+(`snapshotNote`) use. An opened note gets no copies: `Tab` calls `seedPlain`
+while the note is still plain, so the loaded block objects serve as them.
+Reading blocks through the proxy instead (a `$state.snapshot` of a page or a
+note) makes Svelte build a proxy for every point, about 720 bytes each, so use
+`plainPage` or `snapshotNote`. Each layer canvas and the selection canvas copy a
 bitmap of their ink (`render/inkCache.ts`, a CPU canvas: the GPU rasters
 thousands of strokes 3-4 times slower) that covers the view plus a
 margin: panning moves the picture instead of having the GPU draw every

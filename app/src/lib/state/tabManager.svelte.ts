@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { createSaveGuard } from "#lib/editor/saveGuard.ts";
@@ -76,6 +77,8 @@ class TabManager {
 
     const [closed] = this.#tabs.splice(index, 1);
     if (closed) void release(closed);
+    // Frees the closed note's plain blocks and geometry.
+    canvasManager.cleanCache();
     if (closed?.path && !closed.linkedOwner) {
       this.recentlyClosed = [...this.recentlyClosed.filter((p) => p !== closed.path), closed.path].slice(-10);
     }

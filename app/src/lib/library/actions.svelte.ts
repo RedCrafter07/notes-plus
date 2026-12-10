@@ -7,6 +7,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { File, NoteData } from "#lib/tauri/bindings.ts";
+import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { notePreview } from "#lib/editor/render/page.ts";
 import { sessionAssets } from "#lib/editor/assets.ts";
 import { rebaseFolder } from "#lib/util/fileSystem.svelte.ts";
@@ -201,7 +202,7 @@ export async function saveToLibrary(
 
 /** "Share .rnpf…": asks where, then writes the clean copy. */
 export async function shareNotebook(tab: Tab, o: ShareOptions) {
-  const note = $state.snapshot(tab.note) as NoteData;
+  const note = snapshotNote(tab.note);
   const fresh = (await commands.newNote()).state;
   const now = String(Math.floor(Date.now() / 1000));
   const copy = shareCopy(note, o, fresh, now);
@@ -234,7 +235,7 @@ export async function shareNotebook(tab: Tab, o: ShareOptions) {
 
 /** "Share .rnpf…" via P2P ticket: prepares the same stripped/filtered copy and publishes it over iroh-blobs. */
 export async function shareNotebookViaTicket(tab: Tab, o: ShareOptions): Promise<string | null> {
-  const note = $state.snapshot(tab.note) as NoteData;
+  const note = snapshotNote(tab.note);
   const fresh = (await commands.newNote()).state;
   const now = String(Math.floor(Date.now() / 1000));
   const copy = shareCopy(note, o, fresh, now);
