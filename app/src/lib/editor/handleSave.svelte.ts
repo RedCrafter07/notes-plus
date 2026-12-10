@@ -5,11 +5,14 @@ import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
 
 /** Why Save As and "Save to library" wait until a note is open in one window only. */
 export const LINKED_NEW_NOTE = "Close this notebook's other windows first: this saves it as a new notebook.";
-import { commands } from "#lib/platform/index.ts";
+import { capabilities, commands } from "#lib/platform/index.ts";
 import type { NoteData } from "#lib/tauri/bindings.ts";
 import { sessionAssets } from "./assets.ts";
 import { notePreview } from "./render/page";
 import { snapshotNote } from "./plain.svelte";
+import { createSaveGuard } from "./saveGuard";
+import { planSave, writeNoteFile } from "./savePlan";
+import { pageKeys, type SavedPages } from "./savedPages";
 
 /*
  * A save sends the note without attachments: those live in the backend (the
@@ -56,6 +59,22 @@ function preview(tab: Tab, note: NoteData, quick: boolean) {
   return image;
 }
 
+/** `$state.snapshot`, for the change detector (`savePlan.ts`). */
+function plainOf(value: unknown): unknown {
+  return $state.snapshot(value);
+}
+
+/** Dev builds: reports a page the plan left out although it differs from what the file holds. */
+function checkSaveGuard(tab: Tab, note: NoteData, dirty: ReadonlySet<string>) {
+  for (const id of tab.saveGuard?.check(note.content.pages, dirty) ?? [])
+    console.warn(`[history] page ${id} changed but was not marked changed`);
+}
+
+/** Dev builds keep the pages the file now holds, to check the next save against. */
+function keepSaved(tab: Tab, note: NoteData) {
+  if (import.meta.env.DEV) tab.saveGuard = createSaveGuard(note.content.pages);
+}
+
 /**
  * Saves a tab to its file, or into app storage if it has none yet.
  * `silent` skips the success toast (autosave). `quick` (autosave) may keep a
@@ -72,25 +91,44 @@ export async function saveTab(tab: Tab, { silent = false, quick = false } = {}):
 
   const work = (async () => {
     try {
+      // The token, the note and the plan are taken in this one synchronous
+      // step, before the first await. An edit made while the file is written
+      // is then not in this save: it stays unsaved, and the next save sends it.
       const token = tab.saveToken();
       const note = snapshotNote(tab.note);
+      const plan = planSave({
+        partialSave: capabilities.partialSave,
+        path: tab.path,
+        saved: tab.savedPages,
+        pages: tab.note.content.pages,
+        plain: plainOf,
+      });
+      const path = tab.path;
+      checkSaveGuard(tab, note, plan.dirty);
       const image = await preview(tab, note, quick);
 
       let ok: boolean;
-      if (tab.path) {
-        ok = await commands.saveNote(tab.assets, note, tab.path, image);
+      let saved: SavedPages | undefined;
+      if (path) {
+        ok = await writeNoteFile(note, plan, {
+          savePages: (input) => commands.saveNotePages(tab.assets, input, path, image),
+          saveWhole: () => commands.saveNote(tab.assets, note, path, image),
+        });
+        saved = { path, pages: plan.keys };
       } else {
-        const path = await commands.saveNoteToStorage(tab.assets, note, image);
-        if (path) {
-          tab.path = path;
+        const newPath = await commands.saveNoteToStorage(tab.assets, note, image);
+        if (newPath) {
+          tab.path = newPath;
           tab.external = false;
-          commands.registerOpenFile(path, tab.note.meta.id);
+          commands.registerOpenFile(newPath, tab.note.meta.id);
+          saved = { path: newPath, pages: plan.keys };
         }
-        ok = !!path;
+        ok = !!newPath;
       }
 
       if (ok) {
-        tab.markSaved(token);
+        tab.markSaved(token, saved);
+        keepSaved(tab, note);
         linkedNotes.notifySaved(tab);
         if (!silent)
           popupManager.add({ message: "Note saved successfully!", type: "success" });
@@ -134,6 +172,7 @@ export async function handleSave(saveAs: boolean) {
 
       const token = tab.saveToken();
       const note = snapshotNote(tab.note);
+      const keys = pageKeys(tab.note.content.pages, plainOf);
       const path = await commands.saveNoteDialog(tab.assets, note, await preview(tab, note, false));
 
       if (path) {
@@ -142,7 +181,8 @@ export async function handleSave(saveAs: boolean) {
         tab.path = path;
         commands.registerOpenFile(path, tab.note.meta.id);
         tab.external = !(await commands.isLibraryNote(path));
-        tab.markSaved(token);
+        tab.markSaved(token, { path, pages: keys });
+        keepSaved(tab, note);
         linkedNotes.notifySaved(tab);
         return true;
       } else {

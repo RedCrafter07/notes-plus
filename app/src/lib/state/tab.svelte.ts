@@ -1,3 +1,5 @@
+import type { SaveGuard } from "#lib/editor/saveGuard.ts";
+import type { SavedPages } from "#lib/editor/savedPages.ts";
 import type { NoteData } from "#lib/tauri/bindings.ts";
 import { HistoryManager } from "./historyManager.svelte";
 
@@ -35,6 +37,14 @@ export class Tab {
   saving = $state(false);
   /** The currently running save promise, if any, so quit can await it. */
   savePromise?: Promise<boolean>;
+  /**
+   * The file as this window last read or wrote it, as page keys (see
+   * `savedPages.ts` and `savePlan.ts`). Plain, not `$state`: only saves read
+   * it. Undefined: the next save writes the whole note.
+   */
+  savedPages?: SavedPages;
+  /** Dev builds only: the pages as the file holds them, to check the change detector against (`saveGuard.ts`). */
+  saveGuard?: SaveGuard;
   /**
    * The note's attachment session in the backend (see `assets.rs`): its
    * images are served at URLs containing it, and saves name it. A new note
@@ -87,8 +97,13 @@ export class Tab {
     return { edits: this.#edits, content: this.history.contentId };
   }
 
-  markSaved(token: SaveToken = this.saveToken()) {
+  /**
+   * `saved` is the file as this save left it: its path and the page keys taken
+   * with the token. Without it the next save writes the whole note.
+   */
+  markSaved(token: SaveToken = this.saveToken(), saved?: SavedPages) {
     this.#savedEdits = token.edits;
     this.history.markSaved(token.content);
+    this.savedPages = saved;
   }
 }

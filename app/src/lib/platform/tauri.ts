@@ -28,6 +28,7 @@ export const platform = {
     versionHistory: true,
     systemTrash: true,
     unloadGuard: false,
+    partialSave: true,
   },
 
   commands,

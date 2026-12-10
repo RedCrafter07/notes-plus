@@ -36,6 +36,8 @@ export interface PlatformCapabilities {
    * unsaved tabs are then flushed on hide and a leave prompt guards the rest.
    */
   readonly unloadGuard: boolean;
+  /** Saves write only the pages that changed (`save_note_pages`); the web writes whole notes. */
+  readonly partialSave: boolean;
 }
 
 /** Window-scoped typed events pushed from the backend. */

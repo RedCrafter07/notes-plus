@@ -31,6 +31,7 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             open_notes,
             new_note,
             save_note,
+            save_note_pages,
             save_note_to_storage,
             save_note_dialog,
             add_asset,

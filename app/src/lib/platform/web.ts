@@ -14,6 +14,7 @@ import type {
   Notebooks,
   NotebooksLocation,
   OpenData,
+  PagesSaveResult,
   SearchHit,
   Settings,
 } from "#lib/tauri/bindings.ts";
@@ -1084,6 +1085,14 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       }
     },
 
+    // The web build writes whole notes only and tracks no revision, so a
+    // partial save always asks for a whole one. The frontend never calls this
+    // on the web: `capabilities.partialSave` is false there.
+    saveNotePages: async (): Promise<PagesSaveResult> => ({
+      status: "needsFull",
+      reason: "UnknownRevision",
+    }),
+
     saveNoteToStorage: async (
       assets: string,
       noteData: NoteData,
@@ -1377,6 +1386,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       versionHistory: false,
       systemTrash: false,
       unloadGuard: true,
+      partialSave: false,
     },
 
     commands: webCommands,

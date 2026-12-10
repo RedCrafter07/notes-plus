@@ -23,10 +23,15 @@ use std::{
 
 use collab::wire::MAX_ASSET_BYTES;
 use common::{
-    io::archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url, is_valid_asset_id},
+    io::{
+        archive::{AssetFile, AssetSources, Rnpf, RnpfError, decode_data_url, is_valid_asset_id},
+        partial::{NeedsFull, PagesSave, SaveOutcome},
+    },
     structs::data::NoteData,
 };
 use tauri::http::{Request, Response, StatusCode, header};
+
+use crate::structs::PartialNote;
 
 pub const SCHEME: &str = "rnasset";
 
@@ -48,6 +53,10 @@ struct SessionSlot {
 struct Session {
     /// The note's file, once it has one.
     file: Option<PathBuf>,
+    /// The manifest revision of `file` as this session last read or wrote it.
+    /// A partial save is checked against it, and only for `file`. `None` when
+    /// unknown (an older file, or a note never written), so the save is full.
+    revision: Option<String>,
     /// What `file` holds: asset id -> mime type.
     in_file: BTreeMap<String, String>,
     /// Attachments held in cache files. Checked before `file`.
@@ -100,6 +109,7 @@ impl AssetStore {
         in_file.retain(|asset_id, _| is_valid_asset_id(asset_id));
         let session = Session {
             file: Some(file.to_path_buf()),
+            revision: archive.revision()?,
             in_file,
             cached: BTreeMap::new(),
         };
@@ -283,12 +293,15 @@ impl AssetStore {
 
     /// Writes the session's note to `path` (its own file, a new one for a
     /// first save, or another one for Save As), with every attachment it uses.
+    /// `keep` runs just before the write, while the file still holds what it
+    /// held (the version history keeps it there).
     pub fn save(
         &self,
         session: &str,
         path: &Path,
         note: &NoteData,
         preview: Option<&str>,
+        keep: impl FnOnce(),
     ) -> Result<(), RnpfError> {
         let slot = self.session(session)?;
         let _io = slot.io.write().unwrap();
@@ -322,7 +335,8 @@ impl AssetStore {
             files: &s.cached,
             archive: s.file.as_deref(),
         };
-        Rnpf::create_from_data(path, note, preview, sources)?;
+        keep();
+        let revision = Rnpf::create_from_data_revised(path, note, preview, sources)?;
 
         // `path` now holds every used attachment: those no longer need a
         // cache file.
@@ -342,7 +356,102 @@ impl AssetStore {
         }
         s.in_file = in_file;
         s.file = Some(path.to_path_buf());
+        s.revision = Some(revision);
         Ok(())
+    }
+
+    /// A partial save of the session's note to `path`: `Rnpf::save_pages_with`
+    /// writes the pages `input` changes and copies the rest from the file. It
+    /// is checked against the revision this session last read or wrote of
+    /// `path`, so a file saved since then is never merged into: the result is
+    /// `NeedsFull` and nothing is written. The same goes for a session that
+    /// has no revision for `path`.
+    ///
+    /// `keep` runs once the new file is complete, before it replaces the note,
+    /// and only for a save that writes. Attachments the note drops are copied
+    /// into the session's cache from the file, as `save` does, so undo can
+    /// still bring them back. A failed save changes nothing.
+    pub fn save_pages(
+        &self,
+        session: &str,
+        path: &Path,
+        input: PartialNote,
+        preview: Option<String>,
+        keep: impl FnOnce(),
+    ) -> Result<SaveOutcome, RnpfError> {
+        let Some(slot) = self.existing(session) else {
+            return Ok(SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+        };
+        let _io = slot.io.write().unwrap();
+        let mut s = slot.state.lock().unwrap();
+        // The revision only means something for the file it was read from.
+        let Some(expected_revision) = s.revision.clone().filter(|_| s.file.as_deref() == Some(path)) else {
+            return Ok(SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+        };
+        let save = PagesSave {
+            meta: input.meta,
+            state: input.state,
+            page_order: input.page_order,
+            changed: input.changed,
+            expected_revision,
+            preview,
+        };
+
+        // Filled by the hook, which runs only for a save that writes, and
+        // applied to the session once the file is in place.
+        let mut copies: Vec<(String, AssetFile)> = Vec::new();
+        let mut next_in_file: BTreeMap<String, String> = BTreeMap::new();
+        let mut from_cache: Vec<String> = Vec::new();
+        let outcome = Rnpf::save_pages_with(path, &save, &s.cached, |used| {
+            keep();
+            let dropped: Vec<(String, String)> = s
+                .in_file
+                .iter()
+                .filter(|(id, _)| !used.contains(*id) && !s.cached.contains_key(*id))
+                .map(|(id, mime)| (id.clone(), mime.clone()))
+                .collect();
+            if !dropped.is_empty() {
+                let archive = Rnpf::new(path)?;
+                for (id, mime) in dropped {
+                    if !is_valid_asset_id(&id) {
+                        continue;
+                    }
+                    if let Some(bytes) = archive.asset(&id)? {
+                        copies.push((id.clone(), self.cache_file(session, &id, &mime, &bytes)?));
+                    }
+                }
+            }
+            for id in used {
+                if let Some(f) = s.cached.get(id) {
+                    next_in_file.insert(id.clone(), f.mime.clone());
+                    from_cache.push(id.clone());
+                } else if let Some(mime) = s.in_file.get(id) {
+                    next_in_file.insert(id.clone(), mime.clone());
+                }
+            }
+            Ok(())
+        });
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                for (_, file) in &copies {
+                    let _ = fs::remove_file(&file.path);
+                }
+                return Err(e);
+            }
+        };
+
+        if let SaveOutcome::Saved { revision } = &outcome {
+            for id in from_cache {
+                if let Some(f) = s.cached.remove(&id) {
+                    let _ = fs::remove_file(&f.path);
+                }
+            }
+            s.cached.extend(copies);
+            s.in_file = next_in_file;
+            s.revision = Some(revision.clone());
+        }
+        Ok(outcome)
     }
 
     /// Writes `note` to `path` with the session's attachments, as `save`
@@ -395,7 +504,7 @@ impl AssetStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::structs::data::{Block, ImageBlock};
+    use common::structs::data::{Block, ImageBlock, Meta, Page, State};
 
     fn note_with_images(ids: &[&str]) -> NoteData {
         let mut note = NoteData::default();
@@ -431,17 +540,17 @@ mod tests {
 
         store.add("s1", "a", png).unwrap();
         store.add("s1", "b", png).unwrap();
-        store.save("s1", &path, &note_with_images(&["a", "b"]), None).unwrap();
+        store.save("s1", &path, &note_with_images(&["a", "b"]), None, || {}).unwrap();
         assert!(!dir.join("cache/s1/a").exists(), "saved, so no cache file");
         assert_eq!(store.read("s1", "a").unwrap().unwrap().1, b"hi", "served from the file");
 
         // "b" deleted: the file drops it, the session keeps it.
-        store.save("s1", &path, &note_with_images(&["a"]), None).unwrap();
+        store.save("s1", &path, &note_with_images(&["a"]), None, || {}).unwrap();
         assert_eq!(Rnpf::new(&path).unwrap().asset("b").unwrap(), None);
         assert_eq!(store.read("s1", "b").unwrap().unwrap().1, b"hi");
 
         // Undo: "b" is used again and goes back into the file.
-        store.save("s1", &path, &note_with_images(&["a", "b"]), None).unwrap();
+        store.save("s1", &path, &note_with_images(&["a", "b"]), None, || {}).unwrap();
         assert_eq!(Rnpf::new(&path).unwrap().asset("b").unwrap().as_deref(), Some(&b"hi"[..]));
 
         // Reopened in a new session, everything is served from the file.
@@ -454,7 +563,7 @@ mod tests {
         assert_eq!(missing, vec!["nope".to_string()]);
         assert_eq!(store.read("s3", "a").unwrap().unwrap().1, b"hi");
         let other = dir.join("other.rnpf");
-        store.save("s3", &other, &note_with_images(&["a"]), None).unwrap();
+        store.save("s3", &other, &note_with_images(&["a"]), None, || {}).unwrap();
         assert_eq!(Rnpf::new(&other).unwrap().asset("a").unwrap().as_deref(), Some(&b"hi"[..]));
 
         store.close("s1");
@@ -480,7 +589,7 @@ mod tests {
         );
 
         let path = dir.join("note.rnpf");
-        store.save(&session, &path, &note_with_images(&["f1"]), None).unwrap();
+        store.save(&session, &path, &note_with_images(&["f1"]), None, || {}).unwrap();
         assert_eq!(
             Rnpf::new(&path).unwrap().asset("f1").unwrap().as_deref(),
             Some(&b"abc"[..])
@@ -562,6 +671,327 @@ mod tests {
             store.read(&session, "f1").unwrap(),
             Some(("image/png".into(), b"abc".to_vec()))
         );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    const PNG: &str = "data:image/png;base64,aGk=";
+
+    fn note_of(pages: Vec<Page>) -> NoteData {
+        let mut note = NoteData::default();
+        note.meta.title = "Partial".into();
+        note.content.pages = pages;
+        note
+    }
+
+    /// A page with one image block, or none.
+    fn page_with(id: &str, asset: Option<&str>) -> Page {
+        let mut page = Page {
+            id: id.into(),
+            name: format!("Page {id}"),
+            ..Page::default()
+        };
+        if let Some(asset) = asset {
+            page.layers.last_mut().unwrap().blocks = vec![Block::Image(ImageBlock {
+                id: format!("block-{id}"),
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+                asset: asset.into(),
+                crop: None,
+                rotation: None,
+                flip_x: None,
+                flip_y: None,
+            })];
+        }
+        page
+    }
+
+    fn partial(order: &[&str], changed: Vec<Page>) -> PartialNote {
+        PartialNote {
+            meta: Meta::new("Partial".into()),
+            state: State::default(),
+            page_order: order.iter().map(|id| id.to_string()).collect(),
+            changed,
+        }
+    }
+
+    fn revision_of(path: &Path) -> String {
+        Rnpf::new(path).unwrap().revision().unwrap().unwrap()
+    }
+
+    fn pages_json(path: &Path) -> serde_json::Value {
+        serde_json::to_value(Rnpf::new(path).unwrap().get_data().unwrap().pages).unwrap()
+    }
+
+    /// Files in `dir` left behind by an interrupted write.
+    fn temp_files(dir: &Path) -> usize {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count()
+    }
+
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_partial_save_needs_a_full_save_without_a_revision_for_the_file() {
+        let dir = test_dir("assets-partial-unknown");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+
+        // A note never saved or opened has no revision, so nothing is written.
+        let new = store.create_session();
+        store.add(&new, "a", PNG).unwrap();
+        let outcome = store
+            .save_pages(&new, &path, partial(&["p0"], vec![page_with("p0", Some("a"))]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap();
+        assert_eq!(outcome, SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+        assert!(!path.exists(), "nothing is written");
+        assert_eq!(temp_files(&dir), 0);
+
+        // A byte copy of the file it saved has the same revision, but the
+        // revision only counts for the file the session read or wrote.
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store.save(&s1, &path, &note_of(vec![page_with("p0", Some("a"))]), None, || {}).unwrap();
+        let copy = dir.join("copy.rnpf");
+        fs::copy(&path, &copy).unwrap();
+        let before = fs::read(&copy).unwrap();
+        let outcome = store
+            .save_pages(&s1, &copy, partial(&["p0"], vec![page_with("p0", Some("a"))]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap();
+        assert_eq!(outcome, SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+        assert_eq!(fs::read(&copy).unwrap(), before, "the other file is untouched");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A partial save of an opened note writes the changed page, keeps the
+    /// rest, and reads back as the note a full save would have written.
+    #[test]
+    fn a_partial_save_of_an_opened_note_reads_back_as_the_whole_note() {
+        let dir = test_dir("assets-partial-open");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", None), page_with("p1", Some("a")), page_with("p2", None)]), None, || {})
+            .unwrap();
+
+        let s2 = store.open(&path, &Rnpf::new(&path).unwrap()).unwrap();
+        store.add(&s2, "b", PNG).unwrap();
+        // The pages as the file holds them: the unchanged ones must come out as they are.
+        let before = Rnpf::new(&path).unwrap().get_data().unwrap().pages;
+        let changed = page_with("p1", Some("b"));
+        let outcome = store
+            .save_pages(&s2, &path, partial(&["p0", "p1", "p2"], vec![changed.clone()]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+
+        let expected = note_of(vec![before[0].clone(), changed, before[2].clone()]);
+        let full = dir.join("full.rnpf");
+        Rnpf::create_from_data(&full, &expected, None, AssetSources::archive(&path)).unwrap();
+        assert_eq!(pages_json(&path), pages_json(&full));
+        let saved = Rnpf::new(&path).unwrap();
+        assert_eq!(saved.asset_index().unwrap().keys().collect::<Vec<_>>(), [&"b".to_string()]);
+        assert_eq!(saved.asset("b").unwrap().as_deref(), Some(&b"hi"[..]));
+        assert_eq!(store.read(&s2, "b").unwrap().unwrap().1, b"hi", "now served from the file");
+        assert_eq!(store.read(&s2, "a").unwrap().unwrap().1, b"hi", "a dropped attachment stays for undo");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Each save hands the file's new revision to the next one: partial, then
+    /// partial again, a whole save, then partial.
+    #[test]
+    fn each_save_hands_its_revision_to_the_next() {
+        let dir = test_dir("assets-partial-chain");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+        let s = store.create_session();
+        store.add(&s, "a", PNG).unwrap();
+        store.add(&s, "b", PNG).unwrap();
+        let mut revisions = Vec::new();
+
+        store
+            .save(&s, &path, &note_of(vec![page_with("p0", Some("a")), page_with("p1", None)]), None, || {})
+            .unwrap();
+        revisions.push(revision_of(&path));
+
+        let outcome = store
+            .save_pages(&s, &path, partial(&["p0", "p1"], vec![page_with("p1", Some("b"))]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        revisions.push(revision_of(&path));
+
+        let outcome = store
+            .save_pages(&s, &path, partial(&["p0", "p1"], vec![page_with("p0", None)]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        revisions.push(revision_of(&path));
+
+        store
+            .save(&s, &path, &note_of(vec![page_with("p0", Some("a")), page_with("p1", Some("b"))]), None, || {})
+            .unwrap();
+        revisions.push(revision_of(&path));
+
+        let outcome = store
+            .save_pages(&s, &path, partial(&["p0", "p1"], vec![page_with("p0", None)]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        revisions.push(revision_of(&path));
+
+        let distinct: std::collections::HashSet<_> = revisions.iter().collect();
+        assert_eq!(distinct.len(), revisions.len(), "every save has a revision of its own");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A file saved by another writer since this session read it is never
+    /// merged into: the partial save is refused and the file stays as the
+    /// other writer left it.
+    #[test]
+    fn a_partial_save_is_not_merged_into_a_file_saved_since_it_was_read() {
+        let dir = test_dir("assets-partial-changed");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", Some("a")), page_with("p1", None)]), None, || {})
+            .unwrap();
+
+        // The other writer keeps "a" in the file, so this window's whole save
+        // below can still take it from there.
+        let other = store.open(&path, &Rnpf::new(&path).unwrap()).unwrap();
+        store
+            .save(&other, &path, &note_of(vec![page_with("x0", Some("a"))]), None, || {})
+            .unwrap();
+        let after_other = fs::read(&path).unwrap();
+
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0", "p1"], vec![page_with("p1", Some("a"))]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap();
+        assert_eq!(outcome, SaveOutcome::NeedsFull(NeedsFull::RevisionChanged));
+        assert_eq!(fs::read(&path).unwrap(), after_other, "the other writer's note is untouched");
+        assert_eq!(temp_files(&dir), 0);
+
+        // Whole saves go on as before, and the session is current again.
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", Some("a"))]), None, || {})
+            .unwrap();
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", None)]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A missing attachment fails the save before anything is written: the
+    /// note, its temp files and the session's revision are as they were.
+    #[test]
+    fn a_partial_save_with_a_missing_attachment_leaves_the_note_and_its_revision() {
+        let dir = test_dir("assets-partial-missing");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", Some("a"))]), None, || {})
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+
+        let err = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", Some("zz"))]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::MissingAsset(ref id) if id == "zz"), "{err:?}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert_eq!(temp_files(&dir), 0);
+
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", None)]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// An attachment a partial save drops is kept in the session's cache, so
+    /// an undo that uses it again can save it.
+    #[test]
+    fn a_partial_save_keeps_the_attachments_it_drops_for_undo() {
+        let dir = test_dir("assets-partial-undo");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", Some("a"))]), None, || {})
+            .unwrap();
+
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", None)]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        assert_eq!(Rnpf::new(&path).unwrap().asset("a").unwrap(), None);
+        assert_eq!(store.read(&s1, "a").unwrap().unwrap().1, b"hi");
+
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", Some("a"))]), None, || {})
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        assert_eq!(Rnpf::new(&path).unwrap().asset("a").unwrap().as_deref(), Some(&b"hi"[..]));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// `keep` runs once, just before the note is replaced, and only for a save
+    /// that writes: a refused or failed save never keeps a version.
+    #[test]
+    fn keep_runs_just_before_the_replace_and_only_for_a_save_that_writes() {
+        let dir = test_dir("assets-partial-keep");
+        let store = AssetStore::new(dir.join("cache"));
+        let path = dir.join("note.rnpf");
+        let s1 = store.create_session();
+        store.add(&s1, "a", PNG).unwrap();
+        store
+            .save(&s1, &path, &note_of(vec![page_with("p0", Some("a"))]), None, || {})
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+
+        let unknown = store.create_session();
+        let outcome = store
+            .save_pages(&unknown, &path, partial(&["p0"], vec![]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap();
+        assert_eq!(outcome, SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+
+        let err = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", Some("zz"))]), None, || {
+                panic!("keep runs only for a save that writes")
+            })
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::MissingAsset(_)), "{err:?}");
+
+        let mut seen: Option<Vec<u8>> = None;
+        let outcome = store
+            .save_pages(&s1, &path, partial(&["p0"], vec![page_with("p0", None)]), None, || {
+                seen = Some(fs::read(&path).unwrap());
+            })
+            .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        assert_eq!(seen, Some(before), "keep saw the file as it was");
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -1,9 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use common::{
-    io::archive::{Rnpf, RnpfError},
+    io::{
+        archive::{Rnpf, RnpfError},
+        partial::{NeedsFull, SaveOutcome},
+    },
     structs::data::NoteData,
 };
+use serde::Serialize;
+use specta::Type;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
@@ -11,7 +16,7 @@ use tauri_specta::Event;
 use crate::{
     assets::AssetStore,
     events::Open,
-    structs::{AppError, OpenData, ResultExt},
+    structs::{AppError, OpenData, PartialNote, ResultExt},
     util::{
         app_handle,
         dialog::{DialogType, show_dialog, show_error},
@@ -343,7 +348,8 @@ pub async fn save_note_dialog(
     .flatten()
 }
 
-/// `preview` is a PNG data URL of the first page, shown by the file browser.
+/// Saves the whole note over `path`. `preview` is a PNG data URL of the first
+/// page, shown by the file browser.
 fn save(
     app: &AppHandle,
     session: &str,
@@ -351,11 +357,120 @@ fn save(
     note_data: &NoteData,
     preview: Option<String>,
 ) -> Result<(), RnpfError> {
-    crate::commands::keep_version(app, path, false);
-    app.state::<AssetStore>()
-        .save(session, path, note_data, preview.as_deref())?;
-    crate::commands::touch_recent(app, &path.to_string_lossy());
-    Ok(())
+    let store = app.state::<AssetStore>();
+    save_full(&store, &AppSteps(app), session, path, note_data, preview.as_deref())
+}
+
+/// The steps every save takes besides its write, full or partial: `keep`
+/// runs just before the file is replaced, and `recent` once the note is in
+/// place. A save that writes nothing takes neither.
+trait SaveSteps {
+    fn keep(&self, path: &Path);
+    fn recent(&self, path: &Path);
+}
+
+/// The app's save steps: a version of the file as it was, and the recent list.
+struct AppSteps<'a>(&'a AppHandle);
+
+impl SaveSteps for AppSteps<'_> {
+    fn keep(&self, path: &Path) {
+        crate::commands::keep_version(self.0, path, false);
+    }
+
+    fn recent(&self, path: &Path) {
+        crate::commands::touch_recent(self.0, &path.to_string_lossy());
+    }
+}
+
+/// Runs one save's write with the steps around it. `write` gets the `keep`
+/// step to call just before the file is replaced; `recent` runs when `wrote`
+/// says the note was written.
+fn with_save_steps<T>(
+    steps: &impl SaveSteps,
+    path: &Path,
+    write: impl FnOnce(&dyn Fn()) -> Result<T, RnpfError>,
+    wrote: impl FnOnce(&T) -> bool,
+) -> Result<T, RnpfError> {
+    let keep = || steps.keep(path);
+    let result = write(&keep)?;
+    if wrote(&result) {
+        steps.recent(path);
+    }
+    Ok(result)
+}
+
+fn save_full(
+    store: &AssetStore,
+    steps: &impl SaveSteps,
+    session: &str,
+    path: &Path,
+    note_data: &NoteData,
+    preview: Option<&str>,
+) -> Result<(), RnpfError> {
+    with_save_steps(
+        steps,
+        path,
+        |keep| store.save(session, path, note_data, preview, keep),
+        |_| true,
+    )
+}
+
+fn save_partial(
+    store: &AssetStore,
+    steps: &impl SaveSteps,
+    session: &str,
+    path: &Path,
+    input: PartialNote,
+    preview: Option<String>,
+) -> Result<SaveOutcome, RnpfError> {
+    with_save_steps(
+        steps,
+        path,
+        |keep| store.save_pages(session, path, input, preview, keep),
+        |outcome| matches!(outcome, SaveOutcome::Saved { .. }),
+    )
+}
+
+/// What `save_note_pages` did. `NeedsFull` wrote nothing: the caller saves
+/// the whole note instead. `Failed` was already shown to the user, as
+/// `save_note` shows its own failures.
+#[derive(Debug, Serialize, Type)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum PagesSaveResult {
+    Saved,
+    NeedsFull { reason: NeedsFull },
+    Failed,
+}
+
+/// Saves only the pages that changed, copying the rest from the file (see
+/// `AssetStore::save_pages`). Its file must be the one this session last read
+/// or wrote; otherwise the result is `NeedsFull`, and the caller saves the
+/// whole note with `save_note`, `save_note_to_storage` or `save_note_dialog`.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_note_pages(
+    app: tauri::AppHandle,
+    assets: String,
+    input: PartialNote,
+    path: String,
+    preview: Option<String>,
+) -> PagesSaveResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = Path::new(&path);
+        let store = app.state::<AssetStore>();
+
+        match save_partial(&store, &AppSteps(&app), &assets, path, input, preview) {
+            Ok(SaveOutcome::Saved { .. }) => PagesSaveResult::Saved,
+            Ok(SaveOutcome::NeedsFull(reason)) => PagesSaveResult::NeedsFull { reason },
+            Err(e) => {
+                eprintln!("An error occurred while saving a note: {e}");
+                display_error(e.into());
+                PagesSaveResult::Failed
+            }
+        }
+    })
+    .await
+    .unwrap_or(PagesSaveResult::Failed)
 }
 
 /// Whether `path` is a note in the notebooks folder (a library note) rather
@@ -493,4 +608,79 @@ pub async fn open_embedded_note(app: tauri::AppHandle, data_base64: String) -> O
     .await
     .ok()
     .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use common::structs::data::{Meta, Page, State};
+
+    use super::*;
+
+    /// Counts the save steps, and keeps the file's bytes as each `keep` saw them.
+    #[derive(Default)]
+    struct Counting {
+        keeps: RefCell<Vec<Vec<u8>>>,
+        recents: RefCell<usize>,
+    }
+
+    impl SaveSteps for Counting {
+        fn keep(&self, path: &Path) {
+            self.keeps.borrow_mut().push(std::fs::read(path).unwrap_or_default());
+        }
+
+        fn recent(&self, _path: &Path) {
+            *self.recents.borrow_mut() += 1;
+        }
+    }
+
+    fn page(id: &str) -> Page {
+        Page {
+            id: id.into(),
+            ..Page::default()
+        }
+    }
+
+    fn partial(changed: Vec<Page>) -> PartialNote {
+        PartialNote {
+            meta: Meta::new("Partial".into()),
+            state: State::default(),
+            page_order: changed.iter().map(|p| p.id.clone()).collect(),
+            changed,
+        }
+    }
+
+    /// A partial save keeps a version and lists the note, as a whole save
+    /// does, and a save that writes nothing does neither.
+    #[test]
+    fn partial_and_whole_saves_take_the_same_steps() {
+        let dir = std::env::temp_dir().join(format!("notes-steps-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = AssetStore::new(dir.join("cache"));
+        let steps = Counting::default();
+        let path = dir.join("note.rnpf");
+
+        let first = store.create_session();
+        let mut note = NoteData::default();
+        note.content.pages = vec![page("p0")];
+        save_full(&store, &steps, &first, &path, &note, None).unwrap();
+        assert_eq!(steps.keeps.borrow().len(), 1, "a whole save keeps once");
+        assert_eq!(*steps.recents.borrow(), 1);
+
+        let opened = store.open(&path, &Rnpf::new(&path).unwrap()).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let outcome = save_partial(&store, &steps, &opened, &path, partial(vec![page("p0")]), None).unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        assert_eq!(steps.keeps.borrow().len(), 2, "a partial save keeps once too");
+        assert_eq!(steps.keeps.borrow()[1], before, "the version is the file as it was");
+        assert_eq!(*steps.recents.borrow(), 2);
+
+        let unknown = store.create_session();
+        let outcome = save_partial(&store, &steps, &unknown, &path, partial(vec![page("p0")]), None).unwrap();
+        assert_eq!(outcome, SaveOutcome::NeedsFull(NeedsFull::UnknownRevision));
+        assert_eq!(steps.keeps.borrow().len(), 2, "a refused save keeps nothing");
+        assert_eq!(*steps.recents.borrow(), 2, "and lists nothing");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

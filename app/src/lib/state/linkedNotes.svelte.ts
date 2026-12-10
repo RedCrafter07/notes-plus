@@ -160,6 +160,8 @@ class LinkedNotesManager {
         break;
       case "promoted":
         tab.linkedOwner = undefined;
+        // The mirror's copy may differ from the file in ways no baseline shows, so the next save is whole.
+        tab.savedPages = undefined;
         tab.linkedMirrors = ev.mirrors;
         if (this.#dirtySinceSaved.delete(ev.note_id)) tab.markEdited();
         if (tab.path) commands.registerOpenFile(tab.path, tab.note.meta.id);

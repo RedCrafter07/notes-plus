@@ -1,6 +1,9 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
+import { snapshotNote } from "#lib/editor/plain.svelte.ts";
+import { createSaveGuard } from "#lib/editor/saveGuard.ts";
+import { openedBaseline } from "#lib/editor/savePlan.ts";
 import { commands } from "#lib/platform/index.ts";
 import type { NoteData } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
@@ -46,6 +49,9 @@ class TabManager {
 
     const tab = new Tab(noteData, path, assets, external);
     tab.linkedOwner = linkedOwner;
+    // The file holds the note as it was read, so the next save may be partial.
+    tab.savedPages = openedBaseline(path, linkedOwner, tab.note.content.pages, (v) => $state.snapshot(v));
+    if (import.meta.env.DEV && tab.savedPages) tab.saveGuard = createSaveGuard(snapshotNote(tab.note).content.pages);
     linkedNotes.attachTab(tab);
     const l = this.#tabs.push(tab);
     if (path && !linkedOwner) commands.registerOpenFile(path, noteData.meta.id);
