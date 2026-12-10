@@ -99,7 +99,8 @@ fn classify(error: &IndexError) -> ProblemKind {
             RnpfError::SerializationError(_)
             | RnpfError::InvalidFile
             | RnpfError::InvalidAsset
-            | RnpfError::MissingAsset(_) => ProblemKind::Damaged,
+            | RnpfError::MissingAsset(_)
+            | RnpfError::DamagedPages(_) => ProblemKind::Damaged,
         },
         IndexError::IoError(_) | IndexError::InvalidExtension | IndexError::Unknown => {
             ProblemKind::Unreadable
@@ -223,6 +224,53 @@ mod tests {
         assert_eq!(problem.name, "not-a-zip.rnpf");
         assert_eq!(problem.kind, ProblemKind::NotANote);
         assert!(!problem.detail.is_empty());
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_page_is_classified_as_damaged() {
+        let error = IndexError::ArchiveError(RnpfError::DamagedPages("page p0 is missing".into()));
+        assert_eq!(FileProblem::new("n.rnpf", &error).kind, ProblemKind::Damaged);
+    }
+
+    /// The library reads a v11 note's meta, preview and search text, not its
+    /// pages. A note whose page entries are gone is still listed; opening it fails.
+    #[test]
+    fn a_v11_note_is_indexed_and_a_damaged_one_fails_only_on_open() {
+        let dir = std::env::temp_dir().join(format!("rn-index-v11-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lecture.rnpf");
+        let mut note = crate::structs::data::NoteData::default();
+        note.meta.title = "Lecture".into();
+        note.content.pages[0].background_text = Some("words on the page".into());
+        let png = "data:image/png;base64,aGk=";
+        let no_assets = crate::io::archive::AssetSources::NONE;
+        Rnpf::create_from_data(&path, &note, Some(png), no_assets).unwrap();
+
+        let file = index_file(&path).unwrap();
+        assert_eq!(file.title, "Lecture");
+        assert_eq!(file.preview.as_deref(), Some(png));
+        let text = Rnpf::new(&path).unwrap().get_text().unwrap();
+        assert_eq!(text.pages[0].text, "words on the page");
+
+        // The same note with its page entries dropped.
+        let damaged = dir.join("damaged.rnpf");
+        {
+            let mut src = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+            let mut out = zip::ZipWriter::new(std::fs::File::create(&damaged).unwrap());
+            for i in 0..src.len() {
+                let entry = src.by_index_raw(i).unwrap();
+                if entry.name().unwrap_or_default().starts_with("pages/") {
+                    continue;
+                }
+                out.raw_copy_file(entry).unwrap();
+            }
+            out.finish().unwrap();
+        }
+        assert_eq!(index_file(&damaged).unwrap().title, "Lecture");
+        let err = Rnpf::new(&damaged).unwrap().get_data().unwrap_err();
+        assert!(matches!(err, RnpfError::DamagedPages(_)), "{err}");
 
         std::fs::remove_dir_all(dir).unwrap();
     }

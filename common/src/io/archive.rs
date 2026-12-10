@@ -1,6 +1,7 @@
 use std::{
+    borrow::Cow,
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet, HashSet},
     ffi::OsString,
     fs::File,
     io::{Read, Seek, Write},
@@ -12,9 +13,10 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::Sim
 
 use crate::{
     io::atomic::atomic_replace,
+    io::manifest::{self, MANIFEST_VERSION, Manifest, PageRef},
     io::migrate::{CURRENT_VERSION, migrate_content, migrate_state, parse_version},
     io::search::NoteText,
-    structs::data::{Content, FromToBin, Meta, NoteData, State},
+    structs::data::{Content, FromToBin, Meta, NoteData, Page, State},
 };
 
 #[derive(Error, Debug)]
@@ -39,19 +41,28 @@ pub enum RnpfError {
     MissingAsset(String),
     #[error("The note's attachments are too large to read at once")]
     AssetsTooLarge,
+    /// A page, or the list of pages, does not read back as the note it was
+    /// saved as. The message says which.
+    #[error("The note's pages are invalid: {0}")]
+    DamagedPages(String),
 }
 
-/// Archive layout (version 4):
+/// Archive layout (version 11):
 ///
 /// ```text
-/// version          "4", stored uncompressed
+/// version          "11", stored uncompressed
 /// meta             Meta as JSON
-/// data             Content as JSON
 /// state            State as JSON
+/// text             NoteText (what search reads) as JSON
 /// assets/index     { asset id: mime type } as JSON
 /// assets/<id>      raw bytes of each attachment
 /// preview          optional PNG of the first page, for file browsers
+/// data             the page manifest (io::manifest), listing the entries below
+/// pages/<name>     one Page as JSON each, in the manifest's order
 /// ```
+///
+/// Versions up to 10 keep the whole note as Content JSON in `data` (see
+/// `io::migrate`); `get_data` reads either layout.
 ///
 /// `preview` is not part of the note's data: it is regenerated on every
 /// save, and a file without one is still valid (the explorer shows an icon).
@@ -66,15 +77,34 @@ pub struct Rnpf<R: Read + Seek = File> {
 }
 
 const ASSET_INDEX: &str = "assets/index";
-const PREVIEW: &str = "preview";
+pub(crate) const PREVIEW: &str = "preview";
 /// What search reads of a note (`io::search::NoteText`), so it never has to
 /// load the strokes. Absent in files saved before search existed.
-const TEXT: &str = "text";
+pub(crate) const TEXT: &str = "text";
+/// The whole note before v11, the page manifest from v11.
+pub(crate) const DATA: &str = "data";
 
 /// Decompression caps so a crafted archive cannot OOM-crash the app.
 const MAX_VERSION_BYTES: u64 = 64;
-const MAX_SMALL_ENTRY_BYTES: u64 = 16 * 1024 * 1024; // meta, state, text, preview, asset index
-const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data, individual attachments
+pub(crate) const MAX_SMALL_ENTRY_BYTES: u64 = 16 * 1024 * 1024; // meta, state, text, preview, asset index, manifest
+const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data before v11, individual attachments
+/// One page as JSON. A page with thousands of strokes is a few MiB.
+pub(crate) const MAX_PAGE_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+/// All pages of a note together: the cap the single `data` entry had before v11.
+const MAX_PAGES_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
+
+/// How much of the pages a read may decompress: each page's own cap, and the
+/// total the pages share. Tests pass smaller ones.
+#[derive(Debug, Clone, Copy)]
+struct PageLimits {
+    per_page: u64,
+    total: u64,
+}
+
+const PAGE_LIMITS: PageLimits = PageLimits {
+    per_page: MAX_PAGE_ENTRY_BYTES,
+    total: MAX_PAGES_TOTAL_BYTES,
+};
 
 /// Attachment ids end up in archive entries, cache file paths and URLs, so
 /// they must be plain ASCII identifiers without path separators or `..`.
@@ -157,8 +187,9 @@ impl Rnpf {
         })
     }
 
-    /// Writes a note atomically (temp file + rename). `preview` is the
-    /// first page as a `data:image/png;base64,...` URL, if available.
+    /// Writes a note atomically (temp file, synced, then renamed over the
+    /// note; see `io::atomic`). `preview` is the first page as a
+    /// `data:image/png;base64,...` URL, if available.
     ///
     /// Every attachment the note uses is taken from `assets`; one that is in
     /// none of its sources is an error, not a silent loss. Unused ones are
@@ -169,8 +200,19 @@ impl Rnpf {
         preview: Option<&str>,
         assets: AssetSources,
     ) -> Result<(), RnpfError> {
+        Self::create_from_data_revised(path, note_data, preview, assets).map(|_| ())
+    }
+
+    /// `create_from_data`, returning the manifest revision of the note it
+    /// wrote. The app keeps it to check its next partial save against.
+    pub fn create_from_data_revised(
+        path: &Path,
+        note_data: &NoteData,
+        preview: Option<&str>,
+        assets: AssetSources,
+    ) -> Result<String, RnpfError> {
         let tmp_path = tmp_path_for(path);
-        let result = (|| -> Result<(), RnpfError> {
+        let result = (|| -> Result<String, RnpfError> {
             // Scoped so both files are closed before the rename (Windows
             // refuses to replace a file that is still open).
             let source = match assets.archive {
@@ -182,29 +224,28 @@ impl Rnpf {
                 .create_new(true)
                 .open(&tmp_path)?;
 
-            Self::write_archive(
+            let (_, revision) = Self::write_archive(
                 file,
                 note_data,
                 preview,
-                |id, zip, options| match assets.files.get(id) {
-                    Some(f) => {
-                        zip.start_file(format!("assets/{id}"), options)?;
-                        std::io::copy(&mut File::open(&f.path)?, zip)?;
-                        Ok(Some(f.mime.clone()))
-                    }
-                    None => Ok(None),
-                },
+                |id, zip, options| write_loose_file(assets.files, id, zip, options),
                 source.as_ref(),
+                // Without a new preview, the note's own file keeps its old one.
+                // Another file (a copy, a version) has its own first page.
+                assets.archive == Some(path),
             )?;
-            Ok(())
+            Ok(revision)
         })();
 
-        if let Err(e) = result.and_then(|()| atomic_replace(&tmp_path, path).map_err(RnpfError::from)) {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(e);
+        // `atomic_replace` syncs the finished file and removes it if the
+        // replace fails; the removal here covers a failed write.
+        match result.and_then(|revision| atomic_replace(&tmp_path, path).map(|()| revision).map_err(RnpfError::from)) {
+            Ok(revision) => Ok(revision),
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp_path);
+                Err(e)
+            }
         }
-
-        Ok(())
     }
 
     /// Writes a note archive to any `Write + Seek` destination (e.g. an
@@ -221,11 +262,14 @@ impl Rnpf {
             preview,
             |id, zip, options| write_loose_bytes(assets, id, zip, options),
             None,
+            false,
         )
+        .map(|(writer, _)| writer)
     }
 
     /// Like `write_to_writer`, falling back to `source` for attachments not
-    /// present in `assets` (copied raw without recompressing).
+    /// present in `assets` (copied raw without recompressing). `source` is the
+    /// note being replaced, so a missing `preview` is kept from it.
     pub fn write_to_writer_with_source<W: Write + Seek, R: Read + Seek>(
         writer: W,
         note_data: &NoteData,
@@ -239,58 +283,109 @@ impl Rnpf {
             preview,
             |id, zip, options| write_loose_bytes(assets, id, zip, options),
             Some(source),
+            true,
         )
+        .map(|(writer, _)| writer)
     }
 
+    /// `keep_preview`: with no `preview`, copy the one `source` has (if any)
+    /// instead of leaving the file without one. Returns the writer and the
+    /// revision the archive's manifest has.
     fn write_archive<W, R, F>(
         writer: W,
         note_data: &NoteData,
         preview: Option<&str>,
         write_loose: F,
         source: Option<&Rnpf<R>>,
-    ) -> Result<W, RnpfError>
+        keep_preview: bool,
+    ) -> Result<(W, String), RnpfError>
     where
         W: Write + Seek,
         R: Read + Seek,
         F: FnMut(&str, &mut ZipWriter<W>, SimpleFileOptions) -> Result<Option<String>, RnpfError>,
     {
         let mut zip = ZipWriter::new(writer);
+        // The text and the manifest must name the same page ids, so both come
+        // from the pages after repair.
+        let pages = repaired_pages(&note_data.content.pages);
 
         Self::write_vec(&mut zip, "meta", &note_data.meta)?;
-        Self::write_vec(&mut zip, "data", &note_data.content)?;
         Self::write_vec(&mut zip, "state", &note_data.state)?;
-        Self::write_vec(&mut zip, TEXT, &NoteText::from_content(&note_data.content))?;
-        Self::write_assets(&mut zip, note_data, write_loose, source)?;
-        if let Some(url) = preview {
-            let (_, bytes) = decode_data_url(url)?;
-            let options =
-                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-            zip.start_file(PREVIEW, options)?;
-            zip.write_all(&bytes)?;
+        Self::write_vec(&mut zip, TEXT, &NoteText::from_pages(&pages))?;
+        Self::write_assets(&mut zip, &note_data.used_assets(), write_loose, source)?;
+        let revision = Self::write_pages(&mut zip, &pages)?;
+        match preview {
+            Some(url) => {
+                let (_, bytes) = decode_data_url(url)?;
+                write_preview_entry(&mut zip, &bytes)?;
+            }
+            None if keep_preview => {
+                if let Some(source) = source {
+                    copy_raw_entry(source, &mut zip, PREVIEW)?;
+                }
+            }
+            None => {}
         }
         Self::write_version(&mut zip)?;
 
-        Ok(zip.finish()?)
+        Ok((zip.finish()?, revision))
     }
 
     /// Rewrites a note with changed metadata (title, folder), keeping its
     /// content, assets and preview. Uses the same atomic temp-file write as a
     /// save. `edited_at` is left alone: renaming or moving a note doesn't make
     /// it "recently edited".
+    ///
+    /// From v11 only `meta` changes, so the other entries are copied raw and
+    /// the revision stays: pages are not read, parsed or recompressed. Older
+    /// files are read and written whole, which upgrades them.
     pub fn update_meta(path: &Path, change: impl FnOnce(&mut Meta)) -> Result<(), RnpfError> {
-        let (mut data, preview) = {
-            // Scoped so the file is closed before it is replaced (Windows
-            // refuses to replace a file that is still open).
-            let archive = Self::new(path)?;
-            (archive.build_data()?, archive.get_preview())
-        };
+        // Scoped so the file is closed before it is replaced (Windows refuses
+        // to replace a file that is still open).
+        let archive = Self::new(path)?;
+        if archive.version != CURRENT_VERSION {
+            let mut data = archive.build_data()?;
+            let preview = archive.get_preview();
+            drop(archive);
+            change(&mut data.meta);
+            data.meta.normalize_folder();
+            return Self::create_from_data(path, &data, preview.as_deref(), AssetSources::archive(path));
+        }
 
-        change(&mut data.meta);
-        data.meta.normalize_folder();
-        Self::create_from_data(path, &data, preview.as_deref(), AssetSources::archive(path))
+        let mut meta = archive.get_meta()?;
+        change(&mut meta);
+        meta.normalize_folder();
+        let tmp_path = tmp_path_for(path);
+        let copied = archive.copy_with_meta(&tmp_path, &meta);
+        drop(archive);
+        if let Err(e) = copied.and_then(|()| atomic_replace(&tmp_path, path).map_err(RnpfError::from)) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+        Ok(())
     }
 
-    fn write_vec<T: serde::Serialize + ?Sized, W: Write + Seek>(
+    /// Writes this note to a new file at `tmp_path` with `meta` in place of
+    /// its own, every other entry copied as it is stored. The caller replaces
+    /// the note with it (`atomic_replace`) and removes `tmp_path` on error.
+    fn copy_with_meta(&self, tmp_path: &Path, meta: &Meta) -> Result<(), RnpfError> {
+        let file = File::options().write(true).create_new(true).open(tmp_path)?;
+        let mut zip = ZipWriter::new(file);
+        Self::write_vec(&mut zip, "meta", meta)?;
+        let mut source = self.zip.borrow_mut();
+        for i in 0..source.len() {
+            let entry = source.by_index_raw(i)?;
+            if entry.name()? == "meta" {
+                continue;
+            }
+            zip.raw_copy_file(entry)?;
+        }
+        drop(source);
+        zip.finish()?;
+        Ok(())
+    }
+
+    pub(crate) fn write_vec<T: serde::Serialize + ?Sized, W: Write + Seek>(
         zip: &mut ZipWriter<W>,
         file_name: &str,
         data: &T,
@@ -307,9 +402,13 @@ impl Rnpf {
         Ok(())
     }
 
-    fn write_assets<W, R, F>(
+    /// Writes the attachments in `used`: from `write_loose` if it has them,
+    /// else copied raw from `source`, then the index of what was written. An
+    /// id that is in neither is an error; one the source lists but does not
+    /// hold is left out of the index.
+    pub(crate) fn write_assets<W, R, F>(
         zip: &mut ZipWriter<W>,
-        note_data: &NoteData,
+        used: &BTreeSet<String>,
         mut write_loose: F,
         source: Option<&Rnpf<R>>,
     ) -> Result<(), RnpfError>
@@ -326,38 +425,60 @@ impl Rnpf {
         // Images are already compressed; zstd would only cost time.
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
-        for id in note_data.used_assets() {
-            if !is_valid_asset_id(&id) {
+        for id in used {
+            if !is_valid_asset_id(id) {
                 return Err(RnpfError::InvalidAsset);
             }
 
-            if let Some(mime) = write_loose(&id, zip, options)? {
-                index.insert(id, mime);
+            if let Some(mime) = write_loose(id.as_str(), zip, options)? {
+                index.insert(id.clone(), mime);
                 continue;
             }
 
             let (Some(src), Some(src_index)) = (source, src_index.as_ref()) else {
-                return Err(RnpfError::MissingAsset(id));
+                return Err(RnpfError::MissingAsset(id.clone()));
             };
-            let Some(mime) = src_index.get(&id).cloned() else {
-                return Err(RnpfError::MissingAsset(id));
+            let Some(mime) = src_index.get(id).cloned() else {
+                return Err(RnpfError::MissingAsset(id.clone()));
             };
-            let name = format!("assets/{id}");
-            let mut src_zip = src.zip.borrow_mut();
-            match src_zip.by_name_raw(name.as_bytes()) {
-                Ok(entry) => zip.raw_copy_file(entry)?,
-                // Listed but absent: the source was already missing it, and
-                // reading skips it too. Nothing left to lose.
-                Err(ZipError::FileNotFound) => continue,
-                Err(e) => return Err(e.into()),
+            // Listed but absent: the source was already missing it, and
+            // reading skips it too. Nothing left to lose.
+            if !copy_raw_entry(src, zip, &format!("assets/{id}"))? {
+                continue;
             }
-            index.insert(id, mime);
+            index.insert(id.clone(), mime);
         }
 
         Self::write_vec(zip, ASSET_INDEX, &index)
     }
 
-    fn write_version<W: Write + Seek>(zip: &mut ZipWriter<W>) -> Result<(), RnpfError> {
+    /// Writes every page as an entry of its own, then the manifest listing
+    /// them. `pages` must have unique, non-empty ids (`repaired_pages`).
+    /// Returns the new manifest revision.
+    pub(crate) fn write_pages<W: Write + Seek>(zip: &mut ZipWriter<W>, pages: &[Page]) -> Result<String, RnpfError> {
+        let mut refs = Vec::with_capacity(pages.len());
+        for page in pages {
+            let entry = manifest::new_page_entry();
+            Self::write_vec(zip, &entry, page)?;
+            refs.push(PageRef {
+                id: page.id.clone(),
+                entry,
+                assets: page.used_assets().into_iter().collect(),
+            });
+        }
+
+        let revision = uuid::Uuid::new_v4().to_string();
+        let manifest = Manifest {
+            revision: revision.clone(),
+            pages: refs,
+        };
+        // The same rules the reader applies, so a save that passes them reads back.
+        manifest::check(&manifest).map_err(RnpfError::DamagedPages)?;
+        Self::write_vec(zip, DATA, &manifest)?;
+        Ok(revision)
+    }
+
+    pub(crate) fn write_version<W: Write + Seek>(zip: &mut ZipWriter<W>) -> Result<(), RnpfError> {
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
         zip.start_file("version", options)?;
@@ -380,6 +501,27 @@ impl<R: Read + Seek> Rnpf<R> {
         })
     }
 
+    /// The format version the file says it is.
+    pub(crate) fn version(&self) -> u32 {
+        self.version
+    }
+
+    /// Whether the archive holds an entry called `name`, without reading it.
+    pub(crate) fn has_entry(&self, name: &str) -> bool {
+        self.zip.borrow().index_for_name(name).is_some()
+    }
+
+    /// The manifest revision of a v11 note: new on every full write, and kept
+    /// by `update_meta` and by a copy, which change no page. `None` for an
+    /// older file, which has no manifest.
+    pub fn revision(&self) -> Result<Option<String>, RnpfError> {
+        if self.version < MANIFEST_VERSION {
+            return Ok(None);
+        }
+        let manifest: Manifest = self.read_data(DATA, MAX_SMALL_ENTRY_BYTES)?;
+        Ok(Some(manifest.revision))
+    }
+
     /// The note's data, without attachments (see `asset_index` and `asset`).
     pub fn build_data(&self) -> Result<NoteData, RnpfError> {
         let mut data = NoteData {
@@ -393,11 +535,51 @@ impl<R: Read + Seek> Rnpf<R> {
         Ok(data)
     }
 
+    /// The note's pages. This is the one place that reads `data`: the manifest
+    /// and its page entries from v11, the whole note before that (migrated in
+    /// memory, as it always was).
     pub fn get_data(&self) -> Result<Content, RnpfError> {
-        let raw: serde_json::Value = self.read_data("data", MAX_DATA_ENTRY_BYTES)?;
+        if self.version >= MANIFEST_VERSION {
+            return self.read_pages(PAGE_LIMITS);
+        }
+        let raw: serde_json::Value = self.read_data(DATA, MAX_DATA_ENTRY_BYTES)?;
         let migrated = migrate_content(raw, self.version)?;
 
         Ok(serde_json::from_value(migrated)?)
+    }
+
+    /// Reads a v11 note: the manifest, then each page entry in its order, with
+    /// the decompressed bytes held to `limits`.
+    fn read_pages(&self, limits: PageLimits) -> Result<Content, RnpfError> {
+        let manifest: Manifest = self.read_data(DATA, MAX_SMALL_ENTRY_BYTES)?;
+        manifest::check(&manifest).map_err(RnpfError::DamagedPages)?;
+
+        let mut budget = limits.total;
+        let mut pages = Vec::with_capacity(manifest.pages.len());
+        for page_ref in &manifest.pages {
+            let bytes = self.read_page_entry(page_ref, limits.per_page.min(budget))?;
+            budget -= bytes.len() as u64;
+            pages.push(check_page(&bytes, page_ref)?);
+        }
+
+        Ok(Content { pages })
+    }
+
+    fn read_page_entry(&self, page_ref: &PageRef, limit: u64) -> Result<Vec<u8>, RnpfError> {
+        self.read_entry(&page_ref.entry, limit).map_err(|e| match e {
+            RnpfError::ArchiveError(ZipError::FileNotFound) => {
+                RnpfError::DamagedPages(format!("page {} is missing from the file", page_ref.id))
+            }
+            // Over the limit, or an entry that does not decompress: either way
+            // the file is not what was saved.
+            RnpfError::ArchiveError(_) | RnpfError::FileError(_) | RnpfError::InvalidFile => {
+                RnpfError::DamagedPages(format!(
+                    "page {} is damaged, or too large to read",
+                    page_ref.id
+                ))
+            }
+            other => other,
+        })
     }
 
     /// The stored first-page preview as a PNG data URL, if the file has one.
@@ -448,7 +630,7 @@ impl<R: Read + Seek> Rnpf<R> {
         self.read_data("state", MAX_SMALL_ENTRY_BYTES)
     }
 
-    fn read_data<T: FromToBin>(&self, name: &str, limit: u64) -> Result<T, RnpfError> {
+    pub(crate) fn read_data<T: FromToBin>(&self, name: &str, limit: u64) -> Result<T, RnpfError> {
         let file_data = match self.read_entry(name, limit) {
             Ok(data) => data,
             Err(RnpfError::ArchiveError(ZipError::FileNotFound)) => {
@@ -462,7 +644,7 @@ impl<R: Read + Seek> Rnpf<R> {
     /// Like `read_data`, but an entry the file does not have is `Ok(None)`.
     /// Only a missing entry counts as that: a damaged or over-limit one is an
     /// error, so corruption is never mistaken for an old file.
-    fn read_optional_data<T: FromToBin>(
+    pub(crate) fn read_optional_data<T: FromToBin>(
         &self,
         name: &str,
         limit: u64,
@@ -474,7 +656,9 @@ impl<R: Read + Seek> Rnpf<R> {
         }
     }
 
-    fn read_entry(&self, name: &str, limit: u64) -> Result<Vec<u8>, RnpfError> {
+    /// One entry's bytes, read through the zip reader, which checks its CRC
+    /// once it has read to the end. Errors as the zip crate reports them.
+    pub(crate) fn read_entry(&self, name: &str, limit: u64) -> Result<Vec<u8>, RnpfError> {
         let mut zip = self.zip.borrow_mut();
         read_zip_entry(&mut zip, name, limit)
     }
@@ -700,6 +884,97 @@ fn write_loose_bytes<W: Write + Seek>(
     Ok(Some(asset.mime.clone()))
 }
 
+/// Writes attachment `id` from a loose file in `files`, if there is one.
+pub(crate) fn write_loose_file<W: Write + Seek>(
+    files: &BTreeMap<String, AssetFile>,
+    id: &str,
+    zip: &mut ZipWriter<W>,
+    options: SimpleFileOptions,
+) -> Result<Option<String>, RnpfError> {
+    let Some(f) = files.get(id) else {
+        return Ok(None);
+    };
+    zip.start_file(format!("assets/{id}"), options)?;
+    std::io::copy(&mut File::open(&f.path)?, zip)?;
+    Ok(Some(f.mime.clone()))
+}
+
+/// Writes the preview entry: the PNG bytes of the first page.
+pub(crate) fn write_preview_entry<W: Write + Seek>(zip: &mut ZipWriter<W>, png: &[u8]) -> Result<(), RnpfError> {
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    zip.start_file(PREVIEW, options)?;
+    zip.write_all(png)?;
+    Ok(())
+}
+
+/// The pages with an empty or repeated id given a fresh one: the reader
+/// refuses such a note, and a save must not write one. A page that needs no
+/// repair is borrowed as it is.
+pub(crate) fn repaired_pages(pages: &[Page]) -> Cow<'_, [Page]> {
+    let mut seen = HashSet::new();
+    let unique = pages
+        .iter()
+        .all(|page| !page.id.is_empty() && seen.insert(page.id.as_str()));
+    if unique {
+        return Cow::Borrowed(pages);
+    }
+
+    let mut seen = HashSet::new();
+    Cow::Owned(
+        pages
+            .iter()
+            .map(|page| {
+                let id = if page.id.is_empty() || seen.contains(&page.id) {
+                    uuid::Uuid::new_v4().to_string()
+                } else {
+                    page.id.clone()
+                };
+                seen.insert(id.clone());
+                Page { id, ..page.clone() }
+            })
+            .collect(),
+    )
+}
+
+/// Copies the entry `name` of `source` into `zip` as it is stored, without
+/// recompressing. `Ok(false)` if `source` does not have it.
+pub(crate) fn copy_raw_entry<W: Write + Seek, R: Read + Seek>(
+    source: &Rnpf<R>,
+    zip: &mut ZipWriter<W>,
+    name: &str,
+) -> Result<bool, RnpfError> {
+    let mut src_zip = source.zip.borrow_mut();
+    match src_zip.by_name_raw(name.as_bytes()) {
+        Ok(entry) => {
+            zip.raw_copy_file(entry)?;
+            Ok(true)
+        }
+        Err(ZipError::FileNotFound) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Parses one page entry and checks that it is the page its manifest entry
+/// names, and uses the attachments the manifest lists for it.
+pub(crate) fn check_page(bytes: &[u8], page_ref: &PageRef) -> Result<Page, RnpfError> {
+    let page: Page = serde_json::from_slice(bytes)
+        .map_err(|e| RnpfError::DamagedPages(format!("page {} does not read: {e}", page_ref.id)))?;
+    if page.id != page_ref.id {
+        return Err(RnpfError::DamagedPages(format!(
+            "the entry for page {} holds page {}",
+            page_ref.id, page.id
+        )));
+    }
+    let used: Vec<String> = page.used_assets().into_iter().collect();
+    if used != page_ref.assets {
+        return Err(RnpfError::DamagedPages(format!(
+            "page {} does not list the attachments it uses",
+            page_ref.id
+        )));
+    }
+    Ok(page)
+}
+
 /// Splits `data:<mime>;base64,<payload>` into its mime type and decoded bytes.
 pub fn decode_data_url(url: &str) -> Result<(&str, Vec<u8>), RnpfError> {
     let rest = url.strip_prefix("data:").ok_or(RnpfError::InvalidAsset)?;
@@ -715,7 +990,8 @@ pub fn decode_data_url(url: &str) -> Result<(&str, Vec<u8>), RnpfError> {
     Ok((mime, bytes))
 }
 
-fn tmp_path_for(path: &Path) -> std::path::PathBuf {
+/// A temporary name beside `path`, unique to this process and call.
+pub(crate) fn tmp_path_for(path: &Path) -> std::path::PathBuf {
     let mut file_name = path
         .file_name()
         .map(|n| n.to_os_string())
@@ -846,6 +1122,38 @@ mod tests {
             2,
             "a failed save leaves the file as it was"
         );
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
+    }
+
+    /// A note another program holds open for a moment (antivirus, an indexer)
+    /// is still saved: the rename waits for it instead of failing.
+    #[cfg(windows)]
+    #[test]
+    fn a_save_waits_for_a_note_another_program_holds_briefly() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        Rnpf::create_from_data(&path, &NoteData::default(), None, AssetSources::NONE).unwrap();
+
+        // Tries are at 0, 50, 150 and 350 ms: the lock goes at 250 ms, so the
+        // third try fails and the fourth succeeds.
+        let held = File::options().read(true).share_mode(0).open(&path).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            drop(held);
+        });
+
+        let mut note = NoteData::default();
+        note.meta.title = "Saved while held".into();
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+        release.join().unwrap();
+
+        assert_eq!(Rnpf::new(&path).unwrap().get_meta().unwrap().title, "Saved while held");
         let leftovers = std::fs::read_dir(&dir.0)
             .unwrap()
             .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
@@ -1182,6 +1490,580 @@ mod tests {
             header_of(&big, 256 << 20),
             Err(RnpfError::InvalidFile)
         ));
+    }
+
+    fn image_block(id: &str, asset: &str) -> Block {
+        Block::Image(ImageBlock {
+            id: id.into(),
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            asset: asset.into(),
+            crop: None,
+            rotation: None,
+            flip_x: None,
+            flip_y: None,
+        })
+    }
+
+    /// Three pages: a PDF background and an image on the first, two images
+    /// (one shared with the first) on the second, nothing on the third.
+    fn three_page_note() -> NoteData {
+        let mut note = NoteData::default();
+        note.meta.title = "Three pages".into();
+        let mut first = Page { id: "p0".into(), name: "Page 1".into(), ..Page::default() };
+        first.background_asset = Some("pdf".into());
+        first.layers.last_mut().unwrap().blocks = vec![image_block("i0", "a")];
+        let mut second = Page { id: "p1".into(), name: "Page 2".into(), ..Page::default() };
+        second.layers.last_mut().unwrap().blocks = vec![image_block("i1", "a"), image_block("i2", "b")];
+        let third = Page { id: "p2".into(), name: "Page 3".into(), ..Page::default() };
+        note.content.pages = vec![first, second, third];
+        note
+    }
+
+    fn three_page_files(dir: &TempDir) -> BTreeMap<String, AssetFile> {
+        BTreeMap::from([
+            dir.file("a", b"png-a", "image/png"),
+            dir.file("b", b"png-b", "image/png"),
+            dir.file("pdf", b"%PDF", "application/pdf"),
+        ])
+    }
+
+    fn to_json<T: serde::Serialize>(value: &T) -> serde_json::Value {
+        serde_json::to_value(value).unwrap()
+    }
+
+    /// One entry of the archive file at `path`, read without `Rnpf`.
+    fn entry_bytes(path: &Path, name: &str) -> Option<Vec<u8>> {
+        let mut zip = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut entry = zip.by_name(name).ok()?;
+        let mut out = Vec::new();
+        entry.read_to_end(&mut out).unwrap();
+        Some(out)
+    }
+
+    fn manifest_of(path: &Path) -> Manifest {
+        serde_json::from_slice(&entry_bytes(path, "data").unwrap()).unwrap()
+    }
+
+    /// A zip of owned entries, stored uncompressed, for hand-made archives.
+    fn zip_owned(entries: Vec<(String, Vec<u8>)>) -> Vec<u8> {
+        let refs: Vec<(&str, &[u8])> =
+            entries.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        zip_of(&refs)
+    }
+
+    fn page_bytes(id: &str) -> Vec<u8> {
+        serde_json::to_vec(&Page { id: id.into(), ..Page::default() }).unwrap()
+    }
+
+    fn page_ref(id: &str, entry: &str, assets: &[&str]) -> PageRef {
+        PageRef {
+            id: id.into(),
+            entry: entry.into(),
+            assets: assets.iter().map(|a| a.to_string()).collect(),
+        }
+    }
+
+    fn manifest_of_refs(pages: Vec<PageRef>) -> Manifest {
+        Manifest { revision: "r".into(), pages }
+    }
+
+    /// A format v11 archive built by hand: `data` is `manifest`, and the
+    /// entries are exactly the ones given.
+    fn v11_by_hand(manifest: &Manifest, pages: Vec<(String, Vec<u8>)>) -> Vec<u8> {
+        let mut entries = vec![
+            ("version".to_string(), b"11".to_vec()),
+            ("meta".to_string(), serde_json::to_vec(&Meta::default()).unwrap()),
+            ("state".to_string(), serde_json::to_vec(&State::default()).unwrap()),
+            ("data".to_string(), serde_json::to_vec(manifest).unwrap()),
+        ];
+        entries.extend(pages);
+        zip_owned(entries)
+    }
+
+    /// A format v10 archive: the whole note as Content JSON in `data`, with
+    /// the given PNG attachments.
+    fn v10_archive(note: &NoteData, assets: &[(&str, &[u8])]) -> Vec<u8> {
+        let index: BTreeMap<&str, &str> = assets.iter().map(|(id, _)| (*id, "image/png")).collect();
+        let mut entries = vec![
+            ("version".to_string(), b"10".to_vec()),
+            ("meta".to_string(), serde_json::to_vec(&note.meta).unwrap()),
+            ("data".to_string(), serde_json::to_vec(&note.content).unwrap()),
+            ("state".to_string(), serde_json::to_vec(&note.state).unwrap()),
+            ("assets/index".to_string(), serde_json::to_vec(&index).unwrap()),
+        ];
+        entries.extend(assets.iter().map(|(id, bytes)| (format!("assets/{id}"), bytes.to_vec())));
+        zip_owned(entries)
+    }
+
+    #[test]
+    fn v11_round_trips_pages_and_assets() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let note = three_page_note();
+        let files = three_page_files(&dir);
+        let sources = AssetSources { files: &files, archive: None };
+        Rnpf::create_from_data(&path, &note, Some("data:image/png;base64,aGk="), sources).unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.version, 11);
+        let manifest = manifest_of(&path);
+        let ids: Vec<&str> = manifest.pages.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["p0", "p1", "p2"], "the manifest is in note order");
+        let assets: Vec<Vec<&str>> = manifest
+            .pages
+            .iter()
+            .map(|p| p.assets.iter().map(String::as_str).collect())
+            .collect();
+        assert_eq!(assets, [vec!["a", "pdf"], vec!["a", "b"], vec![]]);
+        for page in &manifest.pages {
+            assert!(entry_bytes(&path, &page.entry).is_some(), "{} is in the file", page.entry);
+        }
+
+        let loaded = archive.build_data().unwrap();
+        assert_eq!(to_json(&loaded.content), to_json(&note.content));
+        assert_eq!(loaded.meta.title, "Three pages");
+        assert_eq!(archive.asset("b").unwrap().as_deref(), Some(&b"png-b"[..]));
+        assert_eq!(archive.asset_index().unwrap().len(), 3);
+        assert_eq!(archive.get_text().unwrap().pages.len(), 3);
+        assert!(archive.get_preview().is_some());
+    }
+
+    #[test]
+    fn v10_files_read_and_migrate() {
+        use std::io::Cursor;
+
+        let note = three_page_note();
+        let bytes = v10_archive(&note, &[("a", b"png-a"), ("b", b"png-b"), ("pdf", b"%PDF")]);
+        let archive = Rnpf::from_reader(Cursor::new(bytes)).unwrap();
+
+        assert_eq!(archive.version, 10);
+        let loaded = archive.build_data().unwrap();
+        assert_eq!(to_json(&loaded.content), to_json(&note.content));
+        assert_eq!(archive.get_text().unwrap().pages.len(), 3, "search reads the data instead");
+        assert_eq!(archive.asset("pdf").unwrap().as_deref(), Some(&b"%PDF"[..]));
+    }
+
+    #[test]
+    fn v10_saved_again_is_v11_and_reads_equal() {
+        let dir = TempDir::new();
+        let old = dir.0.join("old.rnpf");
+        let note = three_page_note();
+        let assets: [(&str, &[u8]); 3] = [("a", b"png-a"), ("b", b"png-b"), ("pdf", b"%PDF")];
+        std::fs::write(&old, v10_archive(&note, &assets)).unwrap();
+        let before = Rnpf::new(&old).unwrap().build_data().unwrap();
+
+        let new = dir.0.join("new.rnpf");
+        Rnpf::create_from_data(&new, &before, None, AssetSources::archive(&old)).unwrap();
+        let saved = Rnpf::new(&new).unwrap();
+        assert_eq!(saved.version, 11);
+        let after = saved.build_data().unwrap();
+        assert_eq!(to_json(&after.content), to_json(&before.content));
+        assert_eq!(to_json(&after.meta), to_json(&before.meta));
+        // A reload fills in the layer each page shows from `current_layer`, the
+        // layer that index already named, so only the position is compared.
+        assert_eq!(after.state.current_page, before.state.current_page);
+        assert_eq!(after.state.current_layer, before.state.current_layer);
+        assert_eq!(saved.asset("a").unwrap().as_deref(), Some(&b"png-a"[..]), "copied from v10");
+
+        // Every full write gets a revision of its own.
+        let again = dir.0.join("again.rnpf");
+        Rnpf::create_from_data(&again, &after, None, AssetSources::archive(&new)).unwrap();
+        assert_ne!(manifest_of(&new).revision, manifest_of(&again).revision);
+    }
+
+    #[test]
+    fn a_manifest_entry_missing_from_the_archive_is_damaged() {
+        use std::io::Cursor;
+
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/gone", &[])]);
+        let archive = Rnpf::from_reader(Cursor::new(v11_by_hand(&manifest, vec![]))).unwrap();
+        let err = archive.get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("missing")), "{err}");
+    }
+
+    #[test]
+    fn duplicate_page_ids_are_damaged() {
+        use std::io::Cursor;
+
+        let manifest = manifest_of_refs(vec![
+            page_ref("p0", "pages/a1", &[]),
+            page_ref("p0", "pages/a2", &[]),
+        ]);
+        let pages = vec![
+            ("pages/a1".to_string(), page_bytes("p0")),
+            ("pages/a2".to_string(), page_bytes("p0")),
+        ];
+        let archive = Rnpf::from_reader(Cursor::new(v11_by_hand(&manifest, pages))).unwrap();
+        let err = archive.get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("listed twice")), "{err}");
+    }
+
+    /// Each name exists in the archive, so only the name check can refuse it.
+    #[test]
+    fn page_entry_names_cannot_leave_the_pages_folder() {
+        use std::io::Cursor;
+
+        for name in ["pages/../escape", "../escape", "escape", "assets/index", "pages/a/b"] {
+            let manifest = manifest_of_refs(vec![page_ref("p0", name, &[])]);
+            let pages = vec![(name.to_string(), page_bytes("p0"))];
+            let archive = Rnpf::from_reader(Cursor::new(v11_by_hand(&manifest, pages))).unwrap();
+            let err = archive.get_data().unwrap_err();
+            assert!(
+                matches!(&err, RnpfError::DamagedPages(m) if m.contains("not a page entry name")),
+                "{name}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn too_many_pages_are_refused_before_any_page_is_read() {
+        use std::io::Cursor;
+
+        let pages = (0..=manifest::MAX_PAGE_REFS)
+            .map(|i| page_ref(&format!("p{i}"), &format!("pages/e{i}"), &[]))
+            .collect();
+        let bytes = v11_by_hand(&manifest_of_refs(pages), vec![]);
+        let err = Rnpf::from_reader(Cursor::new(bytes)).unwrap().get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("more than 10000 pages")), "{err}");
+    }
+
+    #[test]
+    fn a_page_over_its_size_limit_is_refused() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        note.content.pages[0].background_text = Some("x".repeat(5000));
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        let small = PageLimits { per_page: 1000, total: u64::MAX };
+        let err = archive.read_pages(small).unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+        assert_eq!(archive.read_pages(PAGE_LIMITS).unwrap().pages.len(), 1);
+    }
+
+    #[test]
+    fn the_pages_share_one_total_budget() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let note = three_page_note();
+        let files = three_page_files(&dir);
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        let total: u64 = note
+            .content
+            .pages
+            .iter()
+            .map(|p| serde_json::to_vec(p).unwrap().len() as u64)
+            .sum();
+        let exact = PageLimits { per_page: u64::MAX, total };
+        assert!(archive.read_pages(exact).is_ok(), "exactly the total fits");
+
+        let one_short = PageLimits { per_page: u64::MAX, total: total - 1 };
+        let err = archive.read_pages(one_short).unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+    }
+
+    #[test]
+    fn a_damaged_page_is_an_error_not_a_panic() {
+        use std::io::Cursor;
+
+        // An entry that is not JSON.
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &[])]);
+        let bytes = v11_by_hand(&manifest, vec![("pages/a1".to_string(), b"{not json".to_vec())]);
+        let err = Rnpf::from_reader(Cursor::new(bytes)).unwrap().get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("does not read")), "{err}");
+
+        // A flipped byte inside a stored page: its checksum or its decoder refuses it.
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = three_page_files(&dir);
+        let sources = AssetSources { files: &files, archive: None };
+        Rnpf::create_from_data(&path, &three_page_note(), None, sources).unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        let entry = manifest_of(&path).pages[1].entry.clone();
+        let (start, len) = {
+            let mut zip = ZipArchive::new(Cursor::new(&bytes)).unwrap();
+            let raw = zip.by_name_raw(entry.as_bytes()).unwrap();
+            (raw.data_start().unwrap() as usize, raw.compressed_size() as usize)
+        };
+        bytes[start + len / 2] ^= 0xFF;
+        let flipped = Rnpf::from_reader(Cursor::new(bytes)).unwrap();
+        let err = flipped.build_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("p1")), "{err}");
+
+        // A file cut short: it is not an archive any more.
+        let whole = std::fs::read(&path).unwrap();
+        let cut = Rnpf::from_reader(Cursor::new(whole[..whole.len() / 2].to_vec()))
+            .and_then(|a| a.build_data());
+        assert!(cut.is_err(), "a truncated file is refused");
+    }
+
+    #[test]
+    fn a_page_must_be_the_one_its_manifest_entry_names() {
+        use std::io::Cursor;
+
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &[])]);
+        let other = vec![("pages/a1".to_string(), page_bytes("other"))];
+        let archive = Rnpf::from_reader(Cursor::new(v11_by_hand(&manifest, other))).unwrap();
+        let err = archive.get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("holds page other")), "{err}");
+
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &["x"])]);
+        let same = vec![("pages/a1".to_string(), page_bytes("p0"))];
+        let archive = Rnpf::from_reader(Cursor::new(v11_by_hand(&manifest, same))).unwrap();
+        let err = archive.get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("does not list")), "{err}");
+    }
+
+    #[test]
+    fn a_save_without_a_preview_keeps_the_notes_own_one() {
+        use std::io::Cursor;
+
+        const PNG: &str = "data:image/png;base64,aGk=";
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let note = three_page_note();
+        let files = three_page_files(&dir);
+        Rnpf::create_from_data(&path, &note, Some(PNG), AssetSources { files: &files, archive: None })
+            .unwrap();
+
+        // The note's own file: a save with no preview keeps the old one.
+        Rnpf::create_from_data(&path, &note, None, AssetSources::archive(&path)).unwrap();
+        assert_eq!(Rnpf::new(&path).unwrap().get_preview().as_deref(), Some(PNG));
+
+        // Another file has its own first page: a copy saved without one has none.
+        let copy = dir.0.join("copy.rnpf");
+        Rnpf::create_from_data(&copy, &note, None, AssetSources::archive(&path)).unwrap();
+        assert_eq!(Rnpf::new(&copy).unwrap().get_preview(), None);
+
+        // In memory, a save over its source keeps the preview too.
+        let source = Rnpf::from_reader(Cursor::new(std::fs::read(&path).unwrap())).unwrap();
+        let out = Rnpf::write_to_writer_with_source(
+            Cursor::new(Vec::new()),
+            &note,
+            None,
+            &BTreeMap::new(),
+            &source,
+        )
+        .unwrap();
+        let back = Rnpf::from_reader(Cursor::new(out.into_inner())).unwrap();
+        assert_eq!(back.get_preview().as_deref(), Some(PNG));
+    }
+
+    #[test]
+    fn a_save_writes_unique_page_ids_even_if_the_note_repeats_them() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let page = Page::default();
+        let mut note = NoteData::default();
+        note.content.pages = vec![
+            page.clone(),
+            page.clone(),
+            Page { id: String::new(), ..Page::default() },
+        ];
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let pages = Rnpf::new(&path).unwrap().get_data().unwrap().pages;
+        assert_eq!(pages[0].id, page.id, "the first keeps its id");
+        let ids: HashSet<&str> = pages.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids.len(), 3);
+        assert!(ids.iter().all(|id| !id.is_empty()));
+    }
+
+    #[test]
+    fn a_note_over_the_page_cap_is_not_written() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        note.content.pages = (0..=manifest::MAX_PAGE_REFS).map(|_| Page::default()).collect();
+
+        let err = Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("more than")), "{err}");
+        assert!(!path.exists(), "no file is left that the reader would refuse");
+    }
+
+    /// Every entry as it is stored (compressed), by name.
+    fn raw_entries(path: &Path) -> BTreeMap<String, Vec<u8>> {
+        let mut zip = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut out = BTreeMap::new();
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index_raw(i).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut bytes = Vec::new();
+            entry.read_to_end(&mut bytes).unwrap();
+            out.insert(name, bytes);
+        }
+        out
+    }
+
+    /// The search text names the pages the manifest does, also when a page id
+    /// had to be repaired: both come from the pages after repair.
+    #[test]
+    fn the_text_names_the_pages_the_manifest_does_after_repair() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let page = Page::default();
+        let mut note = NoteData::default();
+        note.content.pages = vec![
+            page.clone(),
+            page.clone(),
+            Page { id: String::new(), ..Page::default() },
+        ];
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let manifest_ids: Vec<String> = manifest_of(&path).pages.into_iter().map(|p| p.id).collect();
+        let text_ids: Vec<String> = Rnpf::new(&path)
+            .unwrap()
+            .get_text()
+            .unwrap()
+            .pages
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(text_ids, manifest_ids);
+    }
+
+    /// The revision `create_from_data_revised` returns is the one the file
+    /// holds. Every full write makes a new one; `update_meta` keeps it, as it
+    /// changes no page; an older file has none.
+    #[test]
+    fn the_revision_a_write_reports_is_the_one_the_file_holds() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let note = NoteData::default();
+
+        let first = Rnpf::create_from_data_revised(&path, &note, None, AssetSources::NONE).unwrap();
+        assert_eq!(Rnpf::new(&path).unwrap().revision().unwrap(), Some(first.clone()));
+
+        let second = Rnpf::create_from_data_revised(&path, &note, None, AssetSources::archive(&path)).unwrap();
+        assert_ne!(first, second, "every full write has a revision of its own");
+        assert_eq!(Rnpf::new(&path).unwrap().revision().unwrap(), Some(second.clone()));
+
+        Rnpf::update_meta(&path, |m| m.title = "Renamed".into()).unwrap();
+        assert_eq!(Rnpf::new(&path).unwrap().revision().unwrap(), Some(second));
+
+        let old = dir.0.join("old.rnpf");
+        std::fs::write(&old, v10_archive(&note, &[])).unwrap();
+        assert_eq!(Rnpf::new(&old).unwrap().revision().unwrap(), None);
+    }
+
+    #[test]
+    fn update_meta_changes_only_the_meta_entry() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = three_page_files(&dir);
+        let sources = AssetSources { files: &files, archive: None };
+        Rnpf::create_from_data(&path, &three_page_note(), Some("data:image/png;base64,aGk="), sources)
+            .unwrap();
+        let before = raw_entries(&path);
+
+        Rnpf::update_meta(&path, |m| {
+            m.title = "Renamed".into();
+            m.folder = Some("/Uni//Physics/".into());
+        })
+        .unwrap();
+
+        let after = raw_entries(&path);
+        assert_eq!(after.keys().collect::<Vec<_>>(), before.keys().collect::<Vec<_>>());
+        for (name, bytes) in &before {
+            if name != "meta" {
+                assert_eq!(&after[name], bytes, "{name} is copied as it is, revision included");
+            }
+        }
+        assert_ne!(after["meta"], before["meta"]);
+
+        let archive = Rnpf::new(&path).unwrap();
+        let meta = archive.get_meta().unwrap();
+        assert_eq!(meta.title, "Renamed");
+        assert_eq!(meta.folder.as_deref(), Some("Uni/Physics"), "normalised");
+        assert_eq!(archive.get_preview().as_deref(), Some("data:image/png;base64,aGk="));
+    }
+
+    #[test]
+    fn update_meta_on_an_older_file_still_rewrites_it_whole() {
+        let dir = TempDir::new();
+        let path = dir.0.join("old.rnpf");
+        let note = three_page_note();
+        let assets: [(&str, &[u8]); 3] = [("a", b"png-a"), ("b", b"png-b"), ("pdf", b"%PDF")];
+        std::fs::write(&path, v10_archive(&note, &assets)).unwrap();
+
+        Rnpf::update_meta(&path, |m| m.title = "Upgraded".into()).unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.version, 11, "the rewrite upgrades it");
+        assert_eq!(archive.get_meta().unwrap().title, "Upgraded");
+        assert_eq!(to_json(&archive.get_data().unwrap()), to_json(&note.content));
+        assert_eq!(archive.asset("pdf").unwrap().as_deref(), Some(&b"%PDF"[..]));
+    }
+
+    #[test]
+    fn update_meta_on_a_note_without_meta_leaves_it_alone() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &[])]);
+        let bytes = v11_by_hand(&manifest, vec![("pages/a1".to_string(), page_bytes("p0"))]);
+        // v11_by_hand writes a meta entry; this one is cut out of the archive.
+        let without_meta = zip_owned(
+            raw_entries_of_bytes(&bytes)
+                .into_iter()
+                .filter(|(name, _)| name != "meta")
+                .collect(),
+        );
+        std::fs::write(&path, &without_meta).unwrap();
+
+        assert!(Rnpf::update_meta(&path, |m| m.title = "x".into()).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), without_meta, "the note is as it was");
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
+    }
+
+    /// Entries of an archive held in memory, stored, by name.
+    fn raw_entries_of_bytes(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let mut zip = ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut out = Vec::new();
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data).unwrap();
+            out.push((name, data));
+        }
+        out
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn update_meta_that_cannot_replace_the_note_keeps_it_and_removes_the_temp_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = three_page_files(&dir);
+        let sources = AssetSources { files: &files, archive: None };
+        Rnpf::create_from_data(&path, &three_page_note(), None, sources).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        // Readable by others, but not replaceable (FILE_SHARE_READ only).
+        let held = File::options().read(true).share_mode(1).open(&path).unwrap();
+        let result = Rnpf::update_meta(&path, |m| m.title = "Refused".into());
+        drop(held);
+
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the note is as it was");
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
     }
 }
 

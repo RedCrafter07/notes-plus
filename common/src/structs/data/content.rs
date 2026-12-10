@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -353,6 +355,24 @@ impl Page {
     pub fn is_infinite(&self) -> bool {
         self.width < 0.0 || self.height < 0.0
     }
+
+    /// Every attachment id the page refers to: its PDF background and the
+    /// images on its layers. A note's attachments are the union over its
+    /// pages, so this is the one place that knows what a page holds.
+    pub fn used_assets(&self) -> BTreeSet<String> {
+        let mut used = BTreeSet::new();
+        if let Some(a) = &self.background_asset {
+            used.insert(a.clone());
+        }
+        for layer in &self.layers {
+            for block in &layer.blocks {
+                if let Some(a) = block.asset() {
+                    used.insert(a.to_string());
+                }
+            }
+        }
+        used
+    }
 }
 
 impl Default for Page {
@@ -403,5 +423,75 @@ impl Content {
 impl Default for Content {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn image(id: &str, asset: &str) -> Block {
+        Block::Image(ImageBlock {
+            id: id.into(),
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            asset: asset.into(),
+            crop: None,
+            rotation: None,
+            flip_x: None,
+            flip_y: None,
+        })
+    }
+
+    fn text(id: &str) -> Block {
+        Block::Text(TextBlock {
+            id: id.into(),
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            text: "words".into(),
+            font_size: 12.0,
+            color: "#000000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: None,
+        })
+    }
+
+    #[test]
+    fn a_page_uses_each_image_asset_once_and_ignores_text() {
+        let mut page = Page::default();
+        page.layers[1].blocks = vec![image("i1", "a"), text("t1"), image("i2", "a")];
+        page.layers.push(Layer {
+            blocks: vec![image("i3", "b")],
+            ..Layer::default()
+        });
+
+        assert_eq!(page.used_assets(), BTreeSet::from(["a".to_string(), "b".to_string()]));
+    }
+
+    #[test]
+    fn a_pdf_background_is_used_too() {
+        let mut page = Page {
+            background_asset: Some("pdf-1".into()),
+            ..Page::default()
+        };
+        page.layers[1].blocks = vec![image("i1", "pdf-1")];
+
+        assert_eq!(page.used_assets(), BTreeSet::from(["pdf-1".to_string()]));
+
+        page.layers[1].blocks.clear();
+        assert_eq!(page.used_assets(), BTreeSet::from(["pdf-1".to_string()]), "without images too");
+    }
+
+    #[test]
+    fn a_page_without_attachments_uses_none() {
+        let mut page = Page::default();
+        page.layers[1].blocks = vec![text("t1")];
+
+        assert!(page.used_assets().is_empty());
     }
 }

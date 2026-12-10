@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::structs::data::{Block, Content, Meta};
+use crate::structs::data::{Block, Content, Meta, Page};
 
 /// What search sees of one page.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -27,32 +27,39 @@ pub struct NoteText {
     pub pages: Vec<PageText>,
 }
 
+impl PageText {
+    /// The searchable piece of one page. Incremental saves store it per page,
+    /// so the note's `text` entry is just these, in page order.
+    pub fn from_page(page: &Page) -> Self {
+        let mut lines: Vec<&str> = Vec::new();
+        for layer in &page.layers {
+            for block in &layer.blocks {
+                if let Block::Text(t) = block {
+                    lines.push(&t.text);
+                }
+            }
+        }
+        if let Some(pdf) = &page.background_text {
+            lines.push(pdf);
+        }
+        PageText {
+            id: page.id.clone(),
+            name: page.name.clone(),
+            section: page.section.as_ref().map(|s| s.name.clone()),
+            text: lines.join("\n"),
+        }
+    }
+}
+
 impl NoteText {
     pub fn from_content(content: &Content) -> Self {
-        let pages = content
-            .pages
-            .iter()
-            .map(|p| {
-                let mut lines: Vec<&str> = Vec::new();
-                for layer in &p.layers {
-                    for block in &layer.blocks {
-                        if let Block::Text(t) = block {
-                            lines.push(&t.text);
-                        }
-                    }
-                }
-                if let Some(pdf) = &p.background_text {
-                    lines.push(pdf);
-                }
-                PageText {
-                    id: p.id.clone(),
-                    name: p.name.clone(),
-                    section: p.section.as_ref().map(|s| s.name.clone()),
-                    text: lines.join("\n"),
-                }
-            })
-            .collect();
-        Self { pages }
+        Self::from_pages(&content.pages)
+    }
+
+    pub fn from_pages(pages: &[Page]) -> Self {
+        Self {
+            pages: pages.iter().map(PageText::from_page).collect(),
+        }
     }
 }
 
@@ -255,6 +262,51 @@ mod tests {
         assert_eq!(run(&notes, "mathe integral").len(), 1);
         assert_eq!(run(&notes, "integral ableitung").len(), 0);
         assert!(run(&notes, "   ").is_empty());
+    }
+
+    /// The note's `text` entry is the per-page pieces, in order. The JSON is
+    /// the exact form written to files, so a change in the output shows here.
+    #[test]
+    fn note_text_is_the_pages_text_in_order() {
+        use crate::structs::data::{Layer, PageSection, TextBlock};
+
+        let text_block = |id: &str, text: &str| {
+            Block::Text(TextBlock {
+                id: id.into(),
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                text: text.into(),
+                font_size: 12.0,
+                color: "#000000".into(),
+                rotation: None,
+                font_family: None,
+                align: None,
+                runs: None,
+            })
+        };
+        let mut first = Page {
+            id: "p1".into(),
+            name: "Page 1".into(),
+            section: Some(PageSection { id: "s".into(), name: "Week".into() }),
+            background_text: Some("PDF".into()),
+            ..Page::default()
+        };
+        first.layers = vec![
+            Layer { blocks: vec![text_block("a", "First")], ..Layer::default() },
+            Layer { blocks: vec![text_block("b", "Second")], ..Layer::default() },
+        ];
+        let second = Page { id: "p2".into(), name: "Page 2".into(), ..Page::default() };
+        let content = Content { pages: vec![first.clone(), second.clone()] };
+
+        assert_eq!(PageText::from_page(&first).text, "First\nSecond\nPDF");
+        assert_eq!(
+            serde_json::to_string(&NoteText::from_content(&content)).unwrap(),
+            concat!(
+                r#"{"pages":[{"id":"p1","name":"Page 1","section":"Week","text":"First\nSecond\nPDF"},"#,
+                r#"{"id":"p2","name":"Page 2","text":""}]}"#
+            )
+        );
     }
 
     #[test]

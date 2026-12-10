@@ -88,20 +88,7 @@ impl NoteData {
     }
 
     pub fn used_assets(&self) -> std::collections::BTreeSet<String> {
-        let mut used = std::collections::BTreeSet::new();
-        for page in &self.content.pages {
-            if let Some(a) = &page.background_asset {
-                used.insert(a.clone());
-            }
-            for layer in &page.layers {
-                for block in &layer.blocks {
-                    if let Some(a) = block.asset() {
-                        used.insert(a.to_string());
-                    }
-                }
-            }
-        }
-        used
+        self.content.pages.iter().flat_map(Page::used_assets).collect()
     }
 }
 
@@ -190,6 +177,22 @@ mod tests {
 
         let kept: Vec<_> = note.state.active_layers.iter().collect();
         assert_eq!(kept, vec![(&"p0".to_string(), &"p0-a".to_string())]);
+    }
+
+    #[test]
+    fn used_assets_is_the_union_of_the_pages() {
+        use crate::structs::data::content::tests::image;
+
+        let mut p0 = page("p0");
+        p0.background_asset = Some("pdf".into());
+        p0.layers[3].blocks = vec![image("i0", "a")];
+        let mut p1 = page("p1");
+        p1.layers[2].blocks = vec![image("i1", "a"), image("i2", "b")];
+        let note = note_with(vec![p0, p1], State::default());
+
+        let expected = ["a", "b", "pdf"].map(String::from).into();
+        assert_eq!(note.used_assets(), expected);
+        assert!(note_with(vec![page("p2")], State::default()).used_assets().is_empty());
     }
 
     #[test]

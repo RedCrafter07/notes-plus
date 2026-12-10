@@ -1,10 +1,12 @@
 //! File format migrations.
 //!
-//! Each `.rnpf` archive carries a `version` file. On load, the raw JSON of the
-//! `data` entry is upgraded one step at a time until it matches
-//! [`CURRENT_VERSION`], and only then deserialized into the typed structs.
-//! Working on `serde_json::Value` means old shapes never need to exist as Rust
-//! types: a migration only has to know the JSON it rewrites.
+//! Each `.rnpf` archive carries a `version` file. Files up to v10 keep the
+//! whole note in one `data` entry: its raw JSON is upgraded one step at a time
+//! until it matches [`CURRENT_VERSION`], and only then deserialized into the
+//! typed structs. Working on `serde_json::Value` means old shapes never need
+//! to exist as Rust types: a migration only has to know the JSON it rewrites.
+//! From v11 `data` is a manifest of page entries (see `io::manifest`), which
+//! the archive reader assembles without these steps.
 //!
 //! To add a version: bump `CURRENT_VERSION`, write `vN_to_vN+1`, and add it to
 //! the `match` in [`migrate_content`].
@@ -14,21 +16,29 @@ use serde_json::{Map, Value, json};
 use crate::io::archive::RnpfError;
 use crate::structs::data::{Content, LayerKind, State};
 
-pub const CURRENT_VERSION: u32 = 10;
+pub const CURRENT_VERSION: u32 = 11;
 /// The oldest version that can still be upgraded.
 pub const OLDEST_SUPPORTED_VERSION: u32 = 2;
 
 pub fn parse_version(raw: &str) -> Result<u32, RnpfError> {
+    parse_version_up_to(raw, CURRENT_VERSION)
+}
+
+/// `parse_version` for a build whose newest format is `current`. A file from
+/// a newer format is `NewerVersion`, so an older build says so instead of
+/// misreading it: a v10 build meets a v11 file this way.
+fn parse_version_up_to(raw: &str, current: u32) -> Result<u32, RnpfError> {
     let version: u32 = raw.trim().parse().map_err(|_| RnpfError::InvalidVersion)?;
 
     match version {
-        v if v > CURRENT_VERSION => Err(RnpfError::NewerVersion(v)),
+        v if v > current => Err(RnpfError::NewerVersion(v)),
         v if v < OLDEST_SUPPORTED_VERSION => Err(RnpfError::InvalidVersion),
         v => Ok(v),
     }
 }
 
-/// Upgrades the `data` entry (the note's `Content`) from `from` to the current version.
+/// Upgrades the single `data` entry (the note's `Content`, for files up to
+/// v10) from `from` to the current version.
 pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError> {
     let mut version = from;
 
@@ -42,6 +52,7 @@ pub fn migrate_content(mut content: Value, from: u32) -> Result<Value, RnpfError
             7 => v7_to_v8(content),
             8 => v8_to_v9(content),
             9 => v9_to_v10(content),
+            10 => v10_to_v11(content),
             _ => return Err(RnpfError::InvalidVersion),
         };
         version += 1;
@@ -257,6 +268,13 @@ fn v9_to_v10(content: Value) -> Value {
     content
 }
 
+/// v10 -> v11: the physical layout changes (pages get entries of their own,
+/// see `io::manifest`), not the note. Nothing to rewrite here: the archive
+/// reader splits or joins the pages on the next write.
+fn v10_to_v11(content: Value) -> Value {
+    content
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,9 +290,31 @@ mod tests {
         assert_eq!(parse_version("8").unwrap(), 8);
         assert_eq!(parse_version("9").unwrap(), 9);
         assert_eq!(parse_version("10").unwrap(), 10);
+        assert_eq!(parse_version("11").unwrap(), 11);
         assert!(parse_version("1").is_err());
         assert!(matches!(parse_version("99"), Err(RnpfError::NewerVersion(99))));
+        assert!(matches!(
+            parse_version(&(CURRENT_VERSION + 1).to_string()),
+            Err(RnpfError::NewerVersion(v)) if v == CURRENT_VERSION + 1
+        ));
         assert!(parse_version("abc").is_err());
+    }
+
+    /// A v10 build reads a v11 file as a newer one: the message says to update,
+    /// and the file is not misread as a note with one `data` entry.
+    #[test]
+    fn a_v10_build_reports_a_v11_file_as_newer() {
+        assert!(matches!(
+            parse_version_up_to("11", 10),
+            Err(RnpfError::NewerVersion(11))
+        ));
+        assert_eq!(parse_version_up_to("10", 10).unwrap(), 10);
+    }
+
+    #[test]
+    fn v10_to_v11_leaves_the_note_as_it_is() {
+        let v10 = json!({ "pages": [{ "id": "p", "layers": [], "name": "Page 1" }] });
+        assert_eq!(migrate_content(v10.clone(), 10).unwrap(), v10);
     }
 
     #[test]
