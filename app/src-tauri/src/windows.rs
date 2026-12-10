@@ -8,6 +8,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands;
 
+/// Label prefix of the editor windows spawned after `main` (`spawn_window_with`).
+/// `plugins::is_editor_label` relies on it, so the two must not drift apart.
+pub const EDITOR_LABEL_PREFIX: &str = "win-";
+
 /// Event emitted to a window when a linked-note topology change occurs
 /// (a new mirror became ready, a mirror left, or ownership was promoted).
 pub const LINK_LIFECYCLE_EVENT: &str = "note-link-lifecycle";
@@ -308,7 +312,7 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
         .expect("no main window in tauri.conf.json")
         .clone();
 
-    let label = format!("win-{}", NEXT_WINDOW_ID.fetch_add(1, Ordering::SeqCst));
+    let label = format!("{EDITOR_LABEL_PREFIX}{}", NEXT_WINDOW_ID.fetch_add(1, Ordering::SeqCst));
     config.label = label.clone();
 
     before_build(&label);

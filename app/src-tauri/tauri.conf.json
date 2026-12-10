@@ -56,6 +56,13 @@
         "mimeType": "application/x-rednotes-plus",
         "name": "RedNotes Plus File",
         "role": "Editor"
+      },
+      {
+        "description": "RedNotes Plus Plugin",
+        "ext": ["rnpp"],
+        "mimeType": "application/x-rednotes-plus-plugin",
+        "name": "RedNotes Plus Plugin",
+        "role": "Editor"
       }
     ],
     "linux": {

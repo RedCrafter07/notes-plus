@@ -4,6 +4,7 @@ import type {
   DragDropFileEvent,
   DroppedFiles,
   OpenData,
+  PluginInstalled,
   Settings,
 } from "#lib/tauri/bindings.ts";
 
@@ -45,6 +46,8 @@ export interface PlatformEvents {
   settingsUpdate(cb: (payload: Settings) => void): Promise<Unlisten>;
   dialogEvent(cb: (payload: DialogData) => void): Promise<Unlisten>;
   pluginsChanged(cb: () => void): Promise<Unlisten>;
+  /** A `.rnpp` the app was given was installed (or failed): see `plugins/installNotice.ts`. */
+  pluginInstalled(cb: (payload: PluginInstalled) => void): Promise<Unlisten>;
   presentEnded(cb: () => void): Promise<Unlisten>;
 }
 

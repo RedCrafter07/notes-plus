@@ -139,6 +139,8 @@ pub fn run() {
             let handle = app.handle().clone();
             std::thread::spawn(move || commands::prune_versions(&handle));
 
+            // Before any window lists the plugins: finishes an install or uninstall a crash interrupted.
+            plugins::sweep_leftovers(app.handle());
             create_main_window(app)?;
 
             Ok(())

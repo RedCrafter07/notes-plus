@@ -78,6 +78,11 @@ class CommandRegistry {
     return out;
   }
 
+  /** Every registered command whatever its scope, for Settings → Plugins. */
+  all(): CommandDef[] {
+    return this.#commands.map(({ def }) => def);
+  }
+
   /** Dispatches `e` to the first matching command. Returns `true` if handled. */
   handleKeydown(e: KeyboardEvent, ctx: KeyContext): boolean {
     const typing = isTypingTarget(e.target);

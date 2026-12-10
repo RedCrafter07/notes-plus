@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { updater } from "#lib/library/updater.svelte.ts";
   import { capabilities, commands, events, platformWindow } from "#lib/platform/index.ts";
-  import type { OpenData } from "#lib/tauri/bindings.ts";
+  import type { OpenData, PluginInstalled } from "#lib/tauri/bindings.ts";
   import { timeout } from "#lib/util/timeout.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import Modals from "./Modals.svelte";
@@ -33,9 +33,10 @@
   import QuickOpen from "#lib/palette/QuickOpen.svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
   import { commandRegistry } from "#lib/commands/registry.svelte.ts";
-  import { registerBuiltinCommands } from "#lib/commands/builtin.ts";
+  import { openSettingsSection, registerBuiltinCommands } from "#lib/commands/builtin.ts";
   import { registerBuiltinSlots } from "#lib/slots/builtin.ts";
   import { pluginsLoaded, startPlugins } from "#lib/plugins/plugins.ts";
+  import { installNotice } from "#lib/plugins/installNotice.ts";
   import DropOverlay from "#lib/components/DropOverlay.svelte";
   import { handleDroppedFiles } from "#lib/editor/import/drop.ts";
   import { useAutosave } from "#lib/editor/autosave.svelte.ts";
@@ -130,6 +131,7 @@
     const listeners = listenAll(
       events.open((payload) => openNote(payload)),
       events.droppedFiles((payload) => handleDroppedFiles(payload)),
+      events.pluginInstalled((payload) => announcePluginInstall(payload)),
       events.settingsUpdate((payload) => {
         settingsStore.store = payload;
       }),
@@ -211,6 +213,14 @@
   /** A file dropped on the window or passed on the command line. */
   function openNote(data: OpenData) {
     openNotes([data]);
+  }
+
+  /** A `.rnpp` this window was given (double-click, drop, "Open with") was installed or failed. */
+  function announcePluginInstall(payload: PluginInstalled) {
+    popupManager.add({
+      ...installNotice(payload),
+      action: { label: "Open settings", onClick: () => openSettingsSection("plugins") },
+    });
   }
   const hideChrome = $derived(canvasManager.focusMode && !!page.route.id?.startsWith("/edit"));
 

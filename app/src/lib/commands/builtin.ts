@@ -64,6 +64,15 @@ const TOOL_KEYS: [string, Tool][] = [
 /** Off for a view-only guest of a live session: these commands change the notebook. */
 const editable = () => !collabManager.isViewOnlyTab(tabManager.tab);
 
+/** Opens Settings at a section (`#plugins`), or scrolls there when Settings is already open. */
+export function openSettingsSection(id: string): void | Promise<void> {
+  if (page.route.id === "/(dashboard)/settings" && page.url.hash === `#${id}`) {
+    window.dispatchEvent(new CustomEvent(SETTINGS_JUMP_EVENT, { detail: id }));
+    return;
+  }
+  return goto(`${resolve("/(dashboard)/settings")}#${id}`);
+}
+
 /**
  * Registers every built-in global and editor command in the shared
  * `commandRegistry`. Editor commands are registered first so Quick Open lists
@@ -371,13 +380,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
         id: `app.settings.${s.id}`,
         label: `Settings: ${s.label}`,
         icon: s.icon,
-        run: () => {
-          if (page.route.id === "/(dashboard)/settings" && page.url.hash === `#${s.id}`) {
-            window.dispatchEvent(new CustomEvent(SETTINGS_JUMP_EVENT, { detail: s.id }));
-            return;
-          }
-          return goto(`${resolve("/(dashboard)/settings")}#${s.id}`);
-        },
+        run: () => openSettingsSection(s.id),
       }),
     ),
     ...(capabilities.multiWindow

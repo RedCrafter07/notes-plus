@@ -95,11 +95,15 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             crate::plugins::install_plugin_file,
             crate::plugins::get_plugin_data,
             crate::plugins::set_plugin_data,
+            crate::plugins::uninstall_plugin,
+            crate::plugins::plugin_details,
+            crate::plugins::clear_plugin_data,
         ])
         .events(collect_events![
             events::Open,
             events::SettingsUpdate,
             crate::plugins::PluginsChanged,
+            crate::plugins::PluginInstalled,
             events::DialogEvent,
             events::DragDropFileEvent,
             events::DroppedFiles,

@@ -6,4 +6,10 @@
     <glob pattern="*.rnpf"/>
     <generic-icon name="x-office-document"/>
   </mime-type>
+  <mime-type type="application/x-rednotes-plus-plugin">
+    <comment>RedNotes Plus plugin</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.rnpp"/>
+    <generic-icon name="package-x-generic"/>
+  </mime-type>
 </mime-info>

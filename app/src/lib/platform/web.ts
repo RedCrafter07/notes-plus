@@ -692,6 +692,15 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       status: "error" as const,
       error: "Plugins are not supported on web.",
     }),
+    uninstallPlugin: async () => ({
+      status: "error" as const,
+      error: "Plugins are not supported on web.",
+    }),
+    pluginDetails: async () => null,
+    clearPluginData: async () => ({
+      status: "error" as const,
+      error: "Plugins are not supported on web.",
+    }),
 
     // Defaults & note creation.
     getDefaults: async (): Promise<Defaults> => {
@@ -1402,6 +1411,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         };
       },
       pluginsChanged: noopUnlisten,
+      pluginInstalled: noopUnlisten,
       presentEnded: noopUnlisten,
     },
 

@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use common::util::is_rnpf;
 use tauri::{DragDropEvent, Manager, Window};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_specta::Event;
 
 use crate::{
@@ -9,10 +10,7 @@ use crate::{
     commands::open_and_emit_to,
     events::{DragDropFileEvent, DroppedFile, DroppedFiles},
     plugins,
-    util::{
-        dialog::{DialogType, show_dialog},
-        display_error,
-    },
+    util::display_error,
 };
 
 /// The mime type of a file a drop can add to a note: an image or a PDF.
@@ -76,7 +74,8 @@ pub(crate) fn stage_foreign_files_to(handle: &tauri::AppHandle, label: String, p
 }
 
 /// Installs dropped or opened `.rnpp` plugin archives in the background and
-/// notifies the user (plugins remain disabled until confirmed in Settings).
+/// tells the editor windows how it went (plugins stay off until confirmed in
+/// Settings → Plugins).
 pub(crate) fn install_plugin_archives(handle: &tauri::AppHandle, paths: Vec<PathBuf>) {
     if paths.is_empty() {
         return;
@@ -84,16 +83,19 @@ pub(crate) fn install_plugin_archives(handle: &tauri::AppHandle, paths: Vec<Path
     let handle = handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
         for path in paths {
-            match plugins::install_plugin_archive(&handle, &path) {
-                Ok(info) => show_dialog(
-                    DialogType::Info,
-                    format!(
-                        "Installed plugin \"{}\". Enable it in Settings → Plugins.",
-                        info.name
-                    ),
-                ),
-                Err(e) => show_dialog(DialogType::Error, format!("Could not install plugin: {e}")),
+            let event = plugins::install_event(plugins::install_plugin_archive(&handle, &path));
+            if plugins::announce_install(&handle, event.clone()) {
+                continue;
             }
+            // No editor window is open to show it (the app is closing or has none yet): use the OS dialog.
+            let (kind, message) = match &event.error {
+                Some(e) => (MessageDialogKind::Error, format!("Could not install plugin: {e}")),
+                None => (
+                    MessageDialogKind::Info,
+                    format!("Installed plugin \"{}\". Enable it in Settings → Plugins.", event.name),
+                ),
+            };
+            handle.dialog().message(message).kind(kind).show(|_| {});
         }
     });
 }

@@ -1,5 +1,6 @@
 import { assets as platformAssets, commands, events } from "#lib/platform/index.ts";
 import { IconPuzzle } from "@tabler/icons-svelte";
+import { SvelteMap } from "svelte/reactivity";
 import { commandRegistry, type CommandDef } from "#lib/commands/registry.svelte.ts";
 import { isContentLayer } from "#lib/editor/layers.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
@@ -10,6 +11,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { timeout } from "#lib/util/timeout.ts";
 import { importers } from "./importers.svelte.ts";
 import type { Importer } from "./importTypes.ts";
+import { ownedBy, registrationName } from "./registrations.ts";
 import type { Block, NoteData, Page, PluginInfo } from "#lib/tauri/bindings.ts";
 
 /*
@@ -59,7 +61,29 @@ interface Loaded {
   dispose: () => void;
 }
 
-const loaded = new Map<string, Loaded>();
+// Reactive: Settings → Plugins reads it to show what a running plugin adds.
+const loaded = new SvelteMap<string, Loaded>();
+
+/** What a running plugin registered in this window. */
+export interface PluginRegistrations {
+  commands: string[];
+  sidebarItems: string[];
+  toolbarItems: string[];
+  importers: string[];
+}
+
+/** What plugin `id` added in this window, or null when it is not running here. */
+export function pluginRegistrations(id: string): PluginRegistrations | null {
+  if (!loaded.has(id)) return null;
+  const names = <T extends { id: string; label?: string | (() => string) }>(items: readonly T[]) =>
+    ownedBy(items, id).map((item) => registrationName(item, id));
+  return {
+    commands: names(commandRegistry.all()),
+    sidebarItems: names(sidebarItems.items),
+    toolbarItems: names(toolbarItems.items),
+    importers: names(importers.items),
+  };
+}
 
 function makeApi(info: PluginInfo, disposers: (() => void)[]): PluginApi {
   // Prefixed, so a plugin can never replace a built-in or another plugin's item.

@@ -40,6 +40,7 @@ export const platform = {
     settingsUpdate: (cb) => events.settingsUpdate(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
     dialogEvent: (cb) => events.dialogEvent(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
     pluginsChanged: (cb) => events.pluginsChanged(getCurrentWebviewWindow()).listen(() => cb()),
+    pluginInstalled: (cb) => events.pluginInstalled(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
     presentEnded: (cb) => events.presentEnded(getCurrentWebviewWindow()).listen(() => cb()),
   },
 
