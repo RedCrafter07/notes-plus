@@ -1,6 +1,7 @@
 import { channel, commands } from "#lib/platform/index.ts";
 import type { JotNote, JotPageRef } from "#lib/tauri/bindings.ts";
 import { Store } from "#lib/util/store.svelte.ts";
+import { insertJotAt, takeJot } from "./jotList.ts";
 
 /*
  * Jot notes live in `data.json`, shared by every window. Each window keeps
@@ -70,9 +71,36 @@ class JotStore extends Store<JotNote[]> {
     await this.save();
   }
 
+  /** Removes jot `id` and saves. Returns it with its position, for `restore`. */
   async remove(id: string) {
-    this.store = this.store.filter((j) => j.id !== id);
+    const taken = takeJot($state.snapshot(this.store) as JotNote[], id);
+    if (!taken) return undefined;
+    this.store = taken.list;
     await this.save();
+    return { jot: taken.jot, index: taken.index };
+  }
+
+  /** Puts back a jot that `remove` took out, at the index it had. */
+  async restore(jot: JotNote, index: number) {
+    await this.load();
+    this.store = insertJotAt($state.snapshot(this.store) as JotNote[], index, jot);
+    await this.save();
+  }
+
+  /**
+   * Adds an empty jot at `index` to type into, and returns its id. It is not
+   * saved yet: save drops blank jots, and the row saves when focus leaves.
+   */
+  insertAt(index: number): string {
+    const jot: JotNote = { id: crypto.randomUUID(), text: "", done: false, due_at: null, page_ref: null };
+    this.store = insertJotAt($state.snapshot(this.store) as JotNote[], index, jot);
+    return jot.id;
+  }
+
+  /** Changes a jot's text while it is typed; saved when focus leaves the list. */
+  edit(id: string, text: string) {
+    const item = this.store.find((j) => j.id === id);
+    if (item) item.text = text;
   }
 
   async clearCompleted() {

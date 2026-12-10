@@ -6,6 +6,7 @@
     IconChevronRight,
     IconX,
   } from "@tabler/icons-svelte";
+  import { tick } from "svelte";
   import { slide } from "svelte/transition";
   import {
     firstWeekday,
@@ -16,6 +17,7 @@
     withDay,
     withTime,
   } from "#lib/editor/pageDate.ts";
+  import { gridArrowKey } from "#lib/util/gridNav.ts";
 
   /*
    * A date and time picker in the app's own style. The webview's
@@ -29,15 +31,41 @@
     value,
     onChange,
     label = "Date",
+    open = $bindable(false),
   }: {
     /** Milliseconds since the epoch, or null/undefined for no date. */
     value: number | null | undefined;
     onChange: (ms: number | null) => void;
     label?: string;
+    /** The calendar is folded out; a caller may open it straight away. */
+    open?: boolean;
   } = $props();
 
   const id = $props.id();
-  let open = $state(false);
+  let toggle = $state<HTMLButtonElement>();
+  let calendarEl = $state<HTMLDivElement>();
+
+  /**
+   * Folds the calendar out or in. Opened from the keyboard, focus goes to the
+   * selected day, so the arrow keys work at once.
+   */
+  async function toggleOpen() {
+    const fromKeyboard = toggle?.matches(":focus-visible") ?? false;
+    open = !open;
+    if (!open || !fromKeyboard) return;
+    await tick();
+    (calendarEl?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      calendarEl?.querySelector<HTMLElement>("[data-today]") ??
+      calendarEl?.querySelector<HTMLElement>("[data-cell]"))?.focus();
+  }
+
+  /** Escape folds the calendar away and keeps the dialog around it open. */
+  function calendarKey(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    open = false;
+    toggle?.focus();
+  }
 
   const weekStart = firstWeekday();
   const weekdays = weekdayNames(weekStart);
@@ -88,6 +116,8 @@
   /** Enter applies, arrows step the draft (wrapping within `max`). */
   function timeKey(e: KeyboardEvent, which: "h" | "m") {
     if (e.key === "Enter") {
+      // Inside a form (the jot dialog) Enter must not submit it.
+      e.preventDefault();
       commitTime();
       return;
     }
@@ -101,22 +131,23 @@
   }
 
   const field =
-    "w-12 h-10 rounded-lg bg-base-3 text-center text-content-1 tabular-nums select-text focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-40";
+    "w-12 h-10 rounded-lg bg-base-3 text-center text-content-1 tabular-nums select-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
   const iconBtn =
-    "h-10 w-10 grid place-items-center rounded-lg text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-90 transition-all";
+    "h-10 w-10 grid place-items-center rounded-lg text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 </script>
 
 <div class="flex flex-col gap-2">
   <div class="flex flex-row items-center gap-2">
     <button
+      bind:this={toggle}
       type="button"
       class={[
-        "flex-1 min-w-0 flex flex-row items-center gap-2 h-11 px-3 rounded-xl bg-base-2 border-2 transition-all active:scale-[0.98]",
+        "flex-1 min-w-0 flex flex-row items-center gap-2 h-11 px-3 rounded-xl bg-base-2 border-2 transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         open ? "border-primary" : "border-content-1/10 hover:bg-overlay/30",
       ]}
       aria-expanded={open}
       aria-controls="{id}-calendar"
-      onclick={() => (open = !open)}
+      onclick={toggleOpen}
     >
       <IconCalendar size={18} class="shrink-0 text-content-3" />
       <span class="text-sm text-content-2 shrink-0">{label}</span>
@@ -132,7 +163,7 @@
     </button>
     <button
       type="button"
-      class="h-11 w-11 shrink-0 grid place-items-center rounded-xl border-2 border-content-1/10 bg-base-2 text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
+      class="h-11 w-11 shrink-0 grid place-items-center rounded-xl border-2 border-content-1/10 bg-base-2 text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none"
       disabled={value == null}
       onclick={() => onChange(null)}
       title="Remove the date"
@@ -143,12 +174,16 @@
   </div>
 
   {#if open}
+    <!-- Escape and the arrow keys are handled here; the controls are buttons, which need no key handler of their own. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
+      bind:this={calendarEl}
       id="{id}-calendar"
       role="group"
       aria-label="{label} calendar"
       transition:slide={{ duration: 150 }}
       class="flex flex-col gap-3 p-3 rounded-xl bg-base-2 border-2 border-content-1/10"
+      onkeydown={calendarKey}
     >
       <div class="flex flex-row items-center justify-between">
         <button type="button" class={iconBtn} onclick={() => shiftMonth(-1)} title="Previous month" aria-label="Previous month">
@@ -162,22 +197,26 @@
         </button>
       </div>
 
-      <div class="grid grid-cols-7 gap-1 text-center">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="grid grid-cols-7 gap-1 text-center" onkeydown={gridArrowKey}>
         {#each weekdays as w (w)}
           <span class="text-xs font-semibold text-content-3 pb-1">{w}</span>
         {/each}
         {#each days as d (`${d.year}-${d.month}-${d.day}`)}
           {@const selected = isSameDay(value, d)}
+          {@const isToday = isSameDay(today, d)}
           <button
             type="button"
+            data-cell
+            data-today={isToday ? "" : undefined}
             class={[
-              "h-10 rounded-lg text-sm tabular-nums transition-all active:scale-90",
+              "h-10 rounded-lg text-sm tabular-nums transition-all active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               selected
                 ? "bg-primary text-base-1 font-semibold"
                 : d.inMonth
                   ? "text-content-1 hover:bg-overlay/30"
                   : "text-content-3/60 hover:bg-overlay/20",
-              !selected && isSameDay(today, d) && "ring-2 ring-inset ring-primary/60",
+              !selected && isToday && "ring-2 ring-inset ring-primary/60",
             ]}
             aria-pressed={selected}
             aria-label={new Date(d.year, d.month, d.day).toLocaleDateString(undefined, { dateStyle: "full" })}
@@ -213,7 +252,7 @@
         />
         <button
           type="button"
-          class="ml-auto h-10 px-3 rounded-lg border-2 border-content-1/10 text-sm font-semibold text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
+          class="ml-auto h-10 px-3 rounded-lg border-2 border-content-1/10 text-sm font-semibold text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onclick={() => onChange(Date.now())}
           title="Set to the current date and time"
         >

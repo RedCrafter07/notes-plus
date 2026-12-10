@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { IconArrowLeft, IconBook, IconSearch } from "@tabler/icons-svelte";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -12,6 +12,7 @@
   import { sessionAssets, type Assets } from "#lib/editor/assets.ts";
   import { commands } from "#lib/platform/index.ts";
   import type { JotPageRef, Page } from "#lib/tauri/bindings.ts";
+  import { gridArrowKey } from "#lib/util/gridNav.ts";
   import Overlay from "./Overlay.svelte";
   import PageThumbnail from "./PageThumbnail.svelte";
 
@@ -19,6 +20,10 @@
    * Picks the page a jot note points to: a notebook first, then one of its
    * pages by thumbnail. A notebook that is not open is read just for this
    * (`peekNote`, which leaves the recent list alone) and let go on leaving.
+   *
+   * Keys: arrows move between the thumbnails; Enter picks; Escape goes back
+   * from a notebook's pages to the notebooks, and from the notebooks closes
+   * the picker. Closing returns focus to the control that opened it.
    */
 
   let {
@@ -54,6 +59,10 @@
   let chosen = $state.raw<Chosen>();
   let loading = $state(false);
   let search = $state<HTMLInputElement>();
+  let notebookGrid = $state<HTMLElement>();
+  let pageGrid = $state<HTMLElement>();
+  /** The control that opened the picker; focus goes back there on closing. */
+  let opener: HTMLElement | null = null;
 
   const notebooks = $derived.by((): Notebook[] => {
     const open = new Set(tabManager.tabs.map((t) => t.path).filter(Boolean));
@@ -70,6 +79,13 @@
     chosen = undefined;
   }
 
+  /** Puts focus on the linked page, or the first one, once a notebook's pages show. */
+  async function focusPages() {
+    await tick();
+    (pageGrid?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      pageGrid?.querySelector<HTMLElement>("[data-cell]"))?.focus();
+  }
+
   async function choose(n: { path: string; title: string }) {
     if (loading) return;
     const tab = tabManager.tabs.find((t) => t.path === n.path);
@@ -81,6 +97,7 @@
         pages: tab.note.content.pages,
         assets: sessionAssets(tab.assets),
       };
+      void focusPages();
       return;
     }
     loading = true;
@@ -97,6 +114,7 @@
         assets: sessionAssets(data.assets),
         session: data.assets,
       };
+      void focusPages();
     } finally {
       loading = false;
     }
@@ -114,17 +132,39 @@
     close();
   }
 
+  /** Back from a notebook's pages to the list of notebooks. */
+  async function back() {
+    release();
+    await tick();
+    search?.focus();
+  }
+
+  /** Escape in a notebook goes back to the notebooks; only then does it close the picker. */
+  function contentKey(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !chosen) return;
+    e.stopPropagation();
+    void back();
+  }
+
   function close() {
     if (overlayManager.open === JOT_PAGE_PICKER) overlayManager.close();
   }
 
-  // Opening starts at the jot's notebook, if it has one; closing lets go.
+  // Opening starts at the jot's notebook, if it has one; closing lets go and
+  // hands focus back to whatever opened the picker.
   $effect(() => {
     const shown = visible;
     untrack(() => {
-      if (!shown) return release();
+      if (!shown) {
+        release();
+        const returnTo = opener;
+        opener = null;
+        if (returnTo?.isConnected) returnTo.focus();
+        return;
+      }
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       query = "";
-      if (current?.path) choose({ path: current.path, title: current.note_title });
+      if (current?.path) void choose({ path: current.path, title: current.note_title });
       else queueMicrotask(() => search?.focus());
     });
   });
@@ -139,42 +179,48 @@
 <Overlay title={chosen ? chosen.title : "Link a page"} closeCb={close} {visible}>
   {#if chosen}
     {@const c = chosen}
-    <button
-      class="self-start shrink-0 flex flex-row items-center gap-1.5 px-3 h-9 rounded-xl text-sm text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
-      onclick={() => {
-        release();
-        queueMicrotask(() => search?.focus());
-      }}
-    >
-      <IconArrowLeft size={16} /> All notebooks
-    </button>
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
-      {#each c.pages as page, i (page.id)}
-        {@const section = sectionStart(c.pages, i)}
-        {@const linked = current?.page_id === page.id}
-        {#if section}
-          <p class="col-span-full pt-2 text-xs font-semibold uppercase tracking-wide text-content-3">{section}</p>
-        {/if}
-        <button
-          class={[
-            "flex flex-col gap-1.5 p-1.5 rounded-xl text-left transition-all active:scale-95",
-            linked ? "bg-primary/15 ring-2 ring-primary" : "hover:bg-overlay/30",
-          ]}
-          onclick={() => pick(page, i)}
-          aria-label="Page {i + 1}{page.name ? `, ${page.name}` : ''}"
-        >
-          <PageThumbnail {page} assets={c.assets} maxSize={200} />
-          <span class="px-1 text-xs text-content-2 truncate">
-            <span class="font-semibold tabular-nums">{i + 1}</span>{page.name ? ` · ${page.name}` : ""}
-          </span>
-        </button>
-      {/each}
+    <!-- Escape here goes back to the notebooks (contentKey), so it must not reach the window. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="contents" onkeydown={contentKey}>
+      <button
+        type="button"
+        class="self-start shrink-0 flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        onclick={back}
+      >
+        <IconArrowLeft size={18} /> All notebooks
+      </button>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div bind:this={pageGrid} class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3" onkeydown={gridArrowKey}>
+        {#each c.pages as page, i (page.id)}
+          {@const section = sectionStart(c.pages, i)}
+          {@const linked = current?.page_id === page.id}
+          {#if section}
+            <p class="col-span-full pt-2 text-xs font-semibold uppercase tracking-wide text-content-3">{section}</p>
+          {/if}
+          <button
+            type="button"
+            data-cell
+            aria-current={linked ? "true" : undefined}
+            class={[
+              "flex flex-col gap-1.5 p-1.5 rounded-xl text-left transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              linked ? "bg-primary/15 ring-2 ring-primary" : "hover:bg-overlay/30",
+            ]}
+            onclick={() => pick(page, i)}
+            aria-label="Page {i + 1}{page.name ? `, ${page.name}` : ''}"
+          >
+            <PageThumbnail {page} assets={c.assets} maxSize={200} />
+            <span class="px-1 text-xs text-content-2 truncate">
+              <span class="font-semibold tabular-nums">{i + 1}</span>{page.name ? ` · ${page.name}` : ""}
+            </span>
+          </button>
+        {/each}
+      </div>
     </div>
   {:else}
     <!-- Stays at the top while the notebooks scroll under it. -->
     <div class="sticky -top-4 z-10 shrink-0 -mx-4 -mt-4 px-4 pt-4 pb-1 bg-base-1">
       <label
-        class="flex flex-row items-center gap-3 px-4 h-12 rounded-xl bg-base-2 border border-content-1/10 focus-within:ring-2 focus-within:ring-primary"
+        class="flex flex-row items-center gap-3 px-4 h-11 rounded-xl bg-base-2 border border-content-1/10 focus-within:ring-2 focus-within:ring-primary"
       >
         <IconSearch size={20} class="text-content-3 shrink-0" />
         <input
@@ -184,14 +230,26 @@
           placeholder="Search notebooks"
           onkeydown={(e) => {
             if (e.key === "Enter" && notebooks[0]) choose(notebooks[0]);
+            else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              notebookGrid?.querySelector<HTMLElement>("[data-cell]")?.focus();
+            }
           }}
         />
       </label>
     </div>
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3" aria-busy={loading}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      bind:this={notebookGrid}
+      class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3"
+      aria-busy={loading}
+      onkeydown={gridArrowKey}
+    >
       {#each notebooks as n (n.path)}
         <button
-          class="flex flex-col gap-1.5 p-1.5 rounded-xl text-left hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-50"
+          type="button"
+          data-cell
+          class="flex flex-col gap-1.5 p-1.5 rounded-xl text-left hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           disabled={loading}
           onclick={() => choose(n)}
         >

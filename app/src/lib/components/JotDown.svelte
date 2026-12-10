@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
-  import { IconCalendar, IconLink, IconPencil } from "@tabler/icons-svelte";
+  import { IconLink, IconPencil } from "@tabler/icons-svelte";
   import Input from "./Input.svelte";
   import Overlay from "./Overlay.svelte";
   import DatePicker from "./DatePicker.svelte";
@@ -10,18 +10,23 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import type { JotPageRef } from "#lib/tauri/bindings.ts";
 
+  /*
+   * Jot down (Ctrl+J): a quick note from anywhere. Enter adds it, Escape
+   * closes the dialog (or, in the date calendar, just the calendar).
+   */
+
   let visible = $derived(overlayManager.open === "jotDown");
-  // As the app's other text buttons; on = primary tint, like a selected tag.
+  // Text buttons that toggle: on = primary tint, like a selected tag.
   const toggle =
-    "flex flex-row items-center gap-2 px-3 h-10 rounded-xl text-sm font-semibold transition-all active:scale-95";
+    "flex flex-row items-center gap-2 px-3 h-10 rounded-xl text-sm font-semibold transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   const toggleOn = "bg-primary/15 text-primary";
   const toggleOff = "text-content-2 hover:bg-overlay/30 hover:text-content-1";
   let note = $state("");
   let input = $state<HTMLInputElement>();
   /** Opt-in: off by default; Alt+L or the toggle button links the current editor page. */
   let linkPage = $state(false);
-  let showDate = $state(false);
   let dueAt = $state<number | null>(null);
+  let calendar = $state(false);
 
   const activeTab = $derived(tabManager.tab);
   /** The page in view, offered only over the editor (not from the dashboard). */
@@ -39,8 +44,8 @@
   $effect(() => {
     if (!visible) return;
     linkPage = false;
-    showDate = false;
     dueAt = null;
+    calendar = false;
     input?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === "l" && currentRef) {
@@ -64,13 +69,12 @@
     });
     note = "";
     linkPage = false;
-    showDate = false;
     dueAt = null;
     overlayManager.close();
   }
 </script>
 
-<Overlay title="Jot Down" {closeCb} {visible} minHeight>
+<Overlay title="Jot down" {closeCb} {visible} minHeight>
   <form
     class="flex flex-col gap-3"
     onsubmit={async (e) => {
@@ -78,24 +82,19 @@
       await submit(note);
     }}
   >
-    <Input
-      tabIndex={0}
-      bind:component={input}
-      bind:value={note}
-      id="note"
-      placeholder="Very important"
-    >
+    <Input bind:component={input} bind:value={note} id="note" placeholder="Very important">
       <button
-        class="aspect-square items-center flex flex-row gap-4 justify-center focus:outline-none border-success text-success border-2 hover:text-success-content hover:bg-success focus:bg-success/10 active:scale-95 transition-all p-2 rounded-xl cursor-pointer"
-        title="Add jot note"
+        type="submit"
+        class="w-9 h-9 shrink-0 grid place-items-center rounded-lg bg-primary text-base-1 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        title="Add jot note (Enter)"
         aria-label="Add jot note"
       >
-        <IconPencil />
+        <IconPencil size={18} />
       </button>
     </Input>
 
-    <div class="flex flex-row flex-wrap items-center gap-2">
-      {#if currentRef}
+    {#if currentRef}
+      <div class="flex flex-row flex-wrap items-center gap-2">
         <button
           type="button"
           class={[toggle, linkPage ? toggleOn : toggleOff]}
@@ -108,27 +107,13 @@
             {currentRef.note_title} · p. {currentRef.page_number}
           </span>
         </button>
-      {/if}
-
-      <button
-        type="button"
-        class={[toggle, showDate || dueAt !== null ? toggleOn : toggleOff]}
-        onclick={() => (showDate = !showDate)}
-        aria-pressed={showDate}
-      >
-        <IconCalendar size={18} />
-        <span>{dueAt !== null ? "Due date set" : "Due date"}</span>
-      </button>
-    </div>
-
-    {#if showDate}
-      <DatePicker
-        label="Due date"
-        value={dueAt}
-        onChange={(ms) => {
-          dueAt = ms;
-        }}
-      />
+      </div>
     {/if}
+
+    <DatePicker label="Due date" value={dueAt} bind:open={calendar} onChange={(ms) => (dueAt = ms)} />
+
+    <p class="text-xs text-content-3">
+      Enter adds the jot. Escape closes.{currentRef ? " Alt+L links this page." : ""}
+    </p>
   </form>
 </Overlay>
