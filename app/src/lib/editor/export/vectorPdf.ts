@@ -495,6 +495,10 @@ export async function buildVectorPdfPage(
         ops.push("Q");
         return;
       }
+      // Tape and formulas are exported in a later step; until then they add nothing.
+      case "Tape":
+      case "Math":
+        return;
       default:
         assertNever(b);
     }

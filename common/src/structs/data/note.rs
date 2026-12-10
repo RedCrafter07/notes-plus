@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::structs::data::{Content, Layer, LayerKind, Meta, Page, State};
+use crate::structs::data::{Block, Content, Layer, LayerKind, Meta, Page, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Default)]
 pub struct NoteData {
@@ -85,6 +85,21 @@ impl NoteData {
         self.state
             .collapsed_sections
             .retain(|id| sections.contains(id.as_str()));
+
+        // Tapes that share a card id share one card and its progress. Forget
+        // the progress of cards no tape uses.
+        let cards: std::collections::HashSet<&str> = self
+            .content
+            .pages
+            .iter()
+            .flat_map(|p| &p.layers)
+            .flat_map(|l| &l.blocks)
+            .filter_map(|b| match b {
+                Block::Tape(t) => Some(t.card_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        self.state.cards.retain(|id, _| cards.contains(id.as_str()));
     }
 
     pub fn used_assets(&self) -> std::collections::BTreeSet<String> {
@@ -100,7 +115,7 @@ fn is_drawing(layer: &Layer) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structs::data::PageSection;
+    use crate::structs::data::{CardProgress, PageSection, TapeBlock};
 
     /// A page with a Background, a PDF and two drawing layers, like a
     /// PDF page made since format v9.
@@ -146,6 +161,75 @@ mod tests {
 
         assert_eq!(note.state.active_layers.get("p1").map(String::as_str), Some("p1-b"));
         assert_eq!(note.state.current_layer, 3);
+        assert!(note.state.cards.is_empty(), "a state from before cards reads with none");
+    }
+
+    fn tape(id: &str, card_id: &str) -> Block {
+        Block::Tape(TapeBlock {
+            id: id.into(),
+            card_id: card_id.into(),
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 200.0,
+            rotation: None,
+            color: "#ff0000".into(),
+        })
+    }
+
+    /// Each tape's block id and card id, in page order.
+    fn tapes_of(note: &NoteData) -> Vec<(String, String)> {
+        note.content
+            .pages
+            .iter()
+            .flat_map(|p| &p.layers)
+            .flat_map(|l| &l.blocks)
+            .filter_map(|b| match b {
+                Block::Tape(t) => Some((t.id.clone(), t.card_id.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Two pages, each with one tape: `b2` on p0 and `b1` on p1, both card `c`.
+    fn duplicate_tapes(state: State) -> NoteData {
+        let mut p0 = page("p0");
+        p0.layers[2].blocks = vec![tape("b2", "c")];
+        let mut p1 = page("p1");
+        p1.layers[2].blocks = vec![tape("b1", "c")];
+        note_with(vec![p0, p1], state)
+    }
+
+    #[test]
+    fn tapes_sharing_a_card_keep_their_ids_and_the_card_survives() {
+        // Both tapes keep `c`, so they share one card and its progress; the
+        // progress is not pruned, and normalizing again changes nothing.
+        let cards = [("c".to_string(), CardProgress { level: 3, due: 1_000.0 })].into();
+        let mut note = duplicate_tapes(State { cards, ..State::default() });
+        note.normalize();
+
+        let expected = vec![("b2".to_string(), "c".to_string()), ("b1".to_string(), "c".to_string())];
+        assert_eq!(tapes_of(&note), expected);
+        assert_eq!(
+            note.state.cards.get("c").copied(),
+            Some(CardProgress { level: 3, due: 1_000.0 })
+        );
+
+        note.normalize();
+        assert_eq!(tapes_of(&note), expected, "normalizing twice changes nothing");
+    }
+
+    #[test]
+    fn normalize_prunes_cards_no_tape_uses() {
+        let card = |level| CardProgress { level, due: 0.0 };
+        let cards = [("c".to_string(), card(1)), ("gone".to_string(), card(2))].into();
+        let mut p0 = page("p0");
+        p0.layers[2].blocks = vec![tape("b1", "c")];
+        let mut note = note_with(vec![p0], State { cards, ..State::default() });
+        note.normalize();
+
+        let kept: Vec<_> = note.state.cards.keys().collect();
+        assert_eq!(kept, vec![&"c".to_string()]);
     }
 
     #[test]

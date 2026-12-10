@@ -47,7 +47,7 @@ function computeShapeKey(b: Block): string {
         ? b.runs
             .map(
               (r) =>
-                `${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strikethrough ? 1 : 0}|${r.color ?? ""}|${r.font_size ? round(r.font_size) : ""}|${r.font_family ?? ""}|${r.text}`,
+                `${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strikethrough ? 1 : 0}${r.math ? 1 : 0}|${r.color ?? ""}|${r.font_size ? round(r.font_size) : ""}|${r.font_family ?? ""}|${r.text}`,
             )
             .join("\u001f")
         : "";
@@ -58,6 +58,11 @@ function computeShapeKey(b: Block): string {
       const cropKey = c ? `${round(c.x)},${round(c.y)},${round(c.width)},${round(c.height)}` : "";
       return `I|${b.asset}|${round(b.width)}|${round(b.height)}|${round(b.rotation ?? 0)}|${!!b.flip_x}|${!!b.flip_y}|${cropKey}`;
     }
+    // A tape's `card_id` is left out: a copy has its own, and it is still a copy.
+    case "Tape":
+      return `Tp|${b.color}|${round(b.width)}|${round(b.height)}|${round(b.rotation ?? 0)}`;
+    case "Math":
+      return `M|${b.latex}|${round(b.font_size)}|${b.color}|${round(b.width)}|${round(b.height)}|${round(b.rotation ?? 0)}|${!!b.inline}`;
     default:
       return assertNever(b);
   }
@@ -70,6 +75,8 @@ function origin(b: Block): { x: number; y: number } {
       return b.points[0] ?? { x: 0, y: 0 };
     case "Text":
     case "Image":
+    case "Tape":
+    case "Math":
       return { x: b.x, y: b.y };
     default:
       return assertNever(b);
@@ -102,6 +109,10 @@ function coarseKey(b: Block): string {
       return `T|${b.color}|${b.text.length}`;
     case "Image":
       return `I|${b.asset}`;
+    case "Tape":
+      return `Tp|${b.color}`;
+    case "Math":
+      return `M|${b.color}|${b.latex.length}`;
     default:
       return assertNever(b);
   }

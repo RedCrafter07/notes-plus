@@ -223,7 +223,7 @@ pub enum CollabMessage {
     Policy { policy: SignedPolicy },
 }
 
-/// A request on the SYNC protocol (`rednotes/sync/2`). It is a single frame.
+/// A request on the SYNC protocol (`rednotes/sync/3`). It is a single frame.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SyncRequest {

@@ -1,7 +1,8 @@
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Point, TextAlign, TextRun } from "#lib/tauri/bindings.ts";
-import { newId, type TextBlock } from "../blocks";
+import type { TextBlock } from "../blocks";
+import { textBlockFromEdit } from "../textBlock";
 import { layoutRichText, normalizeRuns } from "../text";
 import { requestRedraw } from "../render/scheduler";
 
@@ -238,20 +239,21 @@ class TextEditor {
         ? blocks.findIndex((b) => b.id === d.original!.id)
         : -1;
 
-      const next: TextBlock = {
-        type: "Text",
-        id: newId(),
-        x: d.x,
-        y: d.y,
-        width: d.width,
-        text,
-        font_size: d.fontSize,
-        color: d.color,
-        ...(d.rotation ? { rotation: d.rotation } : {}),
-        ...(fontFamily ? { font_family: fontFamily } : {}),
-        ...(align ? { align } : {}),
-        ...(runs ? { runs } : {}),
-      };
+      const next = textBlockFromEdit(
+        {
+          x: d.x,
+          y: d.y,
+          width: d.width,
+          text,
+          fontSize: d.fontSize,
+          color: d.color,
+          rotation: d.rotation,
+          fontFamily,
+          align,
+          runs,
+        },
+        d.original,
+      );
 
       if (index === -1) {
         if (text !== "") blocks.push(next);

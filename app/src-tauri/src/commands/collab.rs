@@ -865,18 +865,20 @@ pub async fn collab_leave_room(app: AppHandle, window: WebviewWindow) -> Result<
 }
 
 /// Publishes a notebook as an `.rnpf` blob over `iroh-blobs` and returns a
-/// shareable `rnp-share:...` ticket for P2P transfer.
+/// shareable `rnp-share:...` ticket for P2P transfer. The shared copy carries
+/// no study progress.
 #[tauri::command]
 #[specta::specta]
 pub async fn collab_share_notebook(
     app: AppHandle,
     window: WebviewWindow,
     assets: String,
-    note_data: NoteData,
+    mut note_data: NoteData,
     file_name: String,
     relay_url: Option<String>,
 ) -> Result<String, String> {
     let relay_url = checked_relay(relay_url)?;
+    note_data.state.cards.clear();
     let staging = paths::cache_dir(&app)
         .map_err(|e| format!("Could not pack notebook for sharing: {e}"))?
         .join("share");

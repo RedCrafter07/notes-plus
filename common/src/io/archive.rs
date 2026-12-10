@@ -1059,7 +1059,7 @@ pub(crate) fn tmp_path_for(path: &Path) -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structs::data::{Block, ImageBlock};
+    use crate::structs::data::{Block, ImageBlock, MathBlock, TapeBlock};
 
     #[test]
     fn decodes_data_urls() {
@@ -1090,6 +1090,7 @@ mod tests {
                     rotation: None,
                     flip_x: None,
                     flip_y: None,
+                    link: None,
                 }));
         }
         note
@@ -1235,6 +1236,7 @@ mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
         }));
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
         let text = Rnpf::new(&path).unwrap().get_text().unwrap();
@@ -1558,6 +1560,7 @@ mod tests {
             rotation: None,
             flip_x: None,
             flip_y: None,
+            link: None,
         })
     }
 
@@ -1966,6 +1969,52 @@ mod tests {
         assert!(!manifest.pages[1].entry.contains('.'), "{}", manifest.pages[1].entry);
     }
 
+    /// Tapes and formulas are not ink: a page holding only them keeps the plain
+    /// entry name and reads back as it was, while a stroke page is suffixed.
+    #[test]
+    fn a_tape_or_formula_page_keeps_the_plain_name() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        let mut maths = Page {
+            id: "maths".into(),
+            name: "Maths".into(),
+            ..Page::default()
+        };
+        maths.layers.last_mut().unwrap().blocks = vec![
+            Block::Tape(TapeBlock {
+                id: "k".into(),
+                card_id: "c".into(),
+                x: 0.0,
+                y: 0.0,
+                width: 40.0,
+                height: 120.0,
+                rotation: None,
+                color: "#ffcc00".into(),
+            }),
+            Block::Math(MathBlock {
+                id: "m".into(),
+                x: 0.0,
+                y: 200.0,
+                width: 90.0,
+                height: 30.0,
+                latex: r"\frac{1}{2}".into(),
+                font_size: 24.0,
+                color: "#000000".into(),
+                rotation: None,
+                inline: None,
+            }),
+        ];
+        note.content.pages = vec![maths, ink::sample_stroke_page("p1", 5)];
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let manifest = manifest_of(&path);
+        assert!(!manifest.pages[0].entry.contains('.'), "{}", manifest.pages[0].entry);
+        assert!(manifest.pages[1].entry.ends_with(".i"), "{}", manifest.pages[1].entry);
+        let read = Rnpf::new(&path).unwrap().get_data().unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&note.content.pages[0]));
+    }
+
     /// Zero-delta points take six bytes stored, far under their verbose size, so a
     /// read counts them as points: a limit below that refuses the page as damaged.
     #[test]
@@ -1990,6 +2039,7 @@ mod tests {
             thinning: None,
             fill: None,
             fill_opacity: None,
+            link: None,
         })];
         note.content.pages = vec![page];
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();

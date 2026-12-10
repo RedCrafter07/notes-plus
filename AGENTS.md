@@ -142,8 +142,8 @@ Cargo workspace with five crates plus a SvelteKit 3 frontend:
 - **`common/`** stays UI-independent and compiles to wasm.
 - **Writes** that replace a note or version file go through
   `io::atomic::atomic_replace`. A format change bumps `CURRENT_VERSION` and
-  adds a migration, except the planned note links, study tape and formulas, and the compact ink
-  encoding (`io::ink`): they go into the unreleased v11 (`docs/agents/file-format.md`).
+  adds a migration, except the unreleased v11, which holds note links, study tape, formulas and
+  the compact ink encoding (`io::ink`) without a version of their own (`docs/agents/file-format.md`).
 - **App data paths** come from `util/paths.rs`, never `app.path()` (portable
   mode).
 - **Plugins:** never add `store:`, `fs:` or window-creating permissions to

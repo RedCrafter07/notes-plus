@@ -498,6 +498,7 @@ mod tests {
             rotation: None,
             flip_x: None,
             flip_y: None,
+            link: None,
         })
     }
 

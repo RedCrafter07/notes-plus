@@ -1499,14 +1499,6 @@ mod tests {
         Arc::new(CollabDoc::from_note(&note).unwrap())
     }
 
-    fn block_id(block: &Block) -> &str {
-        match block {
-            Block::Stroke(s) => &s.id,
-            Block::Text(t) => &t.id,
-            Block::Image(i) => &i.id,
-        }
-    }
-
     fn text_block(id: &str, text: &str) -> Block {
         Block::Text(TextBlock {
             id: id.into(),
@@ -1520,6 +1512,7 @@ mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
         })
     }
 
@@ -1533,7 +1526,7 @@ mod tests {
         let mut order: Vec<String> = layer
             .blocks
             .iter()
-            .map(|b| block_id(b).to_string())
+            .map(|b| b.id().to_string())
             .collect();
         order.push(id.to_string());
         let change = CollabChange {

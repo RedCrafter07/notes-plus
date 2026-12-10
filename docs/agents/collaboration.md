@@ -7,7 +7,7 @@ The `collab` crates, rooms, policy, resync and what the app does with a session.
 - **`collab/`** — real-time collaboration CRDT (`yrs`), ticket/wire protocol,
   decoupled `CollabTransport` trait, and native `iroh` P2P networking
   (`iroh-net` feature: `iroh` + `iroh-gossip` for live deltas, presence and
-  policy on the room's topic; the room protocol `rednotes/sync/2` (`room.rs`)
+  policy on the room's topic; the room protocol `rednotes/sync/3` (`room.rs`)
   for admission and state pulls, `rednotes/asset/1` for attachments (desktop
   only); `iroh-blobs` for P2P `.rnpf` sharing;
   configurable relay URL; `driver.rs` runs a room's gossip session and
@@ -56,7 +56,7 @@ host's reply names the topic (`SessionCore::follows_move`). The guest switches o
 once the host is a neighbour on the new topic, since gossip drops a send on a topic
 with no neighbour and still reports it sent; local changes are held until then. A
 removed peer hears the kick on the old topic and ends. It never joins the new one, and no ticket
-admits it. Topics reach admitted peers alone, in `rednotes/sync/2` replies. What
+admits it. Topics reach admitted peers alone, in `rednotes/sync/3` replies. What
 a move does not undo: content a peer already received cannot be un-seen; a
 message sent on the old topic during the move can still reach a guest for a few
 seconds; a host change made before a moved guest has joined the new topic reaches

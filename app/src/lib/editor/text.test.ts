@@ -58,8 +58,8 @@ describe("rich text & fonts", () => {
   test("normalizeRuns merges adjacent identical runs and drops plain-only overrides", () => {
     const plain = normalizeRuns(
       [
-        { text: "hello ", bold: false, italic: false, underline: false, strikethrough: false, color: "#000" },
-        { text: "world", bold: false, italic: false, underline: false, strikethrough: false, font_size: 16 },
+        { text: "hello ", bold: false, italic: false, underline: false, strikethrough: false, math: false, color: "#000" },
+        { text: "world", bold: false, italic: false, underline: false, strikethrough: false, math: false, font_size: 16 },
       ],
       { color: "#000", fontSize: 16, fontFamily: "sans" },
     );
@@ -67,16 +67,41 @@ describe("rich text & fonts", () => {
 
     const rich = normalizeRuns(
       [
-        { text: "a", bold: true, italic: false, underline: false, strikethrough: false },
-        { text: "b", bold: true, italic: false, underline: false, strikethrough: false },
-        { text: "c", bold: false, italic: true, underline: false, strikethrough: false, color: "#f00" },
+        { text: "a", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+        { text: "b", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+        { text: "c", bold: false, italic: true, underline: false, strikethrough: false, math: false, color: "#f00" },
       ],
       { color: "#000", fontSize: 16, fontFamily: "sans" },
     );
     expect(rich).toEqual([
-      { text: "ab", bold: true, italic: false, underline: false, strikethrough: false },
-      { text: "c", bold: false, italic: true, underline: false, strikethrough: false, color: "#f00" },
+      { text: "ab", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+      { text: "c", bold: false, italic: true, underline: false, strikethrough: false, math: false, color: "#f00" },
     ]);
+  });
+
+  test("normalizeRuns keeps a formula run apart from plain text with the same style", () => {
+    const plain = { bold: false, italic: false, underline: false, strikethrough: false };
+    const runs = normalizeRuns(
+      [
+        { text: "a", ...plain, math: false },
+        { text: "x^2", ...plain, math: true },
+        { text: "b", ...plain, math: false },
+      ],
+      { color: "#000", fontSize: 16, fontFamily: "sans" },
+    );
+    expect(runs).toEqual([
+      { text: "a", ...plain, math: false },
+      { text: "x^2", ...plain, math: true },
+      { text: "b", ...plain, math: false },
+    ]);
+  });
+
+  test("normalizeRuns does not drop a formula run that has no other style", () => {
+    const runs = normalizeRuns(
+      [{ text: "x^2", bold: false, italic: false, underline: false, strikethrough: false, math: true }],
+      { color: "#000", fontSize: 16, fontFamily: "sans" },
+    );
+    expect(runs).toEqual([{ text: "x^2", bold: false, italic: false, underline: false, strikethrough: false, math: true }]);
   });
 
   test("layoutRichText wraps styled runs and applies alignment", () => {
@@ -87,8 +112,8 @@ describe("rich text & fonts", () => {
       color: "#000",
       align: "center",
       runs: [
-        { text: "aaaa ", bold: true, italic: false, underline: false, strikethrough: false },
-        { text: "bbbb", bold: false, italic: true, underline: false, strikethrough: false, color: "#f00" },
+        { text: "aaaa ", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+        { text: "bbbb", bold: false, italic: true, underline: false, strikethrough: false, math: false, color: "#f00" },
       ],
     });
     expect(layout.lines).toHaveLength(2);
@@ -110,8 +135,8 @@ describe("rich text & fonts", () => {
       font_size: 10,
       color: "#000",
       runs: [
-        { text: "ab cd", bold: false, italic: false, underline: false, strikethrough: false },
-        { text: "ef", bold: true, italic: false, underline: false, strikethrough: false },
+        { text: "ab cd", bold: false, italic: false, underline: false, strikethrough: false, math: false },
+        { text: "ef", bold: true, italic: false, underline: false, strikethrough: false, math: false },
       ],
     });
     expect(layout.lines).toHaveLength(2);

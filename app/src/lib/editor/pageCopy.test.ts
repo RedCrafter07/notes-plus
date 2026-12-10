@@ -43,3 +43,28 @@ describe("page copies", () => {
     expect(c.background_asset).toBe("scan");
   });
 });
+
+describe("copying a page with tape", () => {
+  const tapePage: Page = {
+    ...page,
+    layers: [
+      {
+        ...page.layers[0],
+        blocks: [{ type: "Tape", id: "k", card_id: "card-1", x: 1, y: 2, width: 30, height: 40, color: "#ffee88" }],
+      },
+    ],
+  };
+
+  it("gives each tape a new card, so its progress is not shared with the original", () => {
+    const c = freshCopy(tapePage);
+    const [tape] = c.layers[0].blocks;
+    expect(tape).toMatchObject({ type: "Tape", x: 1, y: 2, width: 30, height: 40 });
+    expect(tape).not.toMatchObject({ card_id: "card-1" });
+    expect(tape.id).not.toBe("k");
+  });
+
+  it("leaves the original page's tape with its card", () => {
+    freshCopy(tapePage);
+    expect(tapePage.layers[0].blocks[0]).toMatchObject({ id: "k", card_id: "card-1" });
+  });
+});

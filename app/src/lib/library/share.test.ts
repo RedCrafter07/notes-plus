@@ -92,3 +92,21 @@ describe("layer choices stay with this window", () => {
     expect(c.state.active_layers).toEqual({});
   });
 });
+
+describe("study progress stays with its owner", () => {
+  const studied = {
+    ...note,
+    state: { ...note.state, cards: { "card-1": { level: 3, due: 1000 } } },
+  } as unknown as NoteData;
+
+  it("a shared copy starts with no cards, whatever the fresh state holds", () => {
+    const withCards = { ...fresh, cards: { "card-1": { level: 1, due: 1 } } } as unknown as NoteData["state"];
+    expect(shareCopy(studied, none, withCards, "9").state.cards).toEqual({});
+    expect(shareCopy(studied, none, fresh, "9").state.cards).toEqual({});
+  });
+
+  it("a live share (withoutActiveLayers) drops the cards and leaves the original alone", () => {
+    expect(withoutActiveLayers(studied).state.cards).toEqual({});
+    expect(studied.state.cards).toEqual({ "card-1": { level: 3, due: 1000 } });
+  });
+});

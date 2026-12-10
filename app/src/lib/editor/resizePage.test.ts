@@ -87,8 +87,8 @@ describe("resizePage", () => {
               font_size: 40,
               color: "#000",
               runs: [
-                { text: "Hi ", bold: false, italic: false, underline: false, strikethrough: false },
-                { text: "big", bold: true, italic: false, underline: false, strikethrough: false, font_size: 80 },
+                { text: "Hi ", bold: false, italic: false, underline: false, strikethrough: false, math: false },
+                { text: "big", bold: true, italic: false, underline: false, strikethrough: false, math: false, font_size: 80 },
               ],
             },
           ],

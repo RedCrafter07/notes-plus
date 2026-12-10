@@ -81,3 +81,11 @@ describe("embeddedNote", () => {
     expect(full.content.pages[0].regions).toEqual([{ id: "a-r" }]);
   });
 });
+
+describe("study progress stays with its owner", () => {
+  it("an embedded notebook carries no cards", () => {
+    const studied = { ...full, state: { ...full.state, cards: { "card-1": { level: 2, due: 5 } } } } as unknown as NoteData;
+    const n = embeddedNote(studied, [{ page: studied.content.pages[0] }], { includePaper: true, privacy: keepAll }, NOW);
+    expect(n.state.cards).toEqual({});
+  });
+});

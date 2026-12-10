@@ -14,6 +14,8 @@
     IconScribble,
     IconTypography,
     IconPhoto,
+    IconRectangle,
+    IconMathFunction,
     IconPlus,
     IconChevronDown,
     IconBold,
@@ -670,7 +672,7 @@
             </button>
           {/each}
           {@render sep()}
-          {#each [["Stroke", "Select strokes", IconScribble], ["Text", "Select text", IconTypography], ["Image", "Select images", IconPhoto]] as const as [type, label, Icon] (type)}
+          {#each [["Stroke", "Select strokes", IconScribble], ["Text", "Select text", IconTypography], ["Image", "Select images", IconPhoto], ["Tape", "Select tape", IconRectangle], ["Math", "Select formulas", IconMathFunction]] as const as [type, label, Icon] (type)}
             {@const active = lassoManager.lassoTypes.includes(type)}
             <button
               class={btnOn(active)}

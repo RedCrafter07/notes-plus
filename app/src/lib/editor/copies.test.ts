@@ -89,12 +89,31 @@ describe("withoutCoveredCopies with small identical strokes", () => {
       id: "t2",
       x: text.x + 16,
       y: text.y + 16,
-      runs: [{ text: "Note", bold: true, italic: false, underline: false, strikethrough: false }],
+      runs: [{ text: "Note", bold: true, italic: false, underline: false, strikethrough: false, math: false }],
     };
     const serif: Block = { ...text, id: "t3", x: text.x + 16, y: text.y + 16, font_family: "serif" };
     const centered: Block = { ...text, id: "t4", x: text.x + 16, y: text.y + 16, align: "center" };
     expect(withoutCoveredCopies(entries(plain, bold))).toHaveLength(2);
     expect(withoutCoveredCopies(entries(plain, serif))).toHaveLength(2);
     expect(withoutCoveredCopies(entries(plain, centered))).toHaveLength(2);
+  });
+});
+
+describe("withoutCoveredCopies with tape and formulas", () => {
+  const tape: Block = { type: "Tape", id: "tp", card_id: "card-1", x: 40, y: 40, width: 120, height: 30, color: "#ffee88" };
+  const formula: Block = { type: "Math", id: "mf", x: 40, y: 40, width: 60, height: 30, latex: "x^2", font_size: 16, color: "#000" };
+
+  it("a copy of a tape with a new card is the one kept", () => {
+    const copy = { ...translateBlock(tape, 16, 16), card_id: "card-2" } as Block;
+    expect(ids(withoutCoveredCopies(entries(tape, copy)))).toEqual([copy.id]);
+  });
+
+  it("a tape and a formula in the same place are different blocks, and both stay", () => {
+    expect(withoutCoveredCopies(entries(tape, formula))).toHaveLength(2);
+  });
+
+  it("a formula copy with the same LaTeX is covered by its original", () => {
+    const copy = translateBlock(formula, 16, 16);
+    expect(ids(withoutCoveredCopies(entries(formula, copy)))).toEqual([copy.id]);
   });
 });

@@ -16,7 +16,8 @@ pub struct PageText {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
-    /// Typed text blocks and the PDF page's text, one per line.
+    /// Typed text blocks, formulas (their LaTeX source) and the PDF page's
+    /// text, one per line.
     #[serde(default)]
     pub text: String,
 }
@@ -34,8 +35,11 @@ impl PageText {
         let mut lines: Vec<&str> = Vec::new();
         for layer in &page.layers {
             for block in &layer.blocks {
-                if let Block::Text(t) = block {
-                    lines.push(&t.text);
+                match block {
+                    Block::Text(t) => lines.push(&t.text),
+                    // A formula is searched by its source, so "frac" finds it.
+                    Block::Math(m) => lines.push(&m.latex),
+                    Block::Stroke(_) | Block::Image(_) | Block::Tape(_) => {}
                 }
             }
         }
@@ -283,6 +287,7 @@ mod tests {
                 font_family: None,
                 align: None,
                 runs: None,
+                link: None,
             })
         };
         let mut first = Page {
@@ -307,6 +312,68 @@ mod tests {
                 r#"{"id":"p2","name":"Page 2","text":""}]}"#
             )
         );
+    }
+
+    /// A formula's source is one search line, in block order among the text.
+    #[test]
+    fn a_formula_is_searched_by_its_latex_on_its_own_line() {
+        use crate::structs::data::{Layer, MathBlock, TapeBlock, TextBlock};
+
+        let mut page = Page {
+            id: "p".into(),
+            name: "Maths".into(),
+            ..Page::default()
+        };
+        page.layers = vec![
+            Layer {
+                blocks: vec![
+                    Block::Text(TextBlock {
+                        id: "t1".into(),
+                        x: 0.0,
+                        y: 0.0,
+                        width: 10.0,
+                        text: "Before".into(),
+                        font_size: 12.0,
+                        color: "#000000".into(),
+                        rotation: None,
+                        font_family: None,
+                        align: None,
+                        runs: None,
+                        link: None,
+                    }),
+                    Block::Math(MathBlock {
+                        id: "m1".into(),
+                        x: 0.0,
+                        y: 0.0,
+                        width: 40.0,
+                        height: 20.0,
+                        latex: r"\frac{1}{2}".into(),
+                        font_size: 24.0,
+                        color: "#000000".into(),
+                        rotation: None,
+                        inline: None,
+                    }),
+                ],
+                ..Layer::default()
+            },
+            Layer {
+                blocks: vec![Block::Tape(TapeBlock {
+                    id: "k".into(),
+                    card_id: "c".into(),
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0,
+                    rotation: None,
+                    color: "#000000".into(),
+                })],
+                ..Layer::default()
+            },
+        ];
+
+        assert_eq!(PageText::from_page(&page).text, "Before\n\\frac{1}{2}");
+        let notes = [(Meta::new("Maths".into()), NoteText::from_pages(&[page]))];
+        assert_eq!(run(&notes, "frac").len(), 1);
     }
 
     #[test]

@@ -10,6 +10,21 @@ pub struct Point {
     pub pressure: f32,
 }
 
+/// A link from ink, text or an image to a page or a note (since format v11).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+pub struct BlockLink {
+    /// Shared by the blocks linked in one action, so they get one button.
+    pub id: String,
+    /// The target note's `Meta.id`. Absent means the note the block is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The target page's id. Absent means the note as a whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    /// A snapshot of the target's name, shown only when the target is gone.
+    pub label: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct Stroke {
     pub id: String,
@@ -38,6 +53,9 @@ pub struct Stroke {
     /// Opacity of `fill` (0..1). Absent means 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_opacity: Option<f32>,
+    /// The link this ink points to (since format v11). Absent: not linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<BlockLink>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -72,6 +90,10 @@ pub struct TextRun {
     pub font_size: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// The run is an inline formula: `text` is its LaTeX source. Only `color`
+    /// and `font_size` apply to it (since format v11).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub math: bool,
 }
 
 /// A block of text, wrapped to `width`. `(x, y)` is the top-left corner.
@@ -98,6 +120,9 @@ pub struct TextBlock {
     /// for search and fallback (since format v10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runs: Option<Vec<TextRun>>,
+    /// The link this text points to (since format v11). Absent: not linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<BlockLink>,
 }
 
 /// Normalized crop rectangle (`0.0..=1.0` along each axis of the source image).
@@ -131,6 +156,49 @@ pub struct ImageBlock {
     /// Vertical mirror in local image space, before `rotation` (since format v9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flip_y: Option<bool>,
+    /// The link this image points to (since format v11). Absent: not linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<BlockLink>,
+}
+
+/// Opaque tape over part of a page, tapped to reveal (since format v11). It is
+/// drawn above every layer of its page, and its layer decides only visibility
+/// and locking. `card_id` is its flashcard identity: moves, resizes and
+/// recolours keep it, and every copy gets a new one.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct TapeBlock {
+    pub id: String,
+    pub card_id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// Clockwise rotation around the centre, in radians (as `ImageBlock`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+    pub color: String,
+}
+
+/// A formula typeset from LaTeX (since format v11). `(x, y)` is the top-left
+/// corner of its box. `width` and `height` are the box as typeset at the last
+/// edit, so bounds, culling and the lasso never need the typesetting engine.
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct MathBlock {
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub latex: String,
+    /// One em, in content units.
+    pub font_size: f32,
+    pub color: String,
+    /// Clockwise rotation around the centre, in radians (as `ImageBlock`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+    /// Inline style. Absent means display style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline: Option<bool>,
 }
 
 /// Internally tagged so TypeScript sees a discriminated union:
@@ -142,6 +210,8 @@ pub enum Block {
     Stroke(Stroke),
     Text(TextBlock),
     Image(ImageBlock),
+    Tape(TapeBlock),
+    Math(MathBlock),
 }
 
 impl Block {
@@ -150,6 +220,18 @@ impl Block {
             Block::Stroke(s) => &s.id,
             Block::Text(t) => &t.id,
             Block::Image(i) => &i.id,
+            Block::Tape(t) => &t.id,
+            Block::Math(m) => &m.id,
+        }
+    }
+
+    /// The link this block points to, if any. Tapes and formulas take none.
+    pub fn link(&self) -> Option<&BlockLink> {
+        match self {
+            Block::Stroke(s) => s.link.as_ref(),
+            Block::Text(t) => t.link.as_ref(),
+            Block::Image(i) => i.link.as_ref(),
+            Block::Tape(_) | Block::Math(_) => None,
         }
     }
 
@@ -157,7 +239,7 @@ impl Block {
     pub fn asset(&self) -> Option<&str> {
         match self {
             Block::Image(i) => Some(&i.asset),
-            Block::Stroke(_) | Block::Text(_) => None,
+            Block::Stroke(_) | Block::Text(_) | Block::Tape(_) | Block::Math(_) => None,
         }
     }
 }
@@ -442,6 +524,7 @@ pub(crate) mod tests {
             rotation: None,
             flip_x: None,
             flip_y: None,
+            link: None,
         })
     }
 
@@ -458,6 +541,147 @@ pub(crate) mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
+        })
+    }
+
+    fn link(page: Option<&str>) -> BlockLink {
+        BlockLink {
+            id: "group".into(),
+            note: None,
+            page: page.map(str::to_string),
+            label: "Notes · Page 2".into(),
+        }
+    }
+
+    #[test]
+    fn v11_blocks_round_trip_and_absent_fields_stay_absent() {
+        let stroke = Block::Stroke(Stroke {
+            id: "s".into(),
+            points: vec![Point {
+                x: 1.0,
+                y: 2.0,
+                pressure: 0.5,
+            }],
+            color: "#000000".into(),
+            thickness: 2.0,
+            opacity: 1.0,
+            smoothed: None,
+            thinning: None,
+            fill: None,
+            fill_opacity: None,
+            link: Some(link(Some("p2"))),
+        });
+        let tape = Block::Tape(TapeBlock {
+            id: "k".into(),
+            card_id: "card".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 200.0,
+            rotation: Some(0.5),
+            color: "#ff0000".into(),
+        });
+        let math = Block::Math(MathBlock {
+            id: "m".into(),
+            x: 5.0,
+            y: 6.0,
+            width: 80.0,
+            height: 30.0,
+            latex: r"\frac{a}{b}".into(),
+            font_size: 24.0,
+            color: "#000000".into(),
+            rotation: None,
+            inline: Some(true),
+        });
+        let text = Block::Text(TextBlock {
+            id: "t".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            text: "E=mc2".into(),
+            font_size: 12.0,
+            color: "#000000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: Some(vec![
+                TextRun {
+                    text: "E=".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                    strikethrough: false,
+                    color: None,
+                    font_size: None,
+                    font_family: None,
+                    math: false,
+                },
+                TextRun {
+                    text: r"mc^2".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                    strikethrough: false,
+                    color: None,
+                    font_size: None,
+                    font_family: None,
+                    math: true,
+                },
+            ]),
+            link: Some(link(None)),
+        });
+        let page = Page {
+            layers: vec![Layer {
+                blocks: vec![stroke, tape, math, text],
+                ..Layer::default()
+            }],
+            ..Page::default()
+        };
+
+        let json = serde_json::to_value(&page).unwrap();
+        let back: Page = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), json);
+        let blocks = &back.layers[0].blocks;
+        assert_eq!(blocks[0].link().unwrap().page.as_deref(), Some("p2"));
+        assert!(blocks[1].link().is_none() && blocks[2].link().is_none());
+        assert_eq!(blocks[1].id(), "k");
+        assert_eq!(blocks[2].id(), "m");
+        assert!(blocks[1].asset().is_none() && blocks[2].asset().is_none());
+        assert_eq!(blocks[3].link().unwrap().note, None);
+
+        // Plain blocks write no link key, and no math key on a plain run.
+        let plain = serde_json::to_string(&text_block_without_link()).unwrap();
+        assert!(
+            !plain.contains("link") && !plain.contains("math"),
+            "{plain}"
+        );
+    }
+
+    fn text_block_without_link() -> Block {
+        Block::Text(TextBlock {
+            id: "t".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            text: "plain".into(),
+            font_size: 12.0,
+            color: "#000000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: Some(vec![TextRun {
+                text: "plain".into(),
+                bold: false,
+                italic: false,
+                underline: false,
+                strikethrough: false,
+                color: None,
+                font_size: None,
+                font_family: None,
+                math: false,
+            }]),
+            link: None,
         })
     }
 

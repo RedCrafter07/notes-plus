@@ -9,8 +9,12 @@ import type { Block } from "#lib/tauri/bindings.ts";
 export type BlockType = Block["type"];
 
 // A record rather than a list, so a new block type fails to compile here.
-const ALL: Record<BlockType, true> = { Stroke: true, Text: true, Image: true };
+const ALL: Record<BlockType, true> = { Stroke: true, Text: true, Image: true, Tape: true, Math: true };
 export const BLOCK_TYPES = Object.keys(ALL) as BlockType[];
+
+// The filter before tape and formulas existed. A saved filter with exactly
+// these three means "everything" then, so it now selects the new types too.
+const BEFORE_TAPE_AND_MATH: readonly BlockType[] = ["Stroke", "Text", "Image"];
 
 /** `types` with `type` switched on or off; switching off the last one does nothing. */
 export function toggleType(types: readonly BlockType[], type: BlockType): BlockType[] {
@@ -21,6 +25,8 @@ export function toggleType(types: readonly BlockType[], type: BlockType): BlockT
 /** A saved filter, or undefined if it is not a non-empty list of block types. */
 export function parseTypes(raw: unknown): BlockType[] | undefined {
   if (!Array.isArray(raw)) return undefined;
+  if (raw.length === BEFORE_TAPE_AND_MATH.length && BEFORE_TAPE_AND_MATH.every((t) => raw.includes(t)))
+    return [...BLOCK_TYPES];
   const types = BLOCK_TYPES.filter((t) => raw.includes(t));
   return types.length > 0 ? types : undefined;
 }

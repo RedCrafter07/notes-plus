@@ -22,31 +22,60 @@ NoteData { meta, content, state }
              the page's ruling, named "Background"; "pdf" = the page's PDF
              background. Both special layers hold no blocks, stay locked and
              are never active; see `pages.md`)
-    Block -> #[serde(tag = "type")] enum { Stroke, Text, Image }
+    Block -> #[serde(tag = "type")] enum { Stroke, Text, Image, Tape, Math }
              TS: ({ type: "Stroke" } & Stroke) | ... -- every variant has `id`
+             `Block::link()` is the link of a Stroke, Text or Image (none for
+             Tape and Math); `Block::asset()` is the image's asset
     Stroke-> id, points (x, y, pressure), color, thickness, opacity,
              smoothed (optional: points are the drawn centre line, as left
              by the eraser; drawn without smoothing again, see `strokeToPath`),
              thinning (optional: pressure response it was drawn with, from
              the `pen_pressure` setting; absent = even width),
              fill / fill_opacity (optional: a closed shape's fill, drawn
-             behind the outline along its points; see `editor/fills.ts`)
+             behind the outline along its points; see `editor/fills.ts`),
+             link (optional BlockLink, as Image)
     Text  -> id, x, y, width, text, font_size, color,
              rotation (optional, radians clockwise around the box centre),
              font_family (optional preset key or CSS family),
              align (optional "left" | "center" | "right"),
              runs (optional Vec<TextRun>: bold, italic, underline, strikethrough,
-             optional color / font_size / font_family; `text` keeps plain text)
+             optional color / font_size / font_family; `text` keeps plain text;
+             `math` (optional bool): the run is an inline formula and its `text`
+             is the LaTeX source, so only color and font_size apply),
+             link (optional BlockLink, as Image)
     Image -> id, x, y, width, height, asset,
              crop (optional CropRect), rotation (as Text),
-             flip_x / flip_y (optional, mirrored in image space before rotation)
+             flip_x / flip_y (optional, mirrored in image space before rotation),
+             link (optional BlockLink: the image points somewhere)
     CropRect -> x, y, width, height, normalised 0..1 over the source image;
              absent = uncropped (`editor/crop.ts`)
+    BlockLink -> id (shared by the blocks linked in one action, so they get
+             one button), note (optional `Meta.id` of the target note; absent
+             = the note the block is in), page (optional page id; absent = the
+             note as a whole), label (a snapshot of the target's name, shown
+             only when the target is gone). Since v11.
+    Tape  -> id, card_id (the flashcard identity: moves, resizes and recolours
+             keep it, a copy gets a new one), x, y, width, height, rotation
+             (optional), color. An opaque cover, tapped to reveal. Drawn above
+             every layer of its page; its layer decides only visibility and
+             locking. Since v11. Tapes that share a card_id (a merged or
+             hand-edited file) share one card and its progress; open keeps
+             every id as it is.
+    Math  -> id, x, y, width, height, latex, font_size (one em, in content
+             units), color, rotation (optional), inline (optional; absent =
+             display style). A formula typeset from LaTeX; (x, y, width, height)
+             is its box as typeset at the last edit, so bounds and the lasso
+             never need the typesetting engine. Since v11.
   State   -> zoom, pan_x, pan_y, current_page,
              active_layers (page id -> the drawing layer id it shows),
              current_layer (that layer's index on the current page; kept
              for older versions, see `pages.md`),
-             collapsed_sections  (persisted per note)
+             collapsed_sections  (persisted per note),
+             cards (card_id -> { level 1..5, due in ms since the epoch };
+             study progress, always written; open drops the cards no tape uses).
+             Read leniently: an entry that does not parse, or whose level is
+             outside 1..5, is dropped; a null map reads as empty. Copies for
+             someone else (share, embed, collab share) are written with no cards.
   attachments are not in NoteData: blocks/pages hold an asset id, and the
   bytes stay in the archive or the cache (see `attachments.md`)
 ```
@@ -54,7 +83,8 @@ NoteData { meta, content, state }
 ## File format: `.rnpf`
 
 A zip archive (`common/src/io/archive.rs`) containing `version`, `meta`,
-`state`, `text` (what search reads, written on every save; absent in older
+`state`, `text` (what search reads: typed text, a formula's LaTeX source on
+its own line and a PDF page's text; written on every save; absent in older
 files), `assets/index` + `assets/<id>` (raw attachment bytes), an optional
 `preview` (PNG of the first page, rewritten on every save, read by the file
 browser; absent in older files, which show an icon), `data` and one
@@ -82,9 +112,9 @@ too. `Page` must never write an `ink` field of its own, since `Stored` puts that
 key beside the page's fields. A page with strokes is named `pages/<uuid>.i`
 (`manifest::INK_SUFFIX`). A build without this encoding refuses that name, because
 its name check takes no dot, so it reports the note as damaged rather than reading
-the strokes blank. A page with no strokes keeps the plain name, and a partial save
-keeps the names of the entries it copies. The scales are part of v11, which is not
-released yet.
+the strokes blank. A page with no strokes keeps the plain name (tapes and
+formulas are not ink), and a partial save keeps the names of the entries it
+copies. The scales are part of v11, which is not released yet.
 
 The pages of a note are capped at 256 MiB together (`MAX_PAGES_TOTAL_BYTES`), on
 read and on write: a save over it fails with `RnpfError::NoteTooLarge` before the
@@ -110,10 +140,11 @@ by step before deserializing; `get_data` is the one reader of `data`. To change
 the format, bump `CURRENT_VERSION` and add a `vN_to_vN+1`.
 
 **Decided by the author:** note links, study tape, LaTeX blocks and inline maths
-go into v11, with no new version or migration, because v11 has not been released.
-If v11 is released before they are built, ask the author first: older v11 builds
-would drop the new data. The compact ink encoding went in the same way: an older
-v11 build refuses a note with ink (the `.i` names) rather than reading it blank.
+are part of v11, with no new version or migration, because v11 has not been
+released. Once v11 is released, ask the author before changing that: a build
+without these types would not read them. The compact ink encoding is the same
+case: an older v11 build refuses a note with ink (the `.i` names) rather than
+reading it blank.
 
 `migrate_state` fixes `state` to match (v9 shifted
 `current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream

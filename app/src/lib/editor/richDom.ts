@@ -39,7 +39,7 @@ export function hydrateRichDom(
     runs && runs.length > 0
       ? runs
       : text
-        ? [{ text, bold: false, italic: false, underline: false, strikethrough: false }]
+        ? [{ text, bold: false, italic: false, underline: false, strikethrough: false, math: false }]
         : [];
 
   for (const r of list) {
@@ -79,6 +79,11 @@ export function hydrateRichDom(
       span.dataset.fontFamily = r.font_family;
       styled = true;
     }
+    // Kept on the span so a formula run survives an edit of the text around it.
+    if (r.math) {
+      span.dataset.math = "1";
+      styled = true;
+    }
 
     if (styled) {
       span.appendChild(document.createTextNode(r.text));
@@ -104,6 +109,7 @@ interface StyleCtx {
   color?: string;
   fontSize?: number;
   fontFamily?: string;
+  math?: boolean;
 }
 
 const BLOCK_TAGS = new Set(["DIV", "P", "LI", "H1", "H2", "H3", "H4", "H5", "H6"]);
@@ -123,6 +129,7 @@ export function domToRichText(
       italic: ctx.italic,
       underline: ctx.underline,
       strikethrough: ctx.strikethrough,
+      math: !!ctx.math,
       ...(ctx.color ? { color: ctx.color } : {}),
       ...(ctx.fontSize ? { font_size: ctx.fontSize } : {}),
       ...(ctx.fontFamily ? { font_family: ctx.fontFamily } : {}),
@@ -175,6 +182,7 @@ export function domToRichText(
     }
     if (el.dataset.fontFamily && isSafeCssValue(el.dataset.fontFamily))
       next.fontFamily = el.dataset.fontFamily;
+    if (el.dataset.math) next.math = true;
 
     const isBlock = !isRoot && BLOCK_TAGS.has(tag);
     if (isBlock && out.length > 0) {

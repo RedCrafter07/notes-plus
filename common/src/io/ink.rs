@@ -233,6 +233,7 @@ pub(crate) fn sample_stroke_page(id: &str, n: usize) -> Page {
         thinning: None,
         fill: None,
         fill_opacity: None,
+        link: None,
     })];
     page
 }
@@ -240,7 +241,7 @@ pub(crate) fn sample_stroke_page(id: &str, n: usize) -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::structs::data::{Layer, TextBlock};
+    use crate::structs::data::{BlockLink, Layer, MathBlock, TapeBlock, TextBlock, TextRun};
 
     fn decode(bytes: &[u8]) -> Result<Page, String> {
         decode_page(bytes, u64::MAX)
@@ -257,6 +258,7 @@ mod tests {
             thinning: None,
             fill: None,
             fill_opacity: None,
+            link: None,
         })
     }
 
@@ -458,6 +460,7 @@ mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
         });
         page.layers[n - 2].blocks = vec![stroke("a", a.clone()), text, stroke("b", b.clone())];
         page.layers[n - 1].blocks = vec![stroke("c", c.clone())];
@@ -483,6 +486,156 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn run(text: &str, math: bool) -> TextRun {
+        TextRun {
+            text: text.into(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            color: None,
+            font_size: None,
+            font_family: None,
+            math,
+        }
+    }
+
+    /// A page whose v11 blocks sit between its strokes: a linked stroke, a
+    /// tape, a formula, a linked text box with a formula run, and a plain stroke.
+    fn mixed_page() -> Page {
+        let mut page = Page {
+            id: "mixed".into(),
+            name: "Mixed".into(),
+            ..Page::default()
+        };
+        let linked = Block::Stroke(Stroke {
+            id: "a".into(),
+            points: sample_points(12, 4),
+            color: "#000000".into(),
+            thickness: 2.0,
+            opacity: 1.0,
+            smoothed: None,
+            thinning: None,
+            fill: None,
+            fill_opacity: None,
+            link: Some(BlockLink {
+                id: "g".into(),
+                note: None,
+                page: Some("p9".into()),
+                label: "Other page".into(),
+            }),
+        });
+        let tape = Block::Tape(TapeBlock {
+            id: "k".into(),
+            card_id: "c1".into(),
+            x: 1.0,
+            y: 2.0,
+            width: 40.0,
+            height: 90.0,
+            rotation: Some(0.25),
+            color: "#ffcc00".into(),
+        });
+        let math = Block::Math(MathBlock {
+            id: "m".into(),
+            x: 10.0,
+            y: 20.0,
+            width: 60.0,
+            height: 24.0,
+            latex: r"\sum_{i=1}^n i".into(),
+            font_size: 20.0,
+            color: "#000000".into(),
+            rotation: None,
+            inline: None,
+        });
+        let text = Block::Text(TextBlock {
+            id: "t".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            text: "x=2".into(),
+            font_size: 16.0,
+            color: "#000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: Some(vec![run("x=", false), run("2", true)]),
+            link: Some(BlockLink {
+                id: "g2".into(),
+                note: Some("notebook-id".into()),
+                page: None,
+                label: "Notebook".into(),
+            }),
+        });
+        let plain = stroke("b", sample_points(5, 9));
+        page.layers.last_mut().unwrap().blocks = vec![linked, tape, math, text, plain];
+        page
+    }
+
+    /// Each new block comes back with its fields, in its place between the
+    /// strokes, and the compact entry is the same again when it is written.
+    #[test]
+    fn new_blocks_between_strokes_round_trip_in_place() {
+        let page = mixed_page();
+        let stored = encode_page(&page).unwrap();
+        let mut back = decode(&stored).unwrap();
+
+        let ids: Vec<&str> = back
+            .layers
+            .last()
+            .unwrap()
+            .blocks
+            .iter()
+            .map(Block::id)
+            .collect();
+        assert_eq!(ids, ["a", "k", "m", "t", "b"]);
+        assert_eq!(
+            back.layers.last().unwrap().blocks[0]
+                .link()
+                .unwrap()
+                .page
+                .as_deref(),
+            Some("p9")
+        );
+        assert_eq!(
+            back.layers.last().unwrap().blocks[3]
+                .link()
+                .unwrap()
+                .note
+                .as_deref(),
+            Some("notebook-id")
+        );
+        assert_eq!(stroke_points(&back)[0].1.len(), 12);
+        assert_eq!(stroke_points(&back)[1].1.len(), 5);
+        assert_eq!(encode_page(&back).unwrap(), stored, "the same bytes again");
+
+        // Points are quantised, so they are compared apart from the rest.
+        let mut expected = page.clone();
+        for s in strokes_mut(&mut expected) {
+            s.points.clear();
+        }
+        for s in strokes_mut(&mut back) {
+            s.points.clear();
+        }
+        assert_eq!(to_json(&back), to_json(&expected));
+    }
+
+    fn to_json(page: &Page) -> serde_json::Value {
+        serde_json::to_value(page).unwrap()
+    }
+
+    /// A page with no strokes holds no ink, so its entry stays plain JSON.
+    #[test]
+    fn a_tape_and_formula_alone_are_not_ink() {
+        let mut page = mixed_page();
+        let blocks = &mut page.layers.last_mut().unwrap().blocks;
+        blocks.retain(|b| !matches!(b, Block::Stroke(_)));
+        assert!(!has_ink(&page));
+        assert_eq!(
+            encode_page(&page).unwrap(),
+            serde_json::to_vec(&page).unwrap()
+        );
     }
 
     /// Each stroke's id and points, in layer then block order.

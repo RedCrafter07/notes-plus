@@ -84,7 +84,8 @@ class BlockClipboard {
 
     const here = this.#from?.note === tab.note.meta.id && this.#from.page === contentManager.page.id;
     const d = here ? OFFSET * ++this.#pastes : 0;
-    const copies = blocks.map((b) => (d ? translateBlock(b, d, d) : cloneBlock(b)));
+    // A copy, so a tape gets its own card (`cloneBlock`).
+    const copies = blocks.map((b) => (d ? translateBlock(cloneBlock(b), d, d) : cloneBlock(b)));
 
     tabManager.transact("Paste", () => {
       const l = contentManager.layers[contentManager.activeLayer];

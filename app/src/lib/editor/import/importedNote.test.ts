@@ -77,8 +77,8 @@ describe("toBlock", () => {
         ],
       });
       expect(b).toHaveProperty("runs", [
-        { text: "Hello", font_size: 1000, bold: false, italic: false, underline: false, strikethrough: false },
-        { text: " world", font_size: 1, bold: false, italic: false, underline: false, strikethrough: false },
+        { text: "Hello", font_size: 1000, bold: false, italic: false, underline: false, strikethrough: false, math: false },
+        { text: " world", font_size: 1, bold: false, italic: false, underline: false, strikethrough: false, math: false },
       ]);
     });
 
@@ -99,9 +99,9 @@ describe("toBlock", () => {
       });
       expect(b).toMatchObject({ type: "Text", text: "Hello world" });
       expect(b).toHaveProperty("runs", [
-        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false },
-        { text: " ", bold: false, italic: false, underline: false, strikethrough: false, color: "#ff0000", font_size: 30 },
-        { text: "world", bold: false, italic: true, underline: true, strikethrough: true, font_family: "mono" },
+        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+        { text: " ", bold: false, italic: false, underline: false, strikethrough: false, math: false, color: "#ff0000", font_size: 30 },
+        { text: "world", bold: false, italic: true, underline: true, strikethrough: true, math: false, font_family: "mono" },
       ]);
     });
 
@@ -121,7 +121,7 @@ describe("toBlock", () => {
         ],
       });
       // Both runs are bold and plain otherwise, so they merge into one.
-      expect(b).toHaveProperty("runs", [{ text: "Hello world", bold: true, italic: false, underline: false, strikethrough: false }]);
+      expect(b).toHaveProperty("runs", [{ text: "Hello world", bold: true, italic: false, underline: false, strikethrough: false, math: false }]);
     });
 
     it("drops a run colour that is not #rrggbb or a size that is not positive", () => {
@@ -132,8 +132,8 @@ describe("toBlock", () => {
         ],
       });
       expect(b).toHaveProperty("runs", [
-        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false },
-        { text: " world", bold: false, italic: true, underline: false, strikethrough: false },
+        { text: "Hello", bold: true, italic: false, underline: false, strikethrough: false, math: false },
+        { text: " world", bold: false, italic: true, underline: false, strikethrough: false, math: false },
       ]);
     });
 

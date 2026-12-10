@@ -43,7 +43,7 @@ use crate::{
 };
 
 /// ALPN of the room protocol (admission and state pulls).
-pub const ROOM_SYNC_ALPN: &[u8] = b"rednotes/sync/2";
+pub const ROOM_SYNC_ALPN: &[u8] = b"rednotes/sync/3";
 /// ALPN of the attachment protocol: one attachment per connection, served only to
 /// admitted peers of the room. Desktop only: the web build has no node to serve it.
 pub const ASSET_ALPN: &[u8] = b"rednotes/asset/1";
@@ -1125,7 +1125,10 @@ impl IrohCollabNode {
 
 /// The error a joiner gets when the host cannot be reached.
 fn host_unreachable() -> CollabError {
-    CollabError::Transport("The host could not be reached. The session may have ended.".into())
+    CollabError::Transport(
+        "The host could not be reached. The session may have ended, or the host may run another version of the app."
+            .into(),
+    )
 }
 
 /// The error a refused request gives the user. The wording says what to do next.

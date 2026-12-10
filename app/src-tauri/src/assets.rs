@@ -525,6 +525,7 @@ mod tests {
                     rotation: None,
                     flip_x: None,
                     flip_y: None,
+                    link: None,
                 }));
         }
         note
@@ -702,6 +703,7 @@ mod tests {
                 rotation: None,
                 flip_x: None,
                 flip_y: None,
+                link: None,
             })];
         }
         page

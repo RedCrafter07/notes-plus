@@ -105,3 +105,12 @@ the pen; a second finger within `FINGER_JOIN_MS` cancels that stroke through
 the tool's `cancel` handler and becomes a pan, pinch or tap, and a pen landing
 cancels it too.
 Tools are defined once in `lib/editor/tools/registry.ts`.
+
+Tape and formulas (`Block::Tape`, `Block::Math`) are rectangles for bounds,
+hit tests and transforms, like images; a formula's font follows its box when
+the box scales evenly. A tape's `card_id` is its study identity: moves,
+recolours and edits keep it, while a copy (duplicate, paste, page duplicate)
+gets a new one (`cloneBlock`, `freshCopy`). Shares and embeds start with no
+`state.cards`. The lasso's type filter (`lassoFilter.ts`, the toolbar chips)
+treats a saved filter of exactly Stroke, Text and Image as all types, since
+it predates tape and formulas.

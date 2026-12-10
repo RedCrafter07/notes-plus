@@ -1,6 +1,7 @@
 import { sessionAssets } from "#lib/editor/assets.ts";
 import { resolveActiveLayer, withActiveLayer } from "#lib/editor/activeLayer.ts";
 import { applyPagePdfCrop } from "#lib/editor/crop.ts";
+import { freshCopy } from "#lib/editor/pageCopy.ts";
 import {
   firstContentLayerIndex,
   isContentLayer,
@@ -124,18 +125,12 @@ class ContentManager {
 
   /** A copy of a page with fresh ids (pages, layers and blocks must stay unique). */
   #copyOf(src: Page): Page {
+    // `freshCopy` renews the layer, block and region ids (and a tape's card).
     return {
-      ...$state.snapshot(src),
+      ...freshCopy($state.snapshot(src)),
       id: crypto.randomUUID(),
       name: `${src.name} (copy)`,
       created_at: Date.now(),
-      // Block ids key the render caches, so copies need their own.
-      layers: src.layers.map((l) => ({
-        ...$state.snapshot(l),
-        id: crypto.randomUUID(),
-        blocks: l.blocks.map((b) => ({ ...$state.snapshot(b), id: crypto.randomUUID() })),
-      })),
-      regions: src.regions.map((r) => ({ ...$state.snapshot(r), id: crypto.randomUUID() })),
     };
   }
 

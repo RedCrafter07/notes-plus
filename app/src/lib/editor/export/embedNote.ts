@@ -59,6 +59,7 @@ export function embeddedNote(full: NoteData, jobs: EmbedJob[], o: EmbedOptions, 
       current_layer: 0,
       collapsed_sections: [],
       active_layers: {},
+      cards: {},
       scroll: false,
     },
   };

@@ -118,8 +118,8 @@ describe("areaToSvg", () => {
               font_size: 12,
               color: "#000000",
               runs: [
-                { text: "small ", bold: false, italic: false, underline: false, strikethrough: false },
-                { text: "BIG", bold: true, italic: false, underline: false, strikethrough: false, font_size: 36 },
+                { text: "small ", bold: false, italic: false, underline: false, strikethrough: false, math: false },
+                { text: "BIG", bold: true, italic: false, underline: false, strikethrough: false, math: false, font_size: 36 },
               ],
             },
           ],

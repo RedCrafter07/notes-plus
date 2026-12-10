@@ -139,6 +139,10 @@ export function drawBlock(
       }
       return;
     }
+    // Tape and formulas are drawn in a later step; until then they draw nothing.
+    case "Tape":
+    case "Math":
+      return;
     default:
       assertNever(b);
   }

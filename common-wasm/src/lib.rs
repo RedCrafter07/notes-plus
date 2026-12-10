@@ -389,6 +389,7 @@ mod tests {
                 rotation: None,
                 flip_x: None,
                 flip_y: None,
+                link: None,
             }));
 
         let note_json = serde_json::to_string(&note).unwrap();
@@ -469,6 +470,7 @@ mod tests {
                 rotation: None,
                 flip_x: None,
                 flip_y: None,
+                link: None,
             }));
         let err = write_rnpf_inner(&serde_json::to_string(&note).unwrap(), None, "{}", None)
             .unwrap_err();
@@ -509,6 +511,7 @@ mod tests {
                     rotation: None,
                     flip_x: None,
                     flip_y: None,
+                    link: None,
                 }));
         }
         let assets: serde_json::Map<String, serde_json::Value> = ids

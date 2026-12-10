@@ -1,5 +1,5 @@
 import type { Page } from "#lib/tauri/bindings.ts";
-import { blockAsset } from "./blocks";
+import { blockAsset, cloneBlock } from "./blocks";
 
 /** The attachment ids the pages use. */
 export function pageAssets(pages: Page[]): string[] {
@@ -22,7 +22,7 @@ export function freshCopy(page: Page): Page {
     layers: page.layers.map((l) => ({
       ...l,
       id: crypto.randomUUID(),
-      blocks: l.blocks.map((b) => ({ ...b, id: crypto.randomUUID() })),
+      blocks: l.blocks.map(cloneBlock),
     })),
     regions: page.regions.map((r) => ({ ...r, id: crypto.randomUUID() })),
   };

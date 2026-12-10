@@ -44,6 +44,7 @@ function runsOf(
     italic: !!r.italic,
     underline: !!r.underline,
     strikethrough: !!r.strikethrough,
+    math: false,
     color: typeof r.color === "string" && HEX.test(r.color) ? r.color : undefined,
     font_size:
       typeof r.font_size === "number" && Number.isFinite(r.font_size) && r.font_size > 0

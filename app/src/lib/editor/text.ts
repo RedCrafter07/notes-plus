@@ -150,7 +150,8 @@ function sameRunStyle(a: TextRun, b: TextRun): boolean {
     !!a.strikethrough === !!b.strikethrough &&
     (a.color ?? null) === (b.color ?? null) &&
     (a.font_size ?? null) === (b.font_size ?? null) &&
-    (a.font_family ?? null) === (b.font_family ?? null)
+    (a.font_family ?? null) === (b.font_family ?? null) &&
+    !!a.math === !!b.math
   );
 }
 
@@ -175,6 +176,8 @@ export function normalizeRuns(
       italic: !!raw.italic,
       underline: !!raw.underline,
       strikethrough: !!raw.strikethrough,
+      // A formula is its own run: it never merges with plain text.
+      math: !!raw.math,
     };
     if (raw.color && raw.color !== defaults.color) cleaned.color = raw.color;
     if (raw.font_size && Math.abs(raw.font_size - defaults.fontSize) > 0.01)
@@ -198,7 +201,8 @@ export function normalizeRuns(
       r.strikethrough ||
       r.color !== undefined ||
       r.font_size !== undefined ||
-      r.font_family !== undefined,
+      r.font_family !== undefined ||
+      r.math,
   );
   return hasAnyStyle ? merged : undefined;
 }

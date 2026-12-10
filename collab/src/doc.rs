@@ -257,7 +257,8 @@ impl CollabDoc {
             content: Content { pages },
             state: base_state.clone(),
         };
-        // Only clamps view state now; the checks above leave nothing to fill in.
+        // Clamps the view state, and gives duplicate tape card ids the same
+        // result on every peer, since the renaming depends only on the blocks.
         note.normalize();
         Ok(note)
     }
@@ -440,7 +441,7 @@ fn write_layer_blocks(
     let lb_key = layer_blocks_key(&layer.id);
     let blocks_map = txn.get_or_insert_map(lb_key.as_str());
     if drop_absent {
-        let new_ids: HashSet<&str> = layer.blocks.iter().map(block_id).collect();
+        let new_ids: HashSet<&str> = layer.blocks.iter().map(Block::id).collect();
         let stale: Vec<String> = blocks_map
             .keys(txn)
             .filter(|key| !new_ids.contains(key))
@@ -451,13 +452,13 @@ fn write_layer_blocks(
         }
     }
     for block in &layer.blocks {
-        let bid = block_id(block);
+        let bid = block.id();
         // Blocks are immutable by ID: a key that exists already holds this block.
         if blocks_map.get(txn, bid).is_none() {
             blocks_map.insert(txn, bid, serde_json::to_string(block)?);
         }
     }
-    let ids: Vec<&str> = layer.blocks.iter().map(block_id).collect();
+    let ids: Vec<&str> = layer.blocks.iter().map(Block::id).collect();
     let order = layer_order(txn, &layer.id);
     sync_id_array(txn, &order, &ids);
     Ok(())
@@ -616,7 +617,7 @@ fn apply_layer_diff_to_txn(txn: &mut TransactionMut<'_>, diff: &LayerDiff) -> Re
         blocks_map.remove(txn, removed_id.as_str());
     }
     for block in &diff.added {
-        blocks_map.insert(txn, block_id(block), serde_json::to_string(block)?);
+        blocks_map.insert(txn, block.id(), serde_json::to_string(block)?);
     }
 
     let order = layer_order(txn, &diff.layer_id);
@@ -644,7 +645,7 @@ fn apply_layer_diff_to_txn(txn: &mut TransactionMut<'_>, diff: &LayerDiff) -> Re
     let new_ids: HashSet<&str> = diff
         .added
         .iter()
-        .map(block_id)
+        .map(Block::id)
         .filter(|id| !present.contains_key(id))
         .collect();
 
@@ -671,7 +672,7 @@ fn apply_layer_diff_to_txn(txn: &mut TransactionMut<'_>, diff: &LayerDiff) -> Re
     let tail: Vec<&str> = diff
         .added
         .iter()
-        .map(block_id)
+        .map(Block::id)
         .filter(|id| new_ids.contains(*id) && placed.insert(*id))
         .collect();
     if !tail.is_empty() {
@@ -794,18 +795,10 @@ fn read_layer_blocks(txn: &yrs::Transaction<'_>, layer_id: &str) -> Vec<Block> {
     out
 }
 
-fn block_id(block: &Block) -> &str {
-    match block {
-        Block::Stroke(s) => &s.id,
-        Block::Text(t) => &t.id,
-        Block::Image(i) => &i.id,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::structs::data::TextBlock;
+    use common::structs::data::{BlockLink, MathBlock, Point, Stroke, TapeBlock, TextBlock, TextRun};
 
     fn text_block(id: &str, text: &str) -> Block {
         Block::Text(TextBlock {
@@ -820,6 +813,7 @@ mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
         })
     }
 
@@ -856,7 +850,7 @@ mod tests {
         note.content.pages[page].layers[layer]
             .blocks
             .iter()
-            .map(|b| block_id(b).to_string())
+            .map(|b| b.id().to_string())
             .collect()
     }
 
@@ -885,6 +879,96 @@ mod tests {
             hash: "ab".repeat(32),
             origin: origin.into(),
         }
+    }
+
+    /// One block of each v11 kind that carries a new field: a linked stroke, a
+    /// tape, a formula, and a linked text box with a formula run.
+    fn v11_blocks() -> Vec<Block> {
+        let link = |page: &str| BlockLink {
+            id: "g".into(),
+            note: None,
+            page: Some(page.into()),
+            label: "Elsewhere".into(),
+        };
+        let stroke = Block::Stroke(Stroke {
+            id: "s".into(),
+            points: vec![Point { x: 1.0, y: 2.0, pressure: 0.5 }],
+            color: "#000000".into(),
+            thickness: 2.0,
+            opacity: 1.0,
+            smoothed: None,
+            thinning: None,
+            fill: None,
+            fill_opacity: None,
+            link: Some(link("p2")),
+        });
+        let tape = Block::Tape(TapeBlock {
+            id: "k".into(),
+            card_id: "c".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 40.0,
+            height: 80.0,
+            rotation: Some(0.5),
+            color: "#ffcc00".into(),
+        });
+        let math = Block::Math(MathBlock {
+            id: "m".into(),
+            x: 3.0,
+            y: 4.0,
+            width: 60.0,
+            height: 20.0,
+            latex: r"\frac{a}{b}".into(),
+            font_size: 20.0,
+            color: "#000000".into(),
+            rotation: None,
+            inline: None,
+        });
+        let run = |text: &str, math: bool| TextRun {
+            text: text.into(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            color: None,
+            font_size: None,
+            font_family: None,
+            math,
+        };
+        let text = Block::Text(TextBlock {
+            id: "t".into(),
+            x: 10.0,
+            y: 20.0,
+            width: 100.0,
+            text: "a/b".into(),
+            font_size: 16.0,
+            color: "#000000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: Some(vec![run("a/b", true)]),
+            link: Some(link("p3")),
+        });
+        vec![stroke, tape, math, text]
+    }
+
+    /// The v11 block kinds survive the document, on the peer that wrote them
+    /// and on one that took them from an update.
+    #[test]
+    fn v11_block_kinds_round_trip_through_the_document() {
+        let mut initial = NoteData::default();
+        initial.content.pages[0].layers[1].blocks = v11_blocks();
+        let want = serde_json::to_value(&initial.content.pages[0].layers[1].blocks).unwrap();
+
+        let doc = CollabDoc::from_note(&initial).unwrap();
+        let own = doc.to_note(&State::default()).unwrap();
+        assert_eq!(serde_json::to_value(&own.content.pages[0].layers[1].blocks).unwrap(), want);
+
+        let peer = CollabDoc::new();
+        let synced = peer
+            .apply_remote_update(&doc.encode_full_state(), &State::default())
+            .unwrap();
+        assert_eq!(serde_json::to_value(&synced.content.pages[0].layers[1].blocks).unwrap(), want);
     }
 
     #[test]

@@ -55,7 +55,8 @@ use crate::{
 pub struct PagesSave {
     /// The note's metadata, written as it is.
     pub meta: Meta,
-    /// The note's view state, written as it is.
+    /// The note's state, written as it is: the view, and the study progress
+    /// of its flashcards (`cards`).
     pub state: State,
     /// Every page id of the note, in its new order.
     pub page_order: Vec<String>,
@@ -517,7 +518,10 @@ mod tests {
     use super::*;
     use crate::{
         io::index::index_file,
-        structs::data::{Block, ImageBlock, NoteData, PageSection, TextBlock},
+        structs::data::{
+            Block, BlockLink, CardProgress, ImageBlock, MathBlock, NoteData, PageSection, Point,
+            Stroke, TapeBlock, TextBlock, TextRun,
+        },
     };
     use std::{
         io::{Cursor, Read},
@@ -582,6 +586,7 @@ mod tests {
             font_family: None,
             align: None,
             runs: None,
+            link: None,
         })
     }
 
@@ -597,6 +602,7 @@ mod tests {
             rotation: None,
             flip_x: None,
             flip_y: None,
+            link: None,
         })
     }
 
@@ -832,6 +838,189 @@ mod tests {
 
         let read = Rnpf::new(&path).unwrap().get_data().unwrap();
         assert_eq!(to_json(&read.pages[2]), to_json(&expected));
+    }
+
+    #[test]
+    fn a_save_with_no_changed_page_writes_the_new_state() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let tape = Block::Tape(TapeBlock {
+            id: "k".into(),
+            card_id: "c".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 30.0,
+            height: 60.0,
+            rotation: None,
+            color: "#ffcc00".into(),
+        });
+        let note = note_with(vec![page("p0", vec![tape])]);
+        Rnpf::create_from_data(
+            &path,
+            &note,
+            None,
+            archive::AssetSources {
+                files: &BTreeMap::new(),
+                archive: None,
+            },
+        )
+        .unwrap();
+
+        // Grading a card changes only the state: no page is in `changed`.
+        let graded = CardProgress { level: 3, due: 9.0 };
+        let state = State {
+            cards: [("c".to_string(), graded)].into(),
+            ..State::default()
+        };
+        let old = manifest_of(&path);
+        let outcome = Rnpf::save_pages(
+            &path,
+            &PagesSave {
+                state,
+                ..save(&["p0"], vec![], &old.revision)
+            },
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "got {outcome:?}");
+
+        let read = Rnpf::new(&path).unwrap().build_data().unwrap();
+        assert_eq!(read.state.cards.get("c").copied(), Some(graded));
+        assert_no_orphans(&path);
+    }
+
+    /// A page with the v11 blocks between its strokes: a linked stroke, a tape,
+    /// a formula, a linked text box with a formula run, and a plain stroke.
+    fn mixed_page(id: &str) -> Page {
+        let stroke = |sid: &str, link: Option<BlockLink>| {
+            Block::Stroke(Stroke {
+                id: sid.into(),
+                points: (0..6)
+                    .map(|i| Point {
+                        x: i as f32 * 1.5,
+                        y: 10.0 + i as f32,
+                        pressure: 0.5,
+                    })
+                    .collect(),
+                color: "#000000".into(),
+                thickness: 2.0,
+                opacity: 1.0,
+                smoothed: None,
+                thinning: None,
+                fill: None,
+                fill_opacity: None,
+                link,
+            })
+        };
+        let tape = Block::Tape(TapeBlock {
+            id: "k".into(),
+            card_id: "c".into(),
+            x: 1.0,
+            y: 2.0,
+            width: 30.0,
+            height: 60.0,
+            rotation: None,
+            color: "#ffcc00".into(),
+        });
+        let math = Block::Math(MathBlock {
+            id: "m".into(),
+            x: 4.0,
+            y: 5.0,
+            width: 50.0,
+            height: 20.0,
+            latex: r"\int_0^1 x\,dx".into(),
+            font_size: 18.0,
+            color: "#000000".into(),
+            rotation: None,
+            inline: Some(false),
+        });
+        let run = |text: &str, math: bool| TextRun {
+            text: text.into(),
+            bold: false,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            color: None,
+            font_size: None,
+            font_family: None,
+            math,
+        };
+        let text = Block::Text(TextBlock {
+            id: "t".into(),
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            text: "area=".into(),
+            font_size: 16.0,
+            color: "#000000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: Some(vec![run("area=", false), run(r"\int_0^1 x\,dx", true)]),
+            link: Some(BlockLink {
+                id: "g2".into(),
+                note: Some("other-note".into()),
+                page: None,
+                label: "Other note".into(),
+            }),
+        });
+        let link = BlockLink {
+            id: "g".into(),
+            note: None,
+            page: Some("p9".into()),
+            label: "Elsewhere".into(),
+        };
+        page(
+            id,
+            vec![
+                stroke("a", Some(link)),
+                tape,
+                math,
+                text,
+                stroke("b", None),
+            ],
+        )
+    }
+
+    /// An unchanged page with the v11 blocks is copied as it is, and it reads
+    /// back with its links, its blocks and their order.
+    #[test]
+    fn an_unchanged_page_with_v11_blocks_is_copied_raw_in_order() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let kept = mixed_page("p0");
+        let note = note_with(vec![kept.clone(), page("p1", vec![text_block("t1", "old")])]);
+        Rnpf::create_from_data(&path, &note, None, archive::AssetSources::NONE).unwrap();
+        let before = raw_entries(&path);
+        let old = manifest_of(&path);
+        let kept_entry = old.pages[0].entry.clone();
+        assert!(kept_entry.ends_with(".i"), "{kept_entry} holds strokes");
+
+        let outcome = Rnpf::save_pages(
+            &path,
+            &save(
+                &["p0", "p1"],
+                vec![page("p1", vec![text_block("t1", "new")])],
+                &old.revision,
+            ),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+
+        let after = raw_entries(&path);
+        let new = manifest_of(&path);
+        let ids: Vec<&str> = new.pages.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["p0", "p1"], "the order is kept");
+        assert_eq!(new.pages[0].entry, kept_entry);
+        assert_eq!(after[&kept_entry], before[&kept_entry], "copied as it is");
+        assert_no_orphans(&path);
+
+        let read = Rnpf::new(&path).unwrap().get_data().unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&kept));
+        let blocks = &read.pages[0].layers.last().unwrap().blocks;
+        assert_eq!(blocks[0].link().unwrap().page.as_deref(), Some("p9"));
+        assert_eq!(blocks[3].link().unwrap().note.as_deref(), Some("other-note"));
     }
 
     #[test]

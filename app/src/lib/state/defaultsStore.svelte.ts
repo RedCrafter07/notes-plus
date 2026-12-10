@@ -38,6 +38,7 @@ export const defaultNote: NoteData = {
   },
   state: {
     active_layers: {},
+    cards: {},
     current_layer: 0,
     current_page: 0,
     pan_x: 0,
@@ -67,6 +68,7 @@ export const defaultsStore = new Store<Defaults>({
     },
     state: {
       active_layers: {},
+      cards: {},
       current_layer: 0,
       current_page: 0,
       pan_x: 0,

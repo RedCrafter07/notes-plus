@@ -486,15 +486,17 @@ pub async fn is_library_note(app: tauri::AppHandle, path: String) -> bool {
 /// "Share .rnpf…": asks where to save, then writes `note_data` (a clean
 /// copy the frontend prepared: fresh id, view reset, private details left
 /// out) with the attachments it uses. The tab's own file is untouched.
+/// The copy carries no study progress: `state.cards` is cleared here too.
 #[tauri::command]
 #[specta::specta]
 pub async fn share_note(
     app: tauri::AppHandle,
     assets: String,
-    note_data: NoteData,
+    mut note_data: NoteData,
     preview: Option<String>,
     file_name: String,
 ) -> Option<String> {
+    note_data.state.cards.clear();
     tauri::async_runtime::spawn_blocking(move || {
         let path = app
             .dialog()
@@ -519,16 +521,18 @@ pub async fn share_note(
 
 /// Serializes `note_data` (with its used attachments from `assets`) into `.rnpf`
 /// archive bytes and returns them as base64, for embedding inside exported
-/// PDF/PNG/SVG files. Leaves the tab's own file untouched.
+/// PDF/PNG/SVG files. Leaves the tab's own file untouched. Study progress is
+/// left out, as in `share_note`.
 #[tauri::command]
 #[specta::specta]
 pub async fn pack_note_bytes(
     app: tauri::AppHandle,
     assets: String,
-    note_data: NoteData,
+    mut note_data: NoteData,
 ) -> Option<String> {
     use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
+    note_data.state.cards.clear();
     tauri::async_runtime::spawn_blocking(move || {
         let tmp = std::env::temp_dir().join(format!("rednotes-embed-{}.rnpf", uuid::Uuid::new_v4()));
         let res = app

@@ -73,6 +73,8 @@ export function blockAsset(b: Block): string | null {
       return b.asset;
     case "Stroke":
     case "Text":
+    case "Tape":
+    case "Math":
       return null;
     default:
       return assertNever(b);
@@ -154,6 +156,8 @@ function computeBounds(b: Block): ContentBounds | null {
         : rect(b.x, b.y, b.width, height);
     }
     case "Image":
+    case "Tape":
+    case "Math":
       return b.rotation
         ? boundsOfPoints(rotatedCorners(b.x, b.y, b.width, b.height, b.rotation))
         : rect(b.x, b.y, b.width, b.height);
@@ -162,7 +166,7 @@ function computeBounds(b: Block): ContentBounds | null {
   }
 }
 
-/** Returns a moved copy with a fresh id. */
+/** Returns a moved copy with a fresh id. A moved tape keeps its `card_id`. */
 export function translateBlock(b: Block, dx: number, dy: number): Block {
   switch (b.type) {
     case "Stroke":
@@ -173,15 +177,21 @@ export function translateBlock(b: Block, dx: number, dy: number): Block {
       };
     case "Text":
     case "Image":
+    case "Tape":
+    case "Math":
       return { ...b, id: newId(), x: b.x + dx, y: b.y + dy };
     default:
       return assertNever(b);
   }
 }
 
-/** A deep-enough copy with a fresh id, for duplicate/paste. */
+/**
+ * A copy with a fresh id, for duplicate/paste. A copy of a tape gets its own
+ * `card_id`: study progress belongs to one tape, not to every copy of it.
+ */
 export function cloneBlock(b: Block): Block {
-  return translateBlock(b, 0, 0);
+  const c = translateBlock(b, 0, 0);
+  return c.type === "Tape" ? { ...c, card_id: newId() } : c;
 }
 
 /**
@@ -229,7 +239,9 @@ export function scaleBlock(
         ...(runs ? { runs } : {}),
       };
     }
-    case "Image": {
+    case "Image":
+    case "Tape":
+    case "Math": {
       const r = b.rotation ?? 0;
       const lk =
         r && k.x !== k.y
@@ -242,6 +254,10 @@ export function scaleBlock(
       const nh = b.height * lk.y;
       const ncx = sx(b.x + b.width / 2);
       const ncy = sy(b.y + b.height / 2);
+      // A formula's font follows its box when the box scales evenly. A
+      // stretch keeps it, as for text, and even with `keepWidths` it scales:
+      // a formula does not wrap, so its size is its box.
+      const font = b.type === "Math" ? { font_size: b.font_size * (k.x === k.y ? k.x : 1) } : {};
       return {
         ...b,
         id: newId(),
@@ -249,6 +265,7 @@ export function scaleBlock(
         y: ncy - nh / 2,
         width: nw,
         height: nh,
+        ...font,
       };
     }
     default:
@@ -321,18 +338,23 @@ export function transformBlock(
       else delete out.rotation;
       return out;
     }
-    case "Image": {
+    case "Image":
+    case "Tape":
+    case "Math": {
       const c = mapPoint(t, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
       const width = b.width * t.scale;
       const height = b.height * t.scale;
       const rotation = normalizeRotation((b.rotation ?? 0) + t.angle);
-      const out: ImageBlock = {
+      // A formula's font always follows its box (see `scaleBlock`).
+      const font = b.type === "Math" ? { font_size: b.font_size * t.scale } : {};
+      const out = {
         ...b,
         id: newId(),
         x: c.x - width / 2,
         y: c.y - height / 2,
         width,
         height,
+        ...font,
       };
       if (rotation !== undefined) out.rotation = rotation;
       else delete out.rotation;
@@ -347,7 +369,8 @@ export function transformBlock(
  * Mirrors a block horizontally (`"x"`, left-to-right across `center.x`) or
  * vertically (`"y"`, top-to-bottom across `center.y`). Ink points reflect
  * exactly; images mirror both position, rotation and pixels (`flip_x`/`flip_y`);
- * text mirrors its position and tilt angle while keeping letters readable.
+ * text and formulas mirror their position and tilt angle while keeping letters
+ * readable; tape mirrors position and angle, a plain rectangle.
  */
 export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
   const mx = (x: number) => 2 * center.x - x;
@@ -369,6 +392,18 @@ export function mirrorBlock(b: Block, axis: "x" | "y", center: Point2D): Block {
       const ncy = axis === "y" ? my(cy) : cy;
       const rotation = normalizeRotation(-(b.rotation ?? 0));
       const out: TextBlock = { ...b, id: newId(), x: ncx - b.width / 2, y: ncy - h / 2 };
+      if (rotation !== undefined) out.rotation = rotation;
+      else delete out.rotation;
+      return out;
+    }
+    case "Tape":
+    case "Math": {
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const ncx = axis === "x" ? mx(cx) : cx;
+      const ncy = axis === "y" ? my(cy) : cy;
+      const rotation = normalizeRotation(-(b.rotation ?? 0));
+      const out = { ...b, id: newId(), x: ncx - b.width / 2, y: ncy - b.height / 2 };
       if (rotation !== undefined) out.rotation = rotation;
       else delete out.rotation;
       return out;
@@ -400,6 +435,8 @@ export function blockColor(b: Block): string | null {
   switch (b.type) {
     case "Stroke":
     case "Text":
+    case "Tape":
+    case "Math":
       return b.color;
     case "Image":
       return null;
@@ -433,6 +470,10 @@ export function recolorBlock(b: Block, color: string): Block {
       else delete out.runs;
       return out;
     }
+    case "Tape":
+    case "Math":
+      // Keeps `card_id` (tape) and `link`, as every other edit does.
+      return b.color === color ? b : { ...b, id: newId(), color };
     case "Image":
       return b;
     default:
@@ -471,11 +512,13 @@ export function blockInPolygon(b: Block, polygon: Point[], mode: LassoMode = "to
             (!!b.fill && polygon.length > 0 && isPointInPolygon(polygon[0], b.points));
     }
     case "Text":
-    case "Image": {
+    case "Image":
+    case "Tape":
+    case "Math": {
       // Contain: all four corners inside, and the loop does not cut across
       // the box. Touch: a corner inside, the loop crossing an edge, or the
       // whole loop drawn inside the (possibly rotated) box.
-      const h = b.type === "Image" ? b.height : layoutRichText(b).height;
+      const h = b.type === "Text" ? layoutRichText(b).height : b.height;
       const corners = rotatedCorners(b.x, b.y, b.width, h, b.rotation);
       const outline: Point2D[] = [...corners, corners[0]];
       if (mode === "contain") return corners.every(inside) && !polylineCrossesPolygon(outline, polygon);
