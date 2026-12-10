@@ -124,6 +124,8 @@
   let backgroundColour = $state("#ffffff");
   let pattern = $state(true);
   const background = $derived<BackgroundOptions>({ mode: backgroundMode, colour: backgroundColour, pattern });
+  // Tape is left out unless chosen: the export shows the notes as if revealed.
+  let keepTape = $state(false);
   let embed = $state(false);
   // What the embedded copy leaves out: the share dialog's defaults (nothing).
   let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false });
@@ -218,6 +220,7 @@
         format,
         scale,
         background,
+        keepTape,
         embed: format !== "jpg" && embed,
         embedOptions: { ...embedOptions },
       });
@@ -231,7 +234,7 @@
   async function doCopy() {
     copying = true;
     try {
-      await copyExport({ mode, pages, format, scale, background });
+      await copyExport({ mode, pages, format, scale, background, keepTape });
     } finally {
       copying = false;
     }
@@ -475,6 +478,15 @@
             pattern = v;
           }}
         />
+        <Switch
+          id="export-tape"
+          label="Keep tape over content"
+          description="Draws the tape covered over the pages, so its answers stay hidden. Off leaves the tape out."
+          checked={keepTape}
+          onChange={(v) => {
+            keepTape = v;
+          }}
+        />
       </section>
 
       <section class={card}>
@@ -607,6 +619,7 @@
                 area={job.area}
                 only={job.only}
                 background={exportBackground({ background, format }, job.page)}
+                {keepTape}
                 pixelWidth={Math.min(1600, job.area.width * 2)}
               />
             </div>

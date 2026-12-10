@@ -1,6 +1,6 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
-import { assertNever } from "../blocks";
+import { assertNever, rotatedCorners } from "../blocks";
 import { uncroppedRect } from "../crop";
 import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
 import { PAGE_DATE } from "../pageDate";
@@ -12,6 +12,7 @@ import { isHighlight, type Assets, type InkColor } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
 import { PAPER_BACKGROUND, resolveBackground, TRANSPARENT_BACKGROUND, type ResolvedBackground } from "./background";
+import { pageTapes, type TapeBlock } from "../tape";
 
 /*
  * Vector export. Mirrors `drawBlock`/`drawPaper` in draw.ts, but produces an
@@ -30,6 +31,8 @@ export interface SvgOptions {
   size?: { width: number; height: number };
   /** Page date label for the top-right margin, when `page_dates` is enabled. */
   dateLabel?: string;
+  /** Draw the tape covered over the ink. Off (the default) leaves it out. */
+  tapes?: boolean;
 }
 
 const esc = (s: string) =>
@@ -109,13 +112,21 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): s
       }
       return `<g transform="${parts.join(" ")}">${body}</g>`;
     }
-    // Tape and formulas are exported in a later step; until then they add nothing.
+    // Tape is drawn above the layers (see `tapeSvg`); formulas are exported in a later step.
     case "Tape":
     case "Math":
       return "";
     default:
       return assertNever(b);
   }
+}
+
+/** A covered tape: an opaque polygon, rotated corners included, as `drawTape` draws it. */
+function tapeSvg(t: TapeBlock): string {
+  const points = rotatedCorners(t.x, t.y, t.width, t.height, t.rotation)
+    .map((p) => `${n(p.x)},${n(p.y)}`)
+    .join(" ");
+  return `<polygon points="${points}" fill="${esc(t.color)}"/>`;
 }
 
 function intersect(a: ContentBounds, b: ContentBounds): ContentBounds | null {
@@ -185,7 +196,7 @@ export function areaToSvg(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { paper = true, background, only, size, dateLabel }: SvgOptions = {},
+  { paper = true, background, only, size, dateLabel, tapes = false }: SvgOptions = {},
 ): string {
   const bg = background ?? resolveBackground(paper ? PAPER_BACKGROUND : TRANSPARENT_BACKGROUND, page.background_color);
   const sheet = isEndless(page)
@@ -222,6 +233,14 @@ export function areaToSvg(
     })
     .join("");
 
+  // Tape lies above every layer of the page, so it comes after them.
+  const covers = tapes
+    ? pageTapes(page)
+        .filter((t) => !only || only.has(t.id))
+        .map(tapeSvg)
+        .join("")
+    : "";
+
   const outW = size?.width ?? area.width;
   const outH = size?.height ?? area.height;
 
@@ -230,6 +249,6 @@ export function areaToSvg(
     `viewBox="${n(area.min.x)} ${n(area.min.y)} ${n(area.width)} ${n(area.height)}">` +
     base +
     clip +
-    `<g${sheet ? ' clip-path="url(#sheet)"' : ""}>${layers}</g></svg>`
+    `<g${sheet ? ' clip-path="url(#sheet)"' : ""}>${layers}${covers}</g></svg>`
   );
 }

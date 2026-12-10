@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseCssColor, svgPathToPdf } from "./vectorPdf";
+import type { Page } from "#lib/tauri/bindings.ts";
+import { boundsFromRect } from "#lib/util/canvasBounds.ts";
+import { buildVectorPdfPage, parseCssColor, svgPathToPdf } from "./vectorPdf";
 import { buildVectorPdf } from "./pdfWriter";
 import { moveItem } from "../presets";
+import { resolveBackground, TRANSPARENT_BACKGROUND } from "../render/background";
 
 describe("vectorPdf helpers", () => {
   it("parses hex and rgb CSS colors", () => {
@@ -35,6 +38,54 @@ describe("vectorPdf helpers", () => {
     expect(text).toContain("/BM /Multiply");
     expect(text).toContain("/BaseFont /Helvetica");
     expect(text).toContain("%%EOF");
+  });
+});
+
+describe("buildVectorPdfPage tape", () => {
+  // The tape colour #f9e2af is 249, 226 and 175 of 255, written as 0.976 0.886 0.686.
+  const tapePage: Page = {
+    id: "p1",
+    section: null,
+    name: "Page 1",
+    width: 794,
+    height: 1123,
+    pattern: null,
+    pattern_scale: 24,
+    pattern_color: "#dddddd",
+    background_color: "#ffffff",
+    background_asset: null,
+    regions: [],
+    layers: [
+      {
+        id: "l",
+        name: "Layer 1",
+        visible: true,
+        locked: false,
+        blocks: [{ type: "Tape", id: "tp", card_id: "c", x: 10, y: 20, width: 50, height: 30, color: "#f9e2af" }],
+      },
+    ],
+  };
+  const build = (opts: { tapes?: boolean; only?: Set<string> } = {}) =>
+    buildVectorPdfPage(tapePage, () => undefined, boundsFromRect(0, 0, 100, 200), {
+      background: resolveBackground(TRANSPARENT_BACKGROUND, "#ffffff"),
+      widthPt: 100,
+      heightPt: 200,
+      ...opts,
+    });
+
+  it("leaves tape out by default", async () => {
+    const { content } = await build();
+    expect(content).not.toContain("0.976 0.886 0.686 rg");
+  });
+
+  it("covers the tape when asked", async () => {
+    const { content } = await build({ tapes: true });
+    expect(content).toContain("0.976 0.886 0.686 rg 10 20 m 60 20 l 60 50 l 10 50 l h f");
+  });
+
+  it("keeps only the selected tape when covering", async () => {
+    const { content } = await build({ tapes: true, only: new Set(["other"]) });
+    expect(content).not.toContain("0.976 0.886 0.686 rg");
   });
 });
 

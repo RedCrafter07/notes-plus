@@ -1,6 +1,6 @@
 import type { Block, CropRect, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
-import { assertNever } from "../blocks";
+import { assertNever, rotatedCorners } from "../blocks";
 import { strokeFill } from "../fills";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "../layers";
@@ -11,6 +11,7 @@ import { isHighlight, type Assets, type InkColor } from "../render/draw";
 import { loadImage } from "../render/images";
 import { strokeToPath } from "../svg";
 import { layoutRichText, layoutText, TEXT_LINE_HEIGHT } from "../text";
+import { pageTapes } from "../tape";
 import { drawBlock } from "../render/draw";
 import type { ResolvedBackground } from "../render/background";
 import type { PdfExtGState, PdfForm, PdfImageXObject, VectorPdfPage } from "./pdfWriter";
@@ -212,6 +213,8 @@ export interface VectorPdfPageOptions {
   background: ResolvedBackground;
   only?: Set<string>;
   dateLabel?: string;
+  /** Draw the tape covered over the ink. Off (the default) leaves it out. */
+  tapes?: boolean;
   /** Output page size in PDF points (1/72 inch). */
   widthPt: number;
   heightPt: number;
@@ -495,7 +498,7 @@ export async function buildVectorPdfPage(
         ops.push("Q");
         return;
       }
-      // Tape and formulas are exported in a later step; until then they add nothing.
+      // Tape is drawn above the layers (see below); formulas are exported in a later step.
       case "Tape":
       case "Math":
         return;
@@ -527,6 +530,15 @@ export async function buildVectorPdfPage(
       forms.push({ name, bbox: [area.min.x, area.min.y, area.max.x, area.max.y], content: ops.join("\n") });
       ops = pageOps;
       ops.push(`/${name} Do`);
+    }
+  }
+
+  // Tape lies above every layer of the page, so it is drawn last, covered.
+  if (opts.tapes) {
+    for (const t of pageTapes(page)) {
+      if (opts.only && !opts.only.has(t.id)) continue;
+      const [a, b, c, d] = rotatedCorners(t.x, t.y, t.width, t.height, t.rotation);
+      ops.push(`${rgbFill(t.color)} ${n(a.x)} ${n(a.y)} m ${n(b.x)} ${n(b.y)} l ${n(c.x)} ${n(c.y)} l ${n(d.x)} ${n(d.y)} l h f`);
     }
   }
 

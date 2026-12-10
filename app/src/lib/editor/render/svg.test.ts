@@ -80,6 +80,44 @@ describe("areaToSvg", () => {
     expect(svg).toContain("<path");
   });
 
+  test("covers the tape over the ink when asked, rotation included", () => {
+    const tape = {
+      type: "Tape",
+      id: "tp",
+      card_id: "c",
+      x: 10,
+      y: 10,
+      width: 50,
+      height: 20,
+      rotation: Math.PI / 2,
+      color: "#ffee88",
+    } as const;
+    const withTape = {
+      ...page,
+      layers: [{ ...page.layers[0], blocks: [...page.layers[0].blocks, tape] }],
+    } as typeof page;
+    const svg = areaToSvg(withTape, () => undefined, area, { tapes: true });
+    const points = svg.match(/<polygon points="([^"]+)" fill="#ffee88"\/>/)?.[1];
+    expect(points).toBeDefined();
+    // Drawn after the ink, so it covers it.
+    expect(svg.indexOf("<polygon")).toBeGreaterThan(svg.lastIndexOf("<path"));
+    // A quarter turn swaps the 50 x 20 strip's sides: 20 wide, 50 tall.
+    const xs = points!.split(" ").map((p) => Number(p.split(",")[0]));
+    const ys = points!.split(" ").map((p) => Number(p.split(",")[1]));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(50);
+  });
+
+  test("keeps only the selected tape when covering", () => {
+    const tape = { type: "Tape", id: "tp", card_id: "c", x: 10, y: 10, width: 50, height: 20, color: "#ffee88" } as const;
+    const withTape = {
+      ...page,
+      layers: [{ ...page.layers[0], blocks: [...page.layers[0].blocks, tape] }],
+    } as typeof page;
+    const svg = areaToSvg(withTape, () => undefined, area, { tapes: true, only: new Set(["s"]) });
+    expect(svg).not.toContain("#ffee88");
+  });
+
   test("is well-formed XML", () => {
     const svg = areaToSvg(page, () => undefined, area);
     const opens = (svg.match(/<(svg|g|text|defs|pattern|clipPath)\b/g) ?? []).length;

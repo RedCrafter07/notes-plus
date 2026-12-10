@@ -49,6 +49,11 @@ export interface ExportOptions {
   scale: number;
   /** What is drawn behind the ink: the page's paper, white, a colour, or nothing. */
   background: BackgroundOptions;
+  /**
+   * Draw the tape covered over the content. Off leaves it out, so the notes
+   * read as if revealed. The embedded notebook always keeps the tape.
+   */
+  keepTape?: boolean;
   /** Embed editable `.rnpf` data of what was exported (PDF, PNG, SVG only). */
   embed?: boolean;
   /** What the embedded copy leaves out; none by default, as the share dialog's defaults. */
@@ -206,6 +211,7 @@ async function raster(job: ExportJob, o: ExportOptions) {
     width,
     height,
     background: exportBackground(o, job.page),
+    tapes: o.keepTape ? "cover" : "omit",
   });
 }
 
@@ -234,6 +240,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
           background: exportBackground(o, job.page),
           only: job.only,
           dateLabel,
+          tapes: o.keepTape,
           widthPt: job.size.width * UNITS_TO_PT,
           heightPt: job.size.height * UNITS_TO_PT,
         }),
@@ -259,6 +266,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
         // Sized in CSS pixels, so it has its real size when printed.
         size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
         dateLabel,
+        tapes: o.keepTape,
       });
       if (o.embed) {
         const embedded = await packEmbeddedRnpf([job], o);
@@ -307,6 +315,7 @@ export async function copyExport(o: ExportOptions): Promise<boolean> {
       only: job.only,
       size: { width: job.size.width * CSS_PX_PER_UNIT, height: job.size.height * CSS_PX_PER_UNIT },
       dateLabel: settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined,
+      tapes: o.keepTape,
     });
     result = await commands.copyText(svg);
   } else {

@@ -134,6 +134,15 @@ that cannot be undone is one of these with the question as its title, a
 secondary Cancel and a `bg-destructive text-destructive-content` button for
 the action (`PluginsSettings.svelte`, like `UnsavedClose.svelte`).
 
+**Card review** (`study/StudyReview.svelte`, an `Overlay` titled "Review cards"):
+a `shrink-0` header with the scope chips (on: `bg-primary/15 text-primary`)
+and a `tabular-nums` "3 of 12" counter. The card sits in a `bg-base-3` well
+(`CardImage.svelte`), and tapping it shows the answer like "Show answer".
+Buttons: "Show answer" primary, then "Again" secondary and "Got it" primary,
+and "Go to page" secondary. A blocked button keeps its label and shows the
+reason as its `title`. Keys: Space or Enter shows, 1 and 2 grade, Escape
+closes. Grading goes through the same `markEdited` path as any note edit.
+
 **Context menu**: `use:contextMenu` (right-click, or a long press with pen
 or finger). It is the place for secondary and destructive actions; give a
 visible button (⋯) as well where an item has several.

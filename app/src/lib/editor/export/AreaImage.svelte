@@ -5,6 +5,7 @@
   import type { ContentBounds } from "#lib/util/canvasBounds.ts";
   import { renderArea } from "../render/page";
   import type { ResolvedBackground } from "../render/background";
+  import type { TapeMode } from "../tape";
 
   /** A rendered rectangle of a page, re-rendered (debounced) when it changes. */
   let {
@@ -13,6 +14,7 @@
     pixelWidth,
     background,
     only,
+    keepTape = false,
   }: {
     page: Page;
     area: ContentBounds;
@@ -21,6 +23,8 @@
     /** What is drawn behind the ink, as the export draws it; the page's paper when absent. */
     background?: ResolvedBackground;
     only?: Set<string>;
+    /** Covered tape over the content, as the export's "Keep tape over content" draws it. */
+    keepTape?: boolean;
   } = $props();
 
   let src = $state<string>();
@@ -29,7 +33,8 @@
     for (const l of page.layers) void l.blocks;
     const a = { ...area.min, w: area.width, h: area.height };
     const w = Math.max(1, Math.round(pixelWidth));
-    const opts = { background, only };
+    const tapes: TapeMode = keepTape ? "cover" : "omit";
+    const opts = { background, only, tapes };
 
     let cancelled = false;
     const timer = setTimeout(async () => {

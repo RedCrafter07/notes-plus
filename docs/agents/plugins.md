@@ -89,6 +89,11 @@ are not notes, images or PDFs on as `application/octet-stream`
 extension. "Import…" (sidebar, Quick Open) shows only while an importer
 is registered.
 
+**Tape in the `note` facade.** A note's blocks include `type: "Tape"` since
+format v11 (`card_id`, `x`, `y`, `width`, `height`, optional `rotation`,
+`color`). Tape is drawn above the layers of its page and is a flashcard, so a
+plugin that switches on block `type` must handle it.
+
 Plugins built in this repo live in `plugins/<id>/` (TypeScript, `bun run
 build` bundles `dist/main.js` + `manifest.json`, `bun test` runs their
 tests, in CI too); copy `dist/` into the plugins folder as `<id>/` to

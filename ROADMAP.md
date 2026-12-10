@@ -111,7 +111,7 @@ Features the big apps charge for.
 - 📋 **Audio recording synced to ink** `(L)` — Record a lecture; store stroke timestamps; tap a stroke to jump to that moment and replay the page being written.
 - 📋 **Zoom writing box** `(M)` — Magnified strip at the bottom of the screen that lands small on the page, with auto-advance to the next line.
 - 📋 **Notes side by side — Step 2: Split view in one window** `(L)` — Two editor panes in one window with cross-pane drag-and-drop. Requires per-pane view/editor state instead of singletons.
-- 📋 **Study mode** `(M)` — "Tape" over parts of a page that you tap to reveal, plus flashcards made from selections.
+- ✅ **Study mode** `(M)` — "Tape" over parts of a page that you tap to reveal, flashcards made from every tape (Leitner review), and tape kept in exports on request. Later: a cross-notebook due list, SM-2/FSRS, and tape that is not a card.
 - 📋 **Rich text support** `(M–L)` — Inline formatting inside `TextBlock` (bold, italic, underline, colour runs, lists, headings), replacing plain `<textarea>` + `measureText` with a shared rich-text model across canvas, SVG, and vector PDF.
 - 📋 **LaTeX & handwriting-to-maths** `(L)` — LaTeX blocks first; convert handwritten formulas later.
 

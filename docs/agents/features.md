@@ -1,6 +1,6 @@
 # Features
 
-What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writing box, reordering by hold and notebooks embedded in exports.
+What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writing box, reordering by hold, notebooks embedded in exports and study mode.
 
 ## Tier 1 — blockers for real classroom use
 
@@ -22,6 +22,8 @@ What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writ
       reorder, all undoable; "Cover content" tiles the drawing). PDF, PNG, JPG, SVG; resolution and a background choice
       (paper, white, colour or transparent, plus a ruling switch; `render/background.ts`, the one place that decides it).
       Transparent is white for PDF and JPG. PDF is raster (JPEG); SVG is vector.
+      **Keep tape over content** is off by default, so tape is left out
+      (see Study mode below).
 - [x] **Touch-only operation.** Undo/redo buttons and 2-/3-finger taps.
 - [x] **Highlighter.** `Stroke.opacity`, drawn with a multiply blend (`screen`
       on dark paper) so ink underneath stays crisp. The blend is isolated per layer in every
@@ -95,6 +97,42 @@ quarter of the **box** (`advanceThreshold`); the strip usually shows more
 than the box, so its tint is drawn from that page position, not as a
 fraction of the strip.
 
+## Study mode
+
+Tape (`Block::Tape`, format v11) covers part of a page until it is tapped.
+It is drawn above every layer of its page, so a layer decides only the
+tape's visibility and locking. Ink written later over a covered tape ends up
+under it: reveal the tape first. Reveal is per-window view state
+(`study/tapeView.svelte.ts`), never saved, so reopening a note covers
+everything again.
+
+- **Tools.** The tape tool (`tools/tapeHandlers.ts`) drags a strip or a box
+  in one of the four `TAPE_COLORS` (`editor/tape.ts`); each one is one undo
+  step. "Cover with tape" in the lasso menu covers a selection. In any tool, a
+  quick one-finger tap with touch drawing off toggles a tape too.
+- **Study mode** (`TOOLS.study`, `tools/studyHandlers.ts`, transient and
+  hidden from the tool list). A tap toggles a tape and a drag pans the view;
+  nothing is drawn. The options bar has Reveal all, Hide all and Review cards.
+  Reveal and hide change no blocks, so they add no history entry. View-only
+  guests may use it.
+- **Flashcards.** Every tape is a card. The prompt is the page area around the
+  tape with it covered, the answer the same area revealed (`study/deck.ts`,
+  `cardArea`). Scheduling is Leitner, 5 boxes at 1, 3, 7, 14 and 30 days
+  (`study/leitner.ts`), keyed by `card_id` in the note's `state.cards`. Again
+  drops a card to box 1; Got it moves it up one box. Progress is kept in this
+  copy of the file only: `share.ts` and `embedNote.ts` clear it. Review
+  (`study/StudyReview.svelte`, `study/grading.ts`) covers this page, this
+  section or the notebook. Grading is disabled, with the reason shown, in a
+  linked mirror and for a view-only guest, since their progress would not be
+  saved.
+- **Presenter.** The audience window draws the presenter's revealed tapes
+  (the `tapes` message in `present/protocol.ts`).
+- **Exports.** "Keep tape over content" (off by default) draws covered tape
+  over the content in PNG, JPG, SVG and PDF exports, and in the export page's
+  copy. Off, the export shows the notes as if revealed, so the answers stay
+  hidden. The lasso "Copy as image" leaves tape out. There is no separate
+  print path.
+
 ## Reordering by hold
 
 `editor/holdReorder.svelte.ts` (`HoldReorder`, the `item` action) reorders
@@ -113,8 +151,8 @@ autosave skips it, and the editor banner offers "Save to library…".
 `<cache>/embedded` is emptied at startup.
 
 The embedded copy is the exported pages (a selection: only its selected
-blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It never
-carries the folder or tags. The "Leave out dates / bookmarks / export
+blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It always
+carries the tape blocks, but never the study progress, the folder or tags. The "Leave out dates / bookmarks / export
 regions" switches under "Embed editable notebook" apply `withoutPrivate`
 (`library/share.ts`, also used by the share dialog) and default to off, as
 the share dialog does.
