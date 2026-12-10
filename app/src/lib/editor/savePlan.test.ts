@@ -226,3 +226,30 @@ describe("openedBaseline", () => {
     expect(openedBaseline(undefined, undefined, pages, identity)).toBeUndefined();
   });
 });
+
+describe("a grade of a flashcard", () => {
+  // Grading changes only the note's progress: no page is dirty, but the file must still get the state.
+  const pages = [page("a"), page("b")];
+  const graded = () => {
+    const note = noteOf(pages);
+    note.state = { ...note.state, cards: { c1: { level: 2, due: 5 } } } as NoteData["state"];
+    return note;
+  };
+
+  it("is a partial save with no page, and the input carries the new progress", () => {
+    const p = plan(pages, baselineOf(pages));
+    expect(p.partial).toBe(true);
+    expect(p.dirty.size).toBe(0);
+    const input = partialInput(graded(), p);
+    expect(input.changed).toEqual([]);
+    expect(input.state.cards).toEqual({ c1: { level: 2, due: 5 } });
+  });
+
+  it("is written through the partial save, not the whole note", async () => {
+    const { file, calls } = fakeFile({ status: "saved" });
+    expect(await writeNoteFile(graded(), plan(pages, baselineOf(pages)), file)).toBe(true);
+    expect(calls.pages.length).toBe(1);
+    expect(calls.pages[0].state.cards).toEqual({ c1: { level: 2, due: 5 } });
+    expect(calls.whole).toBe(0);
+  });
+});

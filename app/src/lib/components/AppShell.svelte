@@ -13,6 +13,7 @@
   import NotebookDialogs from "./NotebookDialogs.svelte";
   import VersionHistory from "./VersionHistory.svelte";
   import CropDialog from "./CropDialog.svelte";
+  import StudyReview from "../study/StudyReview.svelte";
   import CollabDialog from "#lib/collab/CollabDialog.svelte";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
@@ -239,6 +240,7 @@
   <NotebookDialogs />
   <VersionHistory />
   <CropDialog />
+  <StudyReview />
   <CollabDialog />
   <ContextMenu />
   <Tooltip />

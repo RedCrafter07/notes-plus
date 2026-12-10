@@ -37,7 +37,7 @@
   import { textEditor } from "./state/textEditor.svelte";
   import { live, toolbarItems } from "#lib/slots/slots.svelte.ts";
   import { TOOL_BUTTONS, toolDef, type Tool } from "./tools/registry";
-  import { hideAllNotebookTape, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
+  import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
   import { formatSize } from "#lib/util/format.ts";
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
@@ -745,6 +745,13 @@
             title="Cover every tape in this notebook again"
           >
             Hide all
+          </button>
+          <button
+            class={textBtn}
+            onclick={openCardReview}
+            title="Review the flashcards made from this notebook's tape"
+          >
+            Review cards…
           </button>
         {/if}
 

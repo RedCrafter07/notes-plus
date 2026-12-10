@@ -36,7 +36,7 @@ import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
-import { hideAllNotebookTape, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
+import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
 import {
   SETTINGS_JUMP_EVENT,
@@ -301,6 +301,13 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       icon: IconEyeOff,
       when: "editor",
       run: () => hideAllNotebookTape(),
+    },
+    {
+      id: "editor.review-flashcards",
+      label: "Review flashcards…",
+      icon: IconSchool,
+      when: "editor",
+      run: () => openCardReview(),
     },
     ...TOOL_KEYS.map(
       ([key, tool]): CommandDef => ({

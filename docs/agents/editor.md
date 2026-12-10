@@ -89,6 +89,13 @@ tool. Reveal is pure view logic in `lib/study/reveal.ts`. A view-only guest
 may use only study mode, since it changes nothing; the tape tool never starts
 for a view-only tab.
 
+Flashcard review (`lib/study/`): every tape is a card. `deck.ts` picks the
+cards of a scope (page, section run or notebook) in review order and gives
+each its card area; `grading.ts` writes `state.cards` and marks the tab edited
+(no undo step, no `meta.edited_at`). `StudyReview.svelte` is the overlay and
+`cardPicture.ts` renders each side on a CPU canvas. A linked mirror or a
+view-only guest cannot grade (`gradeBlockedBy`).
+
 Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
 `ImageSet` (`render/images.ts`): the full-size cache, which the editor,
 export and presenter use, or, for thumbnails only, bitmaps decoded at about

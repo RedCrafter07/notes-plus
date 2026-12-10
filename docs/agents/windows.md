@@ -25,7 +25,10 @@ owner's asset session. Edits travel as block diffs (`layerDiff.ts`, tested),
 mirror → owner → other mirrors, so two windows drawing at once keep both
 strokes. A mirror's Ctrl+S asks the owner to save; Save As and "Save to
 library" are blocked while linked. When the owner closes, Rust promotes a
-mirror (`promoted`). The presenter belongs to the window that started it
+mirror (`promoted`). Study progress (`state.cards`) follows the owner: it sends the
+cards to its mirrors after each grade (`cards` message, `state/linkedCards.ts`),
+so a promoted mirror saves the last grades, not the copy it opened with. Only
+the owner grades. The presenter belongs to the window that started it
 (`present.rs`, `PRESENTER`). `minWidth` is 480 so windows can sit side by
 side.
 

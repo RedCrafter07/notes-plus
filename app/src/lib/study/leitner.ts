@@ -102,3 +102,13 @@ export function formatDue(due: number, now: number): string {
   const year = d.getFullYear() === new Date(now).getFullYear() ? "" : ` ${d.getFullYear()}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
 }
+
+/** The progress with one card graded. Returns a new map: `cards` is not edited. */
+export function gradedCards(
+  cards: Partial<Record<string, CardProgress>> | undefined,
+  cardId: string,
+  answer: Answer,
+  now: number,
+): Partial<Record<string, CardProgress>> {
+  return { ...cards, [cardId]: grade(cards?.[cardId], answer, now) };
+}

@@ -7,6 +7,7 @@ import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { popupManager } from "./popupManager.svelte";
 import type { HistoryChange } from "./historyManager.svelte";
 import { applyLayerDiff, type LayerDiff } from "./layerDiff";
+import { applyCardsMessage, type CardsMessage } from "./linkedCards";
 import type { Tab } from "./tab.svelte";
 import { tabManager } from "./tabManager.svelte";
 
@@ -52,6 +53,7 @@ type SyncMessage =
       external: boolean;
     }
   | ChangeMessage
+  | CardsMessage
   | { kind: "save"; noteId: string; sender: string }
   | { kind: "saved"; noteId: string; path?: string; external: boolean; ok: boolean; requestedBy?: string };
 
@@ -111,6 +113,18 @@ class LinkedNotesManager {
       ok,
       requestedBy,
     };
+    for (const mirror of tab.linkedMirrors) send(mirror, msg);
+  }
+
+  /**
+   * Sends the owner's study progress to its mirrors after a grade, so a
+   * mirror promoted later saves what was graded. Only the owner grades (see
+   * `study/grading.ts`); the mirrors' copies stay as the owner last sent them.
+   */
+  notifyCards(tab: Pick<Tab, "note" | "linkedOwner" | "linkedMirrors">) {
+    if (tab.linkedOwner) return;
+    const cards = $state.snapshot(tab.note.state.cards ?? {}) as CardsMessage["cards"];
+    const msg: CardsMessage = { kind: "cards", noteId: tab.note.meta.id, sender: myLabel(), cards };
     for (const mirror of tab.linkedMirrors) send(mirror, msg);
   }
 
@@ -191,6 +205,11 @@ class LinkedNotesManager {
           tab.markEdited();
           for (const mirror of tab.linkedMirrors) if (mirror !== msg.sender) send(mirror, msg);
         }
+        break;
+      }
+      case "cards": {
+        const tab = this.#findTab(msg.noteId);
+        if (tab) applyCardsMessage(tab, msg);
         break;
       }
       case "save": {
