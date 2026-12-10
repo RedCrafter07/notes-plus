@@ -10,6 +10,7 @@ import { lassoManager } from "./state/lassoManager.svelte";
 import { rulerManager } from "./state/rulerManager.svelte";
 import type { Similarity } from "./blocks";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
+import { isSelectionTap } from "./selectionTap";
 
 const ZOOM_STEP = 1.1;
 
@@ -45,7 +46,7 @@ export function canvasController(
   const activeTouch = new Map<number, { x: number; y: number }>();
 
   /** Tracks one multi-finger touch sequence, to detect undo/redo taps. */
-  let tap: { start: number; fingers: number; origin: Map<number, { x: number; y: number }>; moved: boolean } | undefined;
+  let tap: { start: number; fingers: number; origin: Map<number, { x: number; y: number }>; travel: number } | undefined;
 
   const obs = new ResizeObserver(() => {
     elementRect = element.getBoundingClientRect();
@@ -121,7 +122,7 @@ export function canvasController(
       // The pointer is already gone.
     }
 
-    if (!tap) tap = { start: e.timeStamp, fingers: 0, origin: new Map(), moved: false };
+    if (!tap) tap = { start: e.timeStamp, fingers: 0, origin: new Map(), travel: 0 };
     tap.origin.set(e.pointerId, { x: e.clientX, y: e.clientY });
     tap.fingers = Math.max(tap.fingers, activeTouch.size);
     // Pinch math restarts whenever the finger count changes.
@@ -151,8 +152,7 @@ export function canvasController(
     activeTouch.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const o = tap?.origin.get(e.pointerId);
-    if (tap && o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > TAP_MAX_MOVE)
-      tap.moved = true;
+    if (tap && o) tap.travel = Math.max(tap.travel, Math.hypot(e.clientX - o.x, e.clientY - o.y));
 
     if (fingerInk?.id === e.pointerId) return inkMove(e);
 
@@ -195,9 +195,15 @@ export function canvasController(
     prevCenter = undefined;
 
     if (gestureTarget) {
-      // A touch that never really moved is a tap (two fingers = undo):
-      // drop its jitter rather than turning it into an undo step of its own.
-      if (gestureTarget === "selection" && !tap?.moved) lassoManager.gesture = undefined;
+      // A touch that was only a tap is dropped rather than turned into a move
+      // (two fingers = undo, so a multi-finger tap keeps its jitter out too).
+      if (gestureTarget === "selection" && tap) {
+        const tapped =
+          tap.fingers === 1
+            ? isSelectionTap(tap.travel, e.timeStamp - tap.start)
+            : tap.travel <= TAP_MAX_MOVE;
+        if (tapped) lassoManager.gesture = undefined;
+      }
       if (activeTouch.size > 0) rebaseline();
       else {
         if (gestureTarget === "selection") lassoManager.endGestures();
@@ -210,7 +216,7 @@ export function canvasController(
     if (activeTouch.size > 0 || !tap) return;
 
     // All fingers lifted: was it a quick multi-finger tap?
-    const quick = e.timeStamp - tap.start < TAP_MAX_MS && !tap.moved;
+    const quick = e.timeStamp - tap.start < TAP_MAX_MS && tap.travel <= TAP_MAX_MOVE;
     if (quick && tap.fingers === 2) tabManager.undo();
     else if (quick && tap.fingers === 3) tabManager.redo();
     tap = undefined;

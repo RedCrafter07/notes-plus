@@ -30,6 +30,7 @@ import {
   translateBlock,
 } from "../blocks";
 import { applyImageCrop } from "../crop";
+import { isSelectionTap } from "../selectionTap";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -52,8 +53,8 @@ export interface ScaleHandle {
 }
 /** Scaling stops here, so a selection cannot collapse to nothing. */
 const MIN_SCALE = 0.05;
-/** A press outside the selection that moves less than this (screen px) is a tap. */
-const TAP_MOVE_PX = 8;
+/** A press this close (screen px) to the selection box, outside it, still grabs it. */
+const GRAB_PX = 16;
 /** How far below the frame (screen px) the rotate handle sits. Below, as
  *  the selection menu usually sits above (it leaves room, see LassoMenu). */
 export const ROTATE_HANDLE_PX = 28;
@@ -616,10 +617,10 @@ export class LassoManager {
 
     if (this.isDraggingSelection) {
       this.isDraggingSelection = false;
-      // "Move from anywhere": a press outside that barely moved was a tap,
-      // which deselects as it would without the setting.
+      // "Move from anywhere": a press outside that was a tap deselects as it
+      // would without the setting. A tap moves nothing and adds no undo step.
       const moved = Math.hypot(this.dragOffsetX, this.dragOffsetY) * contentManager.zoom;
-      if (this.#fromOutside && moved < TAP_MOVE_PX) {
+      if (this.#fromOutside && isSelectionTap(moved, performance.now() - this.#pressedAt)) {
         this.#fromOutside = false;
         this.reset();
         return;
@@ -650,6 +651,7 @@ export class LassoManager {
       // Move from anywhere; `commit` turns it back into a deselect if it was a tap.
       this.isDraggingSelection = true;
       this.#fromOutside = true;
+      this.#pressedAt = performance.now();
       this.dragStart = point;
     } else {
       // A press outside deselects and starts a new loop right away, so the
@@ -675,6 +677,8 @@ export class LassoManager {
 
   /** The current move began outside the selection (see `commit`). */
   #fromOutside = false;
+  /** When that press landed (ms, `performance.now`): a quick press may be a tap. */
+  #pressedAt = 0;
 
   /*
    * Touch gestures with "move from anywhere": one finger moves the
@@ -712,12 +716,15 @@ export class LassoManager {
     tabManager.tab?.history.commit();
   }
 
+  /** Inside the box, or within `GRAB_PX` of it on screen: a press that near
+   *  moves the selection rather than deselecting it. */
   isInsideSelection(p: Point) {
     const b = this.boundingBox;
     if (!b) return false;
 
+    const m = GRAB_PX / contentManager.zoom;
     return (
-      p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height
+      p.x >= b.x - m && p.x <= b.x + b.width + m && p.y >= b.y - m && p.y <= b.y + b.height + m
     );
   }
 }
