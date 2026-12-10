@@ -24,6 +24,8 @@ class LaserManager {
   #current?: LaserStroke;
   #frame = 0;
   #pathCache = new Map<string, { len: number; width: number; d: string }>();
+  /** Plain copies of each stroke's points. Points are only ever appended. */
+  #plain = new Map<string, Point[]>();
 
   constructor() {
     let lastPageId: string | undefined;
@@ -44,6 +46,7 @@ class LaserManager {
     this.#lastEnd = undefined;
     if (this.strokes.length) this.strokes = [];
     this.#pathCache.clear();
+    this.#plain.clear();
   }
 
   begin(p: Point) {
@@ -71,12 +74,32 @@ class LaserManager {
     this.#tick();
   }
 
+  /**
+   * The strokes as plain data, for the audience window. Reading the points
+   * here subscribes the caller to new points, as reading the strokes does.
+   */
+  plainStrokes(): LaserStroke[] {
+    return this.strokes.map((s) => ({ id: s.id, points: this.#pointsOf(s), opacity: s.opacity }));
+  }
+
+  /** Plain points of a stroke: only the points added since the last call are copied. */
+  #pointsOf(s: LaserStroke): Point[] {
+    let plain = this.#plain.get(s.id);
+    if (!plain) {
+      plain = [];
+      this.#plain.set(s.id, plain);
+    }
+    for (let i = plain.length; i < s.points.length; i++) plain.push({ ...s.points[i] });
+    return plain;
+  }
+
   /** Cached SVG path for a laser stroke so fading at 60 fps doesn't re-outline it. */
   pathFor(s: LaserStroke, width: number): string {
+    const points = this.#pointsOf(s);
     const cached = this.#pathCache.get(s.id);
-    if (cached && cached.len === s.points.length && cached.width === width) return cached.d;
-    const d = inputToPath($state.snapshot(s.points), width, false);
-    this.#pathCache.set(s.id, { len: s.points.length, width, d });
+    if (cached && cached.len === points.length && cached.width === width) return cached.d;
+    const d = inputToPath(points, width, false);
+    this.#pathCache.set(s.id, { len: points.length, width, d });
     return d;
   }
 
@@ -89,6 +112,7 @@ class LaserManager {
     if (age >= FADE_MS) {
       this.strokes = [];
       this.#pathCache.clear();
+      this.#plain.clear();
       this.#lastEnd = undefined;
       return;
     }

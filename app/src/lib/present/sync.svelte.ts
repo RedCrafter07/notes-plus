@@ -1,5 +1,6 @@
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { laserManager } from "#lib/editor/state/laserManager.svelte.ts";
+import { plainPage } from "#lib/editor/plain.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -39,7 +40,7 @@ export function usePresenterSync() {
 
     presenter.send({
       kind: "page",
-      page: $state.snapshot(page),
+      page: plainPage(page),
       assets: tabManager.tab?.assets ?? "",
     });
   });
@@ -74,6 +75,6 @@ export function usePresenterSync() {
 
   $effect(() => {
     if (!presenter.active || presenter.frozen) return;
-    presenter.send({ kind: "laser", strokes: $state.snapshot(laserManager.strokes) });
+    presenter.send({ kind: "laser", strokes: laserManager.plainStrokes() });
   });
 }

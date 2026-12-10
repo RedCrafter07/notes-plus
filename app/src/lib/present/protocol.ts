@@ -1,4 +1,5 @@
 import type { Page, Point } from "#lib/tauri/bindings.ts";
+import type { PagePatch } from "./delta";
 
 /*
  * Messages from the editor window to the presenter-mode audience window,
@@ -21,10 +22,13 @@ export interface LaserStroke {
 
 export type PresentMessage =
   /**
-   * The page being shown. Sent whenever it changes (per committed edit).
-   * `assets` is the note's attachment session, for loading its images.
+   * The page being shown, in full. Sent whenever it changes (per committed
+   * edit) unless a patch will do. `assets` is the note's attachment session,
+   * for loading its images. `seq` numbers the page and patch messages.
    */
-  | { kind: "page"; page: Page; assets: string }
+  | { kind: "page"; page: Page; assets: string; seq: number }
+  /** The page as a change to the last page sent; see `delta.ts`. */
+  | { kind: "patch"; patch: PagePatch; assets: string; seq: number }
   /** The editor's visible area, for "follow" mode. */
   | { kind: "view"; zoom: number; panX: number; panY: number; width: number; height: number }
   /** The stroke being drawn right now (no strokes when none). */

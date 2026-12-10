@@ -37,8 +37,18 @@ OS *mirroring* cannot show different content on desktop, hence a separate
 window on an *extended* display. The audience window renders only the page:
 the root layout skips the app shell when the window label is `audience`. The
 editor streams messages (`lib/present/protocol.ts`, coalesced per frame):
-page per committed edit (with the asset session, so images load by URL),
-view, live in-progress ink, laser.
+the page per committed edit (with the asset session, so images load by URL),
+view, live in-progress ink, laser. The page goes whole after a start or a
+resend; after that it is a `patch` (`lib/present/delta.ts`), which names the
+page's blocks by id and carries only the blocks the audience has not seen.
+The patch is made at flush time, against the last page sent. Pages and
+patches carry a `seq`: the audience ignores a patch older than its last page,
+and asks for a resend (`READY_EVENT`, once until the next page) when a patch
+does not apply. The audience draws the page once into a cached canvas
+(background, paper and committed layers) and draws ink and laser over it each
+frame. It redraws the cache on a page or patch, state, size or scale change,
+a loaded image or font, or a view move in Follow; a view move in Fit repaints
+nothing. The editor copies laser points incrementally (`laserManager.plainStrokes`).
 Fit/Follow, Freeze and Blank live in `PresenterBar`. The laser tool is never
 saved. On Wayland the compositor decides where the window opens.
 Later: iPad/Android external displays need a native plugin (UIScene external
