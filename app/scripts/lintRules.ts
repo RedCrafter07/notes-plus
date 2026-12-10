@@ -187,3 +187,54 @@ export function unusedDependencies(
   const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
   return names.filter((name) => !(name in TOOL_PACKAGES) && !sources.some((s) => s.includes(name)));
 }
+
+/** The property names of every `events` object in a file (the platform backend's wrappers). */
+function eventWrapperNames(file: string, text: string): Set<string> {
+  const names = new Set<string>();
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "events" &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
+      for (const p of node.initializer.properties)
+        if ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)))
+          names.add(p.name.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return names;
+}
+
+/**
+ * Events Rust sends (`collect_events!` in `util/mod.rs`) reach the webview only
+ * through a wrapper in the `events` object of `platform/tauri.ts`, which scopes
+ * them to the window. An event without one is never heard, and nothing fails.
+ * The wrapper is named as tauri-specta names the event: the Rust type with a
+ * lower-case first letter (`PluginsChanged` → `pluginsChanged`).
+ */
+export function eventsWithoutWrapper(rustFile: string, rust: string, tauriFile: string, tauri: string): Problem[] {
+  const block = /collect_events!\s*\[([\s\S]*?)\]/.exec(rust);
+  if (!block)
+    return [{ file: rustFile, line: 0, message: "no collect_events! list found, so events cannot be checked" }];
+  const wrapped = eventWrapperNames(tauriFile, tauri);
+  const bodyStart = block.index + block[0].indexOf("[") + 1;
+  // Comments are blanked rather than cut, so offsets still point into the file.
+  const body = block[1].replace(/\/\/[^\n]*/g, (c) => " ".repeat(c.length));
+  const out: Problem[] = [];
+  for (const m of body.matchAll(/[A-Za-z_]\w*(?:::\w+)*/g)) {
+    const parts = m[0].split("::");
+    const name = parts[parts.length - 1];
+    const wrapper = name[0].toLowerCase() + name.slice(1);
+    if (!wrapped.has(wrapper))
+      out.push({
+        file: rustFile,
+        line: lineAt(rust, bodyStart + m.index),
+        message: `event ${name} has no wrapper in ${tauriFile} (expected "${wrapper}" in its events)`,
+      });
+  }
+  return out;
+}

@@ -9,6 +9,7 @@ import { join, relative } from "node:path";
 import { Glob } from "bun";
 import {
   directTauriImports,
+  eventsWithoutWrapper,
   iconButtonsWithoutTitle,
   rawLayerIndex,
   unusedDependencies,
@@ -34,6 +35,12 @@ for (const file of scan("src/**/*.{ts,svelte}")) {
   if (file.endsWith("state/contentManager.svelte.ts") || file.endsWith(".test.ts")) continue;
   problems.push(...rawLayerIndex(file, read(file)));
 }
+
+// An event Rust sends is heard only through its wrapper in platform/tauri.ts.
+const rustEvents = "src-tauri/src/util/mod.rs";
+problems.push(
+  ...eventsWithoutWrapper(rustEvents, read(rustEvents), "src/lib/platform/tauri.ts", read("src/lib/platform/tauri.ts")),
+);
 
 const pkg = JSON.parse(read("package.json"));
 const sources = [

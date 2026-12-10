@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { directTauriImports, iconButtonsWithoutTitle, rawLayerIndex, tagEnd, unusedDependencies } from "./lintRules";
+import {
+  directTauriImports,
+  eventsWithoutWrapper,
+  iconButtonsWithoutTitle,
+  rawLayerIndex,
+  tagEnd,
+  unusedDependencies,
+} from "./lintRules";
 
 describe("tagEnd", () => {
   it("skips a > inside an expression or a quoted value", () => {
@@ -115,5 +122,35 @@ describe("unusedDependencies", () => {
   it("finds packages no source mentions, ignoring tools", () => {
     const pkg = { dependencies: { "perfect-freehand": "1", pdfjs: "1" }, devDependencies: { vitest: "5" } };
     expect(unusedDependencies(pkg, [`import x from "pdfjs";`])).toEqual(["perfect-freehand"]);
+  });
+});
+
+describe("eventsWithoutWrapper", () => {
+  const rust = `collect_events![\n  events::Open,\n  // events::Ghost is only mentioned here\n  crate::plugins::PluginsChanged,\n  crate::plugins::PluginInstalled,\n]`;
+  const tauri = `export const platform = { events: { open: (cb) => 1, pluginsChanged: (cb) => 2, pluginInstalled: (cb) => 3 } };`;
+  const check = (r: string, t: string) => eventsWithoutWrapper("mod.rs", r, "tauri.ts", t);
+
+  it("accepts every listed event that has a wrapper named with a lower-case first letter", () => {
+    expect(check(rust, tauri)).toEqual([]);
+  });
+
+  it("flags a listed event with no wrapper, at the line it is listed", () => {
+    const hits = check(rust, tauri.replace("pluginInstalled: (cb) => 3", ""));
+    expect(hits).toHaveLength(1);
+    expect(hits[0].message).toContain('expected "pluginInstalled"');
+    expect(hits[0].line).toBe(5);
+  });
+
+  it("does not count a wrapper that sits outside the events object", () => {
+    const elsewhere = `export const platform = { events: { open: () => 1 }, channel: { pluginsChanged: () => 2, pluginInstalled: () => 3 } };`;
+    expect(check(rust, elsewhere).map((p) => p.message.split(" ")[1])).toEqual(["PluginsChanged", "PluginInstalled"]);
+  });
+
+  it("ignores events named only in comments", () => {
+    expect(check(`collect_events![ // events::Ghost\n events::Open ]`, tauri)).toEqual([]);
+  });
+
+  it("reports a missing collect_events! list rather than passing silently", () => {
+    expect(check("fn main() {}", tauri)[0].message).toContain("collect_events!");
   });
 });
