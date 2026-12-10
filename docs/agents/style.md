@@ -117,8 +117,10 @@ header `text-xl font-semibold` with a Tabler icon.
 button in it, the window controls included, is 40 px tall; square icon
 buttons are `aspect-square h-full rounded-xl border-2 border-content-1/10
 bg-overlay/5`. Every icon in the bar is 20 px (`BAR_ICON`, the notification
-bell's size; window controls included), so their strokes match. Nothing floats alone in it: with no tabs open, items move
-to the dashboard sidebar (the notification bell does).
+bell's size), so their strokes match. The window controls are the exception:
+their glyphs look heavy at that size, so minimise and close are 18 px,
+restore 16 and maximise 15. Nothing floats alone in the bar: with no tabs
+open, items move to the dashboard sidebar (the notification bell does).
 
 **Banner** (update available, external notebook): full-width strip,
 `shrink-0 flex items-center gap-3 px-3 py-1.5 bg-info/15 border-b border-info/30 text-sm`,
