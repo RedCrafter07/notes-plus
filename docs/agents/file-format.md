@@ -60,16 +60,45 @@ files), `assets/index` + `assets/<id>` (raw attachment bytes), an optional
 browser; absent in older files, which show an icon), `data` and one
 `pages/<name>` entry per page. Current version is **11**: `data` is a manifest
 (`common/src/io/manifest.rs`), `{ "revision", "pages": [{ "id", "entry",
-"assets" }] }`, listing the pages in note order; each page entry holds one
-`Page` as JSON, and its `assets` are what `Page::used_assets` returns. The
+"assets", "size" }] }`, listing the pages in note order; each page entry holds
+one `Page` in the stored form below, and its `assets` are what
+`Page::used_assets` returns. The
 reader refuses more than 10,000 pages, entry names that are not `pages/` and
-one plain name, duplicate page ids, a missing entry, and a page whose id or
+one plain name (optionally ending in `.i`), duplicate page ids, a missing entry, and a page whose id or
 attachments differ from its manifest entry, each as `RnpfError::DamagedPages`.
-The page JSON of a note is capped at 256 MiB for all its pages together
-(`MAX_PAGES_TOTAL_BYTES`), on read and on write: a save over it fails with
-`RnpfError::NoteTooLarge` before the note is replaced, so a saved note always
-reads back. Both sides count the same bytes, each page's serialized JSON. There
-is no per-page cap. Earlier versions (v5 added
+Page entries are written and read only by `common/src/io/ink.rs` (`encode_page`,
+`decode_page`). A stroke's `points` are kept empty in the page JSON, and its
+points go under the page key `ink`: one flat array of integers per stroke, in
+layer then block order. Each point's x and y are in hundredths of a unit (scale
+100), its pressure in thousandths (scale 1000), each stored as the difference
+from the point before it in the same stroke (the first from 0, 0, 0). A point
+reads back within 0.005 units of x and y and 0.0005 of pressure, plus half an
+f32 step. A synthetic smooth stroke took about 9 bytes a point (the test
+`a_long_stroke_takes_at_most_12_bytes_per_point` holds it to 12). `ink` is absent when the page has no strokes. An entry without it is a verbose
+page (the plain `Page` JSON, which v11 files saved before this encoding hold) and
+reads as it is. With `ink`, its arrays must match the strokes one for one and
+each hold whole points, else the page is `DamagedPages`; `ink: null` is refused
+too. `Page` must never write an `ink` field of its own, since `Stored` puts that
+key beside the page's fields. A page with strokes is named `pages/<uuid>.i`
+(`manifest::INK_SUFFIX`). A build without this encoding refuses that name, because
+its name check takes no dot, so it reports the note as damaged rather than reading
+the strokes blank. A page with no strokes keeps the plain name, and a partial save
+keeps the names of the entries it copies. The scales are part of v11, which is not
+released yet.
+
+The pages of a note are capped at 256 MiB together (`MAX_PAGES_TOTAL_BYTES`), on
+read and on write: a save over it fails with `RnpfError::NoteTooLarge` before the
+note is replaced, so a saved note always reads back. A write counts each page as
+`ink::page_size`: the larger of its verbose JSON (the points as floats, the size
+the app holds, so the limit still means what it did) and its stored entry. The
+manifest records that as `PageRef.size` (0 in files saved before it, which then
+count their entry). A read counts each page as `ink::read_size`: its stored bytes,
+or 32 bytes a point if more. 32 is the smallest a point takes as verbose JSON
+(`{"x":0.0,"y":0.0,"pressure":0.0}`), so the read count never exceeds the write's
+`page_size`. A page of zero deltas takes six bytes a point stored, so the reader
+counts its points, and it counts them before it builds any point: a page with more
+points than the rest of the budget allows is `DamagedPages`. There is no per-page
+cap. Earlier versions (v5 added
 page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
 pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and
@@ -83,7 +112,8 @@ the format, bump `CURRENT_VERSION` and add a `vN_to_vN+1`.
 **Decided by the author:** note links, study tape, LaTeX blocks and inline maths
 go into v11, with no new version or migration, because v11 has not been released.
 If v11 is released before they are built, ask the author first: older v11 builds
-would drop the new data.
+would drop the new data. The compact ink encoding went in the same way: an older
+v11 build refuses a note with ink (the `.i` names) rather than reading it blank.
 
 `migrate_state` fixes `state` to match (v9 shifted
 `current_layer`, which counts every layer). Notes from `v0.1.0-alpha.3` and earlier (a gzip stream

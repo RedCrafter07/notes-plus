@@ -42,6 +42,7 @@ use crate::{
             RnpfError, TEXT,
         },
         atomic::atomic_replace,
+        ink,
         manifest::{self, Manifest, PageRef},
         migrate::CURRENT_VERSION,
         search::{NoteText, PageText},
@@ -312,9 +313,9 @@ fn plan_order<'a>(
 /// The searchable text of every page of the new order. A changed page's comes
 /// from its content. An unchanged one's comes from the old `text` entry, where
 /// that covers the page; otherwise the page is parsed from its own entry. Every
-/// unchanged entry is read on the way, which checks its CRC, and its bytes are
-/// taken off the page budget. Returns the text and what the budget has left
-/// for the changed pages.
+/// unchanged entry is read on the way, which checks its CRC, and its size (the
+/// manifest's, or its bytes when those are more) is taken off the page budget.
+/// Returns the text and what the budget has left for the changed pages.
 fn new_text(
     old: &Rnpf,
     manifest: &Manifest,
@@ -332,13 +333,15 @@ fn new_text(
                 // does not fit the rest is then counted below as NoteTooLarge,
                 // not reported as damage.
                 let bytes = read_unchanged(old, page_ref, limits.total)?;
-                budget = budget
-                    .checked_sub(bytes.len() as u64)
-                    .ok_or(RnpfError::NoteTooLarge)?;
+                // The size the manifest recorded, but never less than the entry
+                // holds: a file that understates it cannot push the note over.
+                let size = page_ref.size.max(bytes.len() as u64);
+                budget = budget.checked_sub(size).ok_or(RnpfError::NoteTooLarge)?;
                 match known.remove(&page_ref.id) {
                     Some(text) => pages.push(text),
                     None => {
-                        let page = archive::check_page(&bytes, page_ref)
+                        let max_points = limits.total / ink::MIN_VERBOSE_POINT_BYTES;
+                        let page = archive::check_page(&bytes, page_ref, max_points)
                             .map_err(|_| NeedsFull::DamagedEntry(page_ref.id.clone()))?;
                         pages.push(PageText::from_page(&page));
                     }
@@ -470,7 +473,7 @@ fn write_partial(
 /// The page entries of the new file, in the new order. A changed page is
 /// written under a new entry name. An unchanged one is copied raw under the
 /// name it has, so the bytes are the ones that were checked. `budget` is what
-/// the unchanged pages leave of the limit: the changed pages' JSON must fit it.
+/// the unchanged pages leave of the limit: the changed pages' sizes must fit it.
 fn write_page_entries<W: Write + Seek>(
     zip: &mut ZipWriter<W>,
     old: &Rnpf,
@@ -481,16 +484,16 @@ fn write_page_entries<W: Write + Seek>(
     for item in plan {
         match item {
             Planned::Changed(page) => {
-                let entry = manifest::new_page_entry();
-                let json = serde_json::to_vec(*page)?;
-                budget = budget
-                    .checked_sub(json.len() as u64)
-                    .ok_or(RnpfError::NoteTooLarge)?;
-                Rnpf::write_bytes(zip, &entry, &json)?;
+                let entry = manifest::new_page_entry(ink::has_ink(page));
+                let bytes = ink::encode_page(page)?;
+                let size = ink::page_size(page, &bytes)?;
+                budget = budget.checked_sub(size).ok_or(RnpfError::NoteTooLarge)?;
+                Rnpf::write_bytes(zip, &entry, &bytes)?;
                 refs.push(PageRef {
                     id: page.id.clone(),
                     entry,
                     assets: page.used_assets().into_iter().collect(),
+                    size,
                 });
             }
             Planned::Kept(page_ref) => {
@@ -682,6 +685,7 @@ mod tests {
                 id: p.id.clone(),
                 entry: format!("pages/e{i}"),
                 assets: p.used_assets().into_iter().collect(),
+                size: 0,
             })
             .collect();
         let manifest = Manifest {
@@ -950,6 +954,7 @@ mod tests {
                 id: "p0".into(),
                 entry: "pages/gone".into(),
                 assets: vec![],
+                size: 0,
             }],
         };
         fs::write(
@@ -1462,6 +1467,107 @@ mod tests {
         assert_eq!(saved.read_pages(PageLimits { total }).unwrap().pages.len(), 2);
         let err = saved.read_pages(PageLimits { total: total - 1 }).unwrap_err();
         assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+    }
+
+    /// A verbose entry the partial save keeps as it is, next to a changed page
+    /// that is written compact: both read back, and the changed one is smaller.
+    #[test]
+    fn a_partial_save_keeps_verbose_pages_and_writes_compact_ones() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let verbose_kept = ink::sample_stroke_page("p0", 400);
+        v11_by_hand(&path, &[verbose_kept.clone(), page("p1", vec![])], None, &[]);
+        let kept_entry = manifest_of(&path).pages[0].entry.clone();
+
+        let changed = ink::sample_stroke_page("p2", 400);
+        let outcome = Rnpf::save_pages(
+            &path,
+            &save(&["p0", "p1", "p2"], vec![changed.clone()], "r0"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+
+        let read = Rnpf::new(&path).unwrap().get_data().unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&verbose_kept), "kept as it was");
+        let compact = ink::decode_page(&ink::encode_page(&changed).unwrap(), u64::MAX).unwrap();
+        assert_eq!(to_json(&read.pages[2]), to_json(&compact), "written compact");
+        let saved = manifest_of(&path);
+        assert_eq!(saved.pages[0].entry, kept_entry, "a kept entry keeps its name");
+        assert!(saved.pages[2].entry.ends_with(".i"), "{}", saved.pages[2].entry);
+        let stored = entry_bytes(&path, &saved.pages[2].entry);
+        assert!(stored.len() * 3 < serde_json::to_vec(&changed).unwrap().len());
+        assert_no_orphans(&path);
+
+        // A second save copies the compact p2 raw, and the verbose p0 again,
+        // and changes only p1. Both must still read back as they were.
+        let before = raw_entries(&path);
+        let manifest = manifest_of(&path);
+        let entry_of = |id: &str| manifest.pages.iter().find(|r| r.id == id).unwrap().entry.clone();
+        let revision = manifest.revision.clone();
+        let changed_p1 = ink::sample_stroke_page("p1", 30);
+        let outcome = Rnpf::save_pages(
+            &path,
+            &save(&["p0", "p1", "p2"], vec![changed_p1.clone()], &revision),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+
+        let after = raw_entries(&path);
+        for id in ["p0", "p2"] {
+            let entry = entry_of(id);
+            assert_eq!(after[&entry], before[&entry], "{id} is copied as it is");
+        }
+        let read = Rnpf::new(&path).unwrap().get_data().unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&verbose_kept), "verbose, again");
+        assert_eq!(to_json(&read.pages[2]), to_json(&compact), "compact, again");
+        let changed_back = ink::decode_page(&ink::encode_page(&changed_p1).unwrap(), u64::MAX).unwrap();
+        assert_eq!(to_json(&read.pages[1]), to_json(&changed_back), "the changed page");
+        assert_no_orphans(&path);
+    }
+
+    /// A partial save counts the kept page at the size its manifest records,
+    /// and the changed page at its verbose size, though both are stored compact.
+    /// One byte less refuses the save; exactly the sum saves and reads back.
+    #[test]
+    fn a_partial_save_counts_verbose_sizes_of_kept_and_changed_pages() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let kept = ink::sample_stroke_page("p0", 1500);
+        let note = note_with(vec![kept.clone(), page("p1", vec![])]);
+        Rnpf::create_from_data(&path, &note, None, archive::AssetSources::NONE).unwrap();
+        let before = fs::read(&path).unwrap();
+        let revision = manifest_of(&path).revision;
+
+        let changed = ink::sample_stroke_page("p1", 1500);
+        let total = serde_json::to_vec(&kept).unwrap().len() as u64
+            + serde_json::to_vec(&changed).unwrap().len() as u64;
+        let request = save(&["p0", "p1"], vec![changed], &revision);
+
+        let err = Rnpf::save_pages_limited(
+            &path,
+            &request,
+            &BTreeMap::new(),
+            |_| Ok(()),
+            PageLimits { total: total - 1 },
+        )
+        .unwrap_err();
+        assert!(matches!(err, RnpfError::NoteTooLarge), "{err}");
+        assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
+        assert_eq!(dir.temp_files(), 0);
+
+        let outcome = Rnpf::save_pages_limited(
+            &path,
+            &request,
+            &BTreeMap::new(),
+            |_| Ok(()),
+            PageLimits { total },
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let saved = Rnpf::new(&path).unwrap();
+        assert_eq!(saved.read_pages(PageLimits { total }).unwrap().pages.len(), 2);
     }
 
     /// A small generator with a fixed seed, so a failing run can be replayed.

@@ -13,6 +13,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, result::ZipError, write::Sim
 
 use crate::{
     io::atomic::atomic_replace,
+    io::ink,
     io::manifest::{self, MANIFEST_VERSION, Manifest, PageRef},
     io::migrate::{CURRENT_VERSION, migrate_content, migrate_state, parse_version},
     io::search::NoteText,
@@ -62,7 +63,8 @@ pub enum RnpfError {
 /// assets/<id>      raw bytes of each attachment
 /// preview          optional PNG of the first page, for file browsers
 /// data             the page manifest (io::manifest), listing the entries below
-/// pages/<name>     one Page as JSON each, in the manifest's order
+/// pages/<name>     one Page each, in the manifest's order (`io::ink`; a name
+/// ending in `.i` holds ink)
 /// ```
 ///
 /// Versions up to 10 keep the whole note as Content JSON in `data` (see
@@ -92,13 +94,13 @@ pub(crate) const DATA: &str = "data";
 const MAX_VERSION_BYTES: u64 = 64;
 pub(crate) const MAX_SMALL_ENTRY_BYTES: u64 = 16 * 1024 * 1024; // meta, state, text, preview, asset index, manifest
 const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data before v11, individual attachments
-/// The page JSON of a whole note, all pages together: what a read may
-/// decompress and a write may hold. A write over it is refused before the note
-/// is replaced, so a saved note always reads back.
+/// The pages of a whole note, all together: what a write may count (each page's
+/// `ink::page_size`) and a read may count (`ink::read_size`). A write over it is
+/// refused before the note is replaced, so a saved note always reads back.
 const MAX_PAGES_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 
-/// How much page JSON a read or a write may hold, all pages together. Tests
-/// pass smaller ones.
+/// How much of a note's pages a read or a write may count, all pages together
+/// (see `MAX_PAGES_TOTAL_BYTES`). Tests pass smaller ones.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PageLimits {
     pub(crate) total: u64,
@@ -483,8 +485,9 @@ impl Rnpf {
 
     /// Writes every page as an entry of its own, then the manifest listing
     /// them. `pages` must have unique, non-empty ids (`repaired_pages`).
-    /// Returns the new manifest revision. The pages' JSON, all together, must
-    /// fit `limits`: the reader counts the same bytes.
+    /// Returns the new manifest revision. The pages' sizes (`ink::page_size`),
+    /// all together, must fit `limits`. The reader counts `ink::read_size`,
+    /// which never exceeds a page's size, so a saved note always reads back.
     pub(crate) fn write_pages<W: Write + Seek>(
         zip: &mut ZipWriter<W>,
         pages: &[Page],
@@ -493,16 +496,16 @@ impl Rnpf {
         let mut budget = limits.total;
         let mut refs = Vec::with_capacity(pages.len());
         for page in pages {
-            let entry = manifest::new_page_entry();
-            let json = serde_json::to_vec(page)?;
-            budget = budget
-                .checked_sub(json.len() as u64)
-                .ok_or(RnpfError::NoteTooLarge)?;
-            Self::write_bytes(zip, &entry, &json)?;
+            let entry = manifest::new_page_entry(ink::has_ink(page));
+            let bytes = ink::encode_page(page)?;
+            let size = ink::page_size(page, &bytes)?;
+            budget = budget.checked_sub(size).ok_or(RnpfError::NoteTooLarge)?;
+            Self::write_bytes(zip, &entry, &bytes)?;
             refs.push(PageRef {
                 id: page.id.clone(),
                 entry,
                 assets: page.used_assets().into_iter().collect(),
+                size,
             });
         }
 
@@ -587,8 +590,8 @@ impl<R: Read + Seek> Rnpf<R> {
         Ok(serde_json::from_value(migrated)?)
     }
 
-    /// Reads a v11 note: the manifest, then each page entry in its order, with
-    /// the decompressed bytes of all of them held to `limits`.
+    /// Reads a v11 note: the manifest, then each page entry in its order. Each
+    /// page counts `ink::read_size` against `limits`, all pages together.
     pub(crate) fn read_pages(&self, limits: PageLimits) -> Result<Content, RnpfError> {
         let manifest: Manifest = self.read_data(DATA, MAX_SMALL_ENTRY_BYTES)?;
         manifest::check(&manifest).map_err(RnpfError::DamagedPages)?;
@@ -597,8 +600,15 @@ impl<R: Read + Seek> Rnpf<R> {
         let mut pages = Vec::with_capacity(manifest.pages.len());
         for page_ref in &manifest.pages {
             let bytes = self.read_page_entry(page_ref, budget)?;
-            budget -= bytes.len() as u64;
-            pages.push(check_page(&bytes, page_ref)?);
+            // The most points the rest of the budget can count, so a page is
+            // refused before its points are built.
+            let max_points = budget / ink::MIN_VERBOSE_POINT_BYTES;
+            let page = check_page(&bytes, page_ref, max_points)?;
+            let size = ink::read_size(&page, &bytes);
+            budget = budget.checked_sub(size).ok_or_else(|| {
+                RnpfError::DamagedPages(format!("page {} is too large to read", page_ref.id))
+            })?;
+            pages.push(page);
         }
 
         Ok(Content { pages })
@@ -994,9 +1004,14 @@ pub(crate) fn copy_raw_entry<W: Write + Seek, R: Read + Seek>(
 }
 
 /// Parses one page entry and checks that it is the page its manifest entry
-/// names, and uses the attachments the manifest lists for it.
-pub(crate) fn check_page(bytes: &[u8], page_ref: &PageRef) -> Result<Page, RnpfError> {
-    let page: Page = serde_json::from_slice(bytes)
+/// names, and uses the attachments the manifest lists for it. A page with more
+/// than `max_points` points is refused before its points are built.
+pub(crate) fn check_page(
+    bytes: &[u8],
+    page_ref: &PageRef,
+    max_points: u64,
+) -> Result<Page, RnpfError> {
+    let page = ink::decode_page(bytes, max_points)
         .map_err(|e| RnpfError::DamagedPages(format!("page {} does not read: {e}", page_ref.id)))?;
     if page.id != page_ref.id {
         return Err(RnpfError::DamagedPages(format!(
@@ -1602,6 +1617,7 @@ mod tests {
             id: id.into(),
             entry: entry.into(),
             assets: assets.iter().map(|a| a.to_string()).collect(),
+            size: 0,
         }
     }
 
@@ -1870,6 +1886,155 @@ mod tests {
         // The reader counts the same bytes: one byte less refuses the note.
         let err = saved.read_pages(PageLimits { total: total - 1 }).unwrap_err();
         assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("too large")), "{err}");
+    }
+
+    /// A stroke page is stored compact, but counts for the limit as its
+    /// verbose JSON: the manifest records that size, and the reader's count is
+    /// the stored bytes, so a full save at the verbose size reads back.
+    #[test]
+    fn a_stroke_page_is_stored_compact_and_counts_as_verbose() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        note.content.pages = vec![ink::sample_stroke_page("p0", 2000)];
+        let verbose = serde_json::to_vec(&note.content.pages[0]).unwrap().len() as u64;
+        let stored = ink::encode_page(&note.content.pages[0]).unwrap().len() as u64;
+        assert!(stored * 3 < verbose, "stored {stored}, verbose {verbose}");
+
+        let err = Rnpf::create_from_data_limited(
+            &path,
+            &note,
+            None,
+            AssetSources::NONE,
+            PageLimits { total: verbose - 1 },
+        )
+        .unwrap_err();
+        assert!(matches!(err, RnpfError::NoteTooLarge), "{err}");
+        assert!(!path.exists(), "a refused save writes nothing");
+
+        Rnpf::create_from_data_limited(
+            &path,
+            &note,
+            None,
+            AssetSources::NONE,
+            PageLimits { total: verbose },
+        )
+        .unwrap();
+        let manifest = manifest_of(&path);
+        assert_eq!(manifest.pages[0].size, verbose);
+        let entry = entry_bytes(&path, &manifest.pages[0].entry).unwrap();
+        assert_eq!(entry.len() as u64, stored);
+
+        // A read counts each point at its verbose size at least, so the stored
+        // bytes are not the limit: the verbose size reads back, and a limit one
+        // point short of the 2000 points does not.
+        let archive = Rnpf::new(&path).unwrap();
+        assert!(
+            archive.read_pages(PageLimits { total: verbose }).is_ok(),
+            "verbose size reads back"
+        );
+        let short = ink::MIN_VERBOSE_POINT_BYTES * 2000 - 1;
+        assert!(
+            matches!(
+                archive.read_pages(PageLimits { total: short }),
+                Err(RnpfError::DamagedPages(_))
+            ),
+            "a limit of {short} is refused"
+        );
+        let read = archive.get_data().unwrap();
+        let expected =
+            ink::decode_page(&ink::encode_page(&note.content.pages[0]).unwrap(), u64::MAX).unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&expected));
+    }
+
+    /// A page with strokes is named with the ink suffix, and one without is not.
+    #[test]
+    fn a_page_with_ink_is_named_with_the_suffix() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        let plain = Page {
+            id: "plain".into(),
+            name: "Plain".into(),
+            ..Page::default()
+        };
+        note.content.pages = vec![ink::sample_stroke_page("p0", 5), plain];
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let manifest = manifest_of(&path);
+        assert!(manifest.pages[0].entry.ends_with(".i"), "{}", manifest.pages[0].entry);
+        assert!(!manifest.pages[1].entry.contains('.'), "{}", manifest.pages[1].entry);
+    }
+
+    /// Zero-delta points take six bytes stored, far under their verbose size, so a
+    /// read counts them as points: a limit below that refuses the page as damaged.
+    #[test]
+    fn a_read_refuses_zero_delta_points_past_its_limit() {
+        use crate::structs::data::{Point, Stroke};
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        let mut page = Page {
+            id: "p0".into(),
+            name: "Zeros".into(),
+            ..Page::default()
+        };
+        let zeros = vec![Point { x: 0.0, y: 0.0, pressure: 0.0 }; 1000];
+        page.layers.last_mut().unwrap().blocks = vec![Block::Stroke(Stroke {
+            id: "s".into(),
+            points: zeros,
+            color: "#000000".into(),
+            thickness: 2.0,
+            opacity: 1.0,
+            smoothed: None,
+            thinning: None,
+            fill: None,
+            fill_opacity: None,
+        })];
+        note.content.pages = vec![page];
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        let below = 1000 * ink::MIN_VERBOSE_POINT_BYTES - 1;
+        assert!(
+            matches!(
+                archive.read_pages(PageLimits { total: below }),
+                Err(RnpfError::DamagedPages(_))
+            ),
+            "{below}"
+        );
+        assert!(archive.read_pages(PageLimits { total: below + 1 }).is_ok());
+    }
+
+    #[test]
+    fn a_verbose_page_entry_still_reads() {
+        use std::io::Cursor;
+
+        let page = ink::sample_stroke_page("p0", 50);
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &[])]);
+        let bytes = v11_by_hand(
+            &manifest,
+            vec![("pages/a1".to_string(), serde_json::to_vec(&page).unwrap())],
+        );
+        let read = Rnpf::from_reader(Cursor::new(bytes)).unwrap().get_data().unwrap();
+        assert_eq!(to_json(&read.pages[0]), to_json(&page));
+    }
+
+    #[test]
+    fn an_entry_whose_ink_does_not_match_its_strokes_is_damaged() {
+        use std::io::Cursor;
+
+        let page = ink::sample_stroke_page("p0", 4);
+        let mut doc: serde_json::Value =
+            serde_json::from_slice(&ink::encode_page(&page).unwrap()).unwrap();
+        doc["ink"] = serde_json::json!([[1, 2]]);
+        let manifest = manifest_of_refs(vec![page_ref("p0", "pages/a1", &[])]);
+        let bytes = v11_by_hand(
+            &manifest,
+            vec![("pages/a1".to_string(), serde_json::to_vec(&doc).unwrap())],
+        );
+        let err = Rnpf::from_reader(Cursor::new(bytes)).unwrap().get_data().unwrap_err();
+        assert!(matches!(&err, RnpfError::DamagedPages(m) if m.contains("does not read")), "{err}");
     }
 
     #[test]
