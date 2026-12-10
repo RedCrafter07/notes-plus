@@ -1,6 +1,7 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds } from "#lib/util/canvasBounds.ts";
-import { assertNever, blockVisibleIn } from "../blocks";
+import { assertNever, blockVisibleIn, rotatedCorners } from "../blocks";
+import { REVEAL_DASH, REVEAL_FILL, REVEAL_LINE, tapeLook, type TapeBlock, type TapeMode } from "../tape";
 import { layoutRichText, textFont } from "../text";
 import { FULL_IMAGES, imagesFor, type ImageLike, type ImageSet } from "./images";
 import { PAGE_DATE } from "../pageDate";
@@ -27,6 +28,60 @@ function sourceSize(img: ImageLike): [number, number] {
   return "naturalWidth" in img
     ? [img.naturalWidth || img.width, img.naturalHeight || img.height]
     : [img.width, img.height];
+}
+
+/** Draws a tape covered (opaque) or revealed (faint fill, dashed outline). */
+export function drawTape(ctx: CanvasRenderingContext2D, t: TapeBlock, look: "cover" | "revealed") {
+  const [a, b, c, d] = rotatedCorners(t.x, t.y, t.width, t.height, t.rotation);
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.lineTo(c.x, c.y);
+  ctx.lineTo(d.x, d.y);
+  ctx.closePath();
+  if (look === "cover") {
+    ctx.fillStyle = t.color;
+    ctx.fill();
+    return;
+  }
+  ctx.globalAlpha = REVEAL_FILL;
+  ctx.fillStyle = t.color;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = t.color;
+  ctx.lineWidth = REVEAL_LINE;
+  ctx.setLineDash([...REVEAL_DASH]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/**
+ * Draws tapes in `mode`, in the order given (the last is on top). Callers
+ * pass the page's visible tapes, since tape is above all of its ink.
+ */
+export function drawTapes(ctx: CanvasRenderingContext2D, tapes: readonly TapeBlock[], mode: TapeMode) {
+  if (mode === "omit") return;
+  for (const t of tapes) {
+    const look = tapeLook(t, mode);
+    if (look !== "none") drawTape(ctx, t, look);
+  }
+}
+
+/**
+ * The tapes among `blocks` drawn covered, for the lasso selection: a selected
+ * tape moves with its selection, and layers never draw tape (`drawBlocks`).
+ */
+export function drawCoveredTapes(
+  ctx: CanvasRenderingContext2D,
+  blocks: readonly Block[],
+  view?: ContentBounds,
+  skip?: ReadonlySet<string>,
+) {
+  for (const b of blocks) {
+    if (b.type !== "Tape" || skip?.has(b.id)) continue;
+    if (view && !blockVisibleIn(b, view)) continue;
+    drawTape(ctx, b, "cover");
+  }
 }
 
 export function drawBlock(
@@ -139,8 +194,10 @@ export function drawBlock(
       }
       return;
     }
-    // Tape and formulas are drawn in a later step; until then they draw nothing.
     case "Tape":
+      drawTape(ctx, b, "cover");
+      return;
+    // Formulas are drawn in a later step; until then they draw nothing.
     case "Math":
       return;
     default:
@@ -151,6 +208,8 @@ export function drawBlock(
 /**
  * Draws blocks, skipping any outside `view` (viewport culling) and any whose
  * id is in `skip` (e.g. the lasso selection, which is drawn as an overlay).
+ * Tape is never drawn here: it sits above all the ink of its page (see
+ * `drawTapes`), so a layer's ink never covers it by accident.
  */
 export function drawBlocks(
   ctx: CanvasRenderingContext2D,
@@ -163,7 +222,7 @@ export function drawBlocks(
   images: ImageSet = FULL_IMAGES,
 ) {
   for (const b of blocks) {
-    if (skip?.has(b.id)) continue;
+    if (b.type === "Tape" || skip?.has(b.id)) continue;
     if (view && !blockVisibleIn(b, view)) continue;
     drawBlock(ctx, b, assets, ink, darkPaper, false, images);
   }

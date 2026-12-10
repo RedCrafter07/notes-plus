@@ -371,7 +371,7 @@ class CanvasManager {
       ) {
         // Live vector preview already painted; skip blitting the unscaled bitmap over it.
       } else {
-        const selLook = { ...look, clip: null, skip: this.#hiddenSet() };
+        const selLook = { ...look, clip: null, skip: this.#hiddenSet(), coveredTape: true };
         const transform = this.#selectionScaleTransform();
         if (this.#selectionCache.paint(sel, selected, selLook, view, at, assets, ink, { sharp, transform })) scaled = true;
       }

@@ -15,8 +15,10 @@
   import { sessionAssets } from "./assets";
   import { adaptInk, displayPaper, isDarkPaper } from "./inkColor";
   import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "./layers";
-  import { plainBlocks } from "./plain.svelte";
-  import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf } from "./render/draw";
+  import { plainBlocks, plainPage } from "./plain.svelte";
+  import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, drawTapes } from "./render/draw";
+  import { pageTapes } from "./tape";
+  import { tapeView } from "#lib/study/tapeView.svelte.ts";
   import { inputToPath, smoothedToPath } from "./svg";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { zoomBoxManager } from "./state/zoomBoxManager.svelte";
@@ -150,6 +152,10 @@
       else if (isPatternLayer(layer)) drawPaperPattern(ctx, displayPage, area, s);
       else drawLayer(ctx, plainBlocks(blocks), assets, ink, dark);
     }
+    // Tape covers the strip as it covers the page (see TapeOverlay).
+    drawTapes(ctx, pageTapes(plainPage(page)), (t) =>
+      tapeView.isRevealed(tab, t.card_id) ? "revealed" : "cover",
+    );
   });
 
   // --- Pointer drawing inside the strip ---

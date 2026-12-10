@@ -4,7 +4,8 @@
   import { endlessBounds, isEndless, pageRect } from "#lib/editor/pageFormats.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
-  import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf } from "#lib/editor/render/draw.ts";
+  import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, drawTapes } from "#lib/editor/render/draw.ts";
+  import { pageTapes } from "#lib/editor/tape.ts";
   import { adaptInk, isDarkPaper } from "#lib/editor/inkColor.ts";
   import { getImage, loadImage } from "#lib/editor/render/images.ts";
   import { prunePaths } from "#lib/editor/render/strokes.ts";
@@ -53,6 +54,8 @@
   let blank = $state(false);
   let pageDates = false;
   let spotlight = false;
+  /** Card ids of the revealed tapes (see `tapes` in present/protocol.ts). */
+  let revealed = new Set<string>();
 
   /** Seq of the last page or patch applied (see `PresentMessage`). */
   let lastSeq = 0;
@@ -150,6 +153,8 @@
       else if (isPatternLayer(layer)) drawPaperPattern(ctx, p, l.paperArea, l.k);
       else drawLayer(ctx, layer.blocks, assets, adapt, darkPaper);
     }
+    // Tape lies above all the ink of the page, covered or open as the editor shows it.
+    drawTapes(ctx, pageTapes(p), (t) => (revealed.has(t.card_id) ? "revealed" : "cover"));
     ctx.restore();
     return b;
   }
@@ -318,6 +323,10 @@
         break;
       case "ink":
         ink = msg;
+        break;
+      case "tapes":
+        revealed = new Set(msg.revealed);
+        stale = true;
         break;
       case "laser": {
         laser = msg.strokes;

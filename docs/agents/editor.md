@@ -69,6 +69,15 @@ scaled and drawn sharp once the zoom rests. Anything that changes how the
 same blocks draw without a state change (an image or font loading) calls
 `invalidateInk()`.
 
+Tape (`editor/tape.ts`) lies above all the ink of its page. Layer drawing
+(`drawBlocks`, `drawLayer`) never draws it, and a hidden layer hides its tape.
+The live page draws it in `TapeOverlay.svelte`, an SVG between the layer
+canvases and the selection canvas. Every other page render draws it last with
+`drawTapes`, with a `TapeMode`: thumbnails, the stored preview and scroll
+pages cover it, the zoom strip follows the tab's reveal, and export leaves it
+out unless asked. The lasso selection draws a selected tape covered. Reveal is
+per tab and never saved (`lib/study/tapeView.svelte.ts`).
+
 Page renders (`render/page.ts`) draw `plainBlocks` too. Images come from an
 `ImageSet` (`render/images.ts`): the full-size cache, which the editor,
 export and presenter use, or, for thumbnails only, bitmaps decoded at about

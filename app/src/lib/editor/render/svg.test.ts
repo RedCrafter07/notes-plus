@@ -62,6 +62,24 @@ describe("areaToSvg", () => {
     expect(svg).toContain("<text");
   });
 
+  test("leaves tape out of an export", () => {
+    const withTape = {
+      ...page,
+      layers: [
+        {
+          ...page.layers[0],
+          blocks: [
+            ...page.layers[0].blocks,
+            { type: "Tape", id: "tp", card_id: "c", x: 10, y: 10, width: 50, height: 20, color: "#ffee88" },
+          ],
+        },
+      ],
+    } as typeof page;
+    const svg = areaToSvg(withTape, () => undefined, area);
+    expect(svg).not.toContain("#ffee88");
+    expect(svg).toContain("<path");
+  });
+
   test("is well-formed XML", () => {
     const svg = areaToSvg(page, () => undefined, area);
     const opens = (svg.match(/<(svg|g|text|defs|pattern|clipPath)\b/g) ?? []).length;

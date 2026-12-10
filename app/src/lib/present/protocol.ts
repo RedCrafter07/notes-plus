@@ -44,4 +44,10 @@ export type PresentMessage =
       shape: boolean;
     }
   | { kind: "laser"; strokes: LaserStroke[] }
+  /**
+   * The card ids of the tapes revealed in the editor's note. Tape is drawn
+   * over the page by the audience, so a change here redraws it; the
+   * audience keeps it while the presenter is frozen, like the page.
+   */
+  | { kind: "tapes"; revealed: string[] }
   | { kind: "state"; mode: ViewMode; blank: boolean; pageDates: boolean; spotlight: boolean };

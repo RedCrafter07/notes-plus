@@ -1,6 +1,6 @@
 import type { Block } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, boundsIntersect, type ContentBounds } from "#lib/util/canvasBounds.ts";
-import { drawBlocks, type Assets, type InkColor } from "./draw";
+import { drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "./draw";
 
 /*
  * A layer's ink as a bitmap, so panning moves a picture instead of drawing
@@ -33,6 +33,8 @@ export interface InkLook {
   style: string;
   /** Whether the paper shown behind this ink is dark (selects screen vs multiply for highlighters). */
   darkPaper?: boolean;
+  /** Draw the tape among the blocks covered: the lasso selection does, layers never (`drawBlocks`). */
+  coveredTape?: boolean;
 }
 
 export interface Placement {
@@ -164,6 +166,7 @@ export class InkCache {
       ctx.clip();
     }
     drawBlocks(ctx, blocks, assets, area ?? region, look.skip, ink, !!look.darkPaper);
+    if (look.coveredTape) drawCoveredTapes(ctx, blocks, area ?? region, look.skip);
     ctx.restore();
   }
 

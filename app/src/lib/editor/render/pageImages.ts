@@ -70,7 +70,8 @@ export async function renderImage(
   deps: unknown[],
   invertBackground: boolean,
 ): Promise<PageImage | undefined> {
-  const canvas = await renderPage(shown, assets, { scale, invertBackground });
+  // Scroll pages show their tape covered, whatever the current reveal state.
+  const canvas = await renderPage(shown, assets, { scale, invertBackground, tapes: "cover" });
   if (!canvas) return;
   canvas.style.width = "100%";
   canvas.style.height = "100%";

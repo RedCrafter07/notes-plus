@@ -80,6 +80,7 @@
         const rendered = await renderPageChecked(snapshot, assets ?? contentManager.assets, {
           maxSize,
           smallImages: true,
+          tapes: "cover",
         });
         const next = rendered ? await encodeCanvas(rendered.canvas) : undefined;
         // Cached even if this thumbnail has left the view: the work is done.

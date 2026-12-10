@@ -5,10 +5,11 @@ import { contentBounds, endlessBounds, endlessMinHeight, isEndless, pageRect } f
 import { hasPatternLayer, hasPdfLayer, isContentLayer, isPatternLayer, isPdfLayer } from "../layers";
 import { blockBounds } from "../blocks";
 import { renderFault } from "./renderCheck";
-import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, type Assets } from "./draw";
+import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, drawTapes, type Assets } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { FULL_IMAGES, imagesFor, sizedImages, type ImageSet } from "./images";
-import { plainBlocks } from "../plain.svelte.ts";
+import { plainBlocks, plainPage } from "../plain.svelte.ts";
+import { pageTapes, type TapeMode } from "../tape";
 import { pageDateLabel } from "../pageDate";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { PAPER_BACKGROUND, resolveBackground, TRANSPARENT_BACKGROUND, type ResolvedBackground } from "./background";
@@ -53,6 +54,8 @@ export interface RenderOptions {
    * and the editor keep full-size images.
    */
   smallImages?: boolean;
+  /** Tape over the ink (see `TapeMode`). Omitted unless a caller asks; export leaves it out. */
+  tapes?: TapeMode;
 }
 
 export interface AreaOptions {
@@ -69,6 +72,8 @@ export interface AreaOptions {
   invertBackground?: boolean;
   /** Where the images come from; full size by default. */
   images?: ImageSet;
+  /** Tape over the ink; left out by default. */
+  tapes?: TapeMode;
 }
 
 /**
@@ -79,7 +84,7 @@ export async function renderArea(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { width, height, paper = true, background, only, invertBackground = false, images = FULL_IMAGES }: AreaOptions,
+  { width, height, paper = true, background, only, invertBackground = false, images = FULL_IMAGES, tapes = "omit" }: AreaOptions,
 ): Promise<HTMLCanvasElement | null> {
   await preload(page, assets, images);
 
@@ -139,6 +144,12 @@ export async function renderArea(
     drawLayer(ctx, only ? blocks.filter((b) => only.has(b.id)) : blocks, assets, ink, darkPaper, images);
   }
 
+  // Tape lies above every layer of the page, so it comes last.
+  if (tapes !== "omit") {
+    const shown = pageTapes(plainPage(page)).filter((t) => !only || only.has(t.id));
+    drawTapes(ctx, shown, tapes);
+  }
+
   return canvas;
 }
 
@@ -160,7 +171,7 @@ function drawPage(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { scale, maxSize, invertBackground, smallImages = false }: RenderOptions,
+  { scale, maxSize, invertBackground, smallImages = false, tapes }: RenderOptions,
 ): Promise<HTMLCanvasElement | null> {
   const k = maxSize ? maxSize / Math.max(area.width, area.height) : (scale ?? 1);
   return renderArea(page, assets, area, {
@@ -168,6 +179,7 @@ function drawPage(
     height: area.height * k,
     invertBackground,
     images: smallImages && maxSize ? sizedImages(maxSize) : undefined,
+    tapes,
   });
 }
 
@@ -259,7 +271,8 @@ const PREVIEW_SIZE = 360;
 export async function notePreview(note: NoteData, assets: Assets): Promise<string | null> {
   try {
     const page = note.content.pages[0];
-    const rendered = page && (await renderPageChecked(page, assets, { maxSize: PREVIEW_SIZE }));
+    // Covered: the preview is stored in the file, and must not show what is under the tape.
+    const rendered = page && (await renderPageChecked(page, assets, { maxSize: PREVIEW_SIZE, tapes: "cover" }));
     if (!rendered || rendered.suspect) return null;
     return await encodeCanvas(rendered.canvas);
   } catch {

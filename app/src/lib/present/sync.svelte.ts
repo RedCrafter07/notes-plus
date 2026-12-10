@@ -4,6 +4,7 @@ import { plainPage } from "#lib/editor/plain.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { tapeView } from "#lib/study/tapeView.svelte.ts";
 import { presenter } from "./presenter.svelte";
 
 /**
@@ -26,6 +27,13 @@ export function usePresenterSync() {
       pageDates: settingsStore.store.page_dates,
       spotlight: presenter.spotlight,
     });
+  });
+
+  // The revealed tapes: reads the reveal set, so a reveal resends it.
+  $effect(() => {
+    void presenter.resync;
+    if (!presenter.active || presenter.frozen) return;
+    presenter.send({ kind: "tapes", revealed: tapeView.revealedIds(tabManager.tab) });
   });
 
   // The page: resent when any layer's blocks or the page itself change.

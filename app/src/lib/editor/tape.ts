@@ -1,0 +1,149 @@
+import type { Block, Page } from "#lib/tauri/bindings.ts";
+import type { ContentBounds, Point2D } from "#lib/util/canvasBounds.ts";
+import { newId, normalizeRotation, rotatedCorners } from "./blocks";
+
+/*
+ * Tape: opaque strips over part of a page, tapped to reveal (`Block::Tape`).
+ * Tape is drawn above every layer of its page, so these functions read the
+ * layers only for which tapes exist and which of them show. Pages passed in
+ * must hold plain block copies (see plain.svelte.ts): a proxied note would
+ * cost a proxy per block on every hit test or repaint.
+ */
+
+export type TapeBlock = Extract<Block, { type: "Tape" }>;
+
+/** The colours the tape tool offers. Opaque; the first is the default. */
+export const TAPE_COLORS = ["#f9e2af", "#a6e3a1", "#89b4fa", "#f5c2e7"] as const;
+
+/** A drag shorter than this makes no tape, so a tap never leaves one behind. */
+export const TAPE_MIN_LENGTH = 8;
+
+/** Padding around a lasso selection when it is covered with tape. */
+export const COVER_PAD = 8;
+
+/** A strip dragged within this angle of flat is made exactly flat. */
+const FLAT_SNAP = (4 * Math.PI) / 180;
+
+/** The look of a revealed tape: a dashed outline, and a faint fill. Content units. */
+export const REVEAL_LINE = 2;
+export const REVEAL_DASH: readonly number[] = [6, 4];
+export const REVEAL_FILL = 0.15;
+
+/** How one tape draws: covered (opaque), revealed (outline), or not at all. */
+export type TapeLook = "cover" | "revealed" | "none";
+
+/**
+ * Which tapes a render shows: none (`"omit"`, the default, so exports leave
+ * them out), all covered, or a choice per tape.
+ */
+export type TapeMode = "omit" | "cover" | ((tape: TapeBlock) => TapeLook);
+
+export function tapeLook(tape: TapeBlock, mode: TapeMode): TapeLook {
+  if (mode === "omit") return "none";
+  if (mode === "cover") return "cover";
+  return mode(tape);
+}
+
+function makeTape(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotation: number | undefined,
+  color: string,
+): TapeBlock {
+  return {
+    type: "Tape",
+    id: newId(),
+    card_id: newId(),
+    x,
+    y,
+    width,
+    height,
+    color,
+    // Absent, not null, for an unrotated tape: a saved file reads the same as one from before.
+    ...(rotation !== undefined ? { rotation } : {}),
+  };
+}
+
+/**
+ * The tape for a drag from `from` to `to`, or `undefined` for a drag shorter
+ * than `TAPE_MIN_LENGTH`. A `strip` is `width` thick along the drag, flat
+ * within `FLAT_SNAP`; a `box` is the rectangle between the two corners.
+ */
+export function tapeFromDrag(
+  from: Point2D,
+  to: Point2D,
+  { shape, width, color }: { shape: "strip" | "box"; width: number; color: string },
+): TapeBlock | undefined {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  if (length < TAPE_MIN_LENGTH) return undefined;
+
+  if (shape === "box") {
+    return makeTape(
+      Math.min(from.x, to.x),
+      Math.min(from.y, to.y),
+      Math.abs(dx),
+      Math.abs(dy),
+      undefined,
+      color,
+    );
+  }
+
+  const cx = (from.x + to.x) / 2;
+  const cy = (from.y + to.y) / 2;
+  const flat = Math.abs(dy) <= length * Math.sin(FLAT_SNAP);
+  const rotation = flat ? undefined : normalizeRotation(Math.atan2(dy, dx));
+  return makeTape(cx - length / 2, cy - width / 2, length, width, rotation, color);
+}
+
+/** A tape covering `bounds` with `pad` to spare on every side. */
+export function coverTape(bounds: ContentBounds, color: string, pad = COVER_PAD): TapeBlock {
+  return makeTape(
+    bounds.min.x - pad,
+    bounds.min.y - pad,
+    bounds.width + 2 * pad,
+    bounds.height + 2 * pad,
+    undefined,
+    color,
+  );
+}
+
+/** The tapes of a page's visible layers, in drawing order: the last is on top. */
+export function pageTapes(page: Pick<Page, "layers">): TapeBlock[] {
+  const tapes: TapeBlock[] = [];
+  for (const layer of page.layers) {
+    if (!layer.visible) continue;
+    for (const b of layer.blocks) if (b.type === "Tape") tapes.push(b);
+  }
+  return tapes;
+}
+
+/** Whether `p` is on the tape, or within `tolerance` of it, in its rotated frame. */
+function tapeNear(tape: TapeBlock, p: Point2D, tolerance: number): boolean {
+  const cx = tape.x + tape.width / 2;
+  const cy = tape.y + tape.height / 2;
+  // Back into the tape's own frame: undo its clockwise rotation.
+  const angle = -(tape.rotation ?? 0);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  const lx = dx * c - dy * s;
+  const ly = dx * s + dy * c;
+  return Math.abs(lx) <= tape.width / 2 + tolerance && Math.abs(ly) <= tape.height / 2 + tolerance;
+}
+
+/** The tape on top at `p` (within `tolerance` content units), if any. */
+export function tapeAt(page: Pick<Page, "layers">, p: Point2D, tolerance: number): TapeBlock | undefined {
+  const tapes = pageTapes(page);
+  for (let i = tapes.length - 1; i >= 0; i--) if (tapeNear(tapes[i], p, tolerance)) return tapes[i];
+  return undefined;
+}
+
+/** The corners of a tape, clockwise from its top-left, in content units. */
+export function tapeCorners(tape: TapeBlock): Point2D[] {
+  return [...rotatedCorners(tape.x, tape.y, tape.width, tape.height, tape.rotation)];
+}

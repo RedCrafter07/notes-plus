@@ -16,6 +16,7 @@
   import ScrollPages from "#lib/editor/ScrollPages.svelte";
   import PageRail from "#lib/editor/PageRail.svelte";
   import TextEditorOverlay from "#lib/editor/TextEditorOverlay.svelte";
+  import TapeOverlay from "#lib/editor/TapeOverlay.svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { insertImageFile } from "#lib/editor/import/image.ts";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
@@ -188,6 +189,8 @@
       {/if}
     {/each}
   </div>
+  <!-- Tape lies over all the ink of the page; a selected tape is drawn on the selection canvas. -->
+  <TapeOverlay />
   <!-- The lasso selection; moving or scaling it only transforms this canvas. -->
   <canvas
     class="absolute top-0 pointer-events-none"
