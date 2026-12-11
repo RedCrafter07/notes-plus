@@ -2,7 +2,8 @@
  * Smoke test of the newer features in the running dev app (see cdp.ts):
  * study tape (reveal by tap and by one-finger touch, reveal and cover all,
  * flashcard review), formulas (the Formula tool, inline formulas in a text
- * box: Alt+=, typing $…$, paste, copy, undo, tap to edit) and links (Link…
+ * box: Alt+=, typing $…$, paste, copy, undo, tap to edit; the block popover
+ * on screen at several places and zooms; Edit formula from a lasso) and links (Link…
  * from a lasso, follow the on-page link badge, the Links panel's backlinks).
  * Real pointer and key input where the behaviour depends on it; clipboard
  * data goes through synthetic ClipboardEvents with a DataTransfer.
@@ -67,7 +68,7 @@ if (!exeInTemp || !profileInData) {
   process.exit(1);
 }
 await page.eval(`(async () => {
-  const [notes, tabs, content, canvas, lasso, mathEd, textEd, tape, actions, fs] = await Promise.all([
+  const [notes, tabs, content, canvas, lasso, mathEd, textEd, tape, actions, fs, zoomBox] = await Promise.all([
     ${Page.module("/src/lib/util/notes.svelte.ts")},
     ${Page.module("/src/lib/state/tabManager.svelte.ts")},
     ${Page.module("/src/lib/state/contentManager.svelte.ts")},
@@ -78,6 +79,7 @@ await page.eval(`(async () => {
     ${Page.module("/src/lib/study/tapeView.svelte.ts")},
     ${Page.module("/src/lib/library/actions.svelte.ts")},
     ${Page.module("/src/lib/state/fsStore.svelte.ts")},
+    ${Page.module("/src/lib/editor/state/zoomBoxManager.svelte.ts")},
   ]);
   const canvasEl = () => {
     const cm = canvas.canvasManager;
@@ -88,7 +90,33 @@ await page.eval(`(async () => {
   window.__f = {
     notes, tabs: tabs.tabManager, content: content.contentManager, canvas: canvas.canvasManager,
     lasso: lasso.lassoManager, math: mathEd.mathEditor, text: textEd.textEditor, tape: tape.tapeView,
-    actions, fs,
+    actions, fs, zoomBox: zoomBox.zoomBoxManager,
+    // A formula popover drawn in its window: whether it is on screen, and whether Cancel and Done take a click.
+    popoverCheck: () => {
+      const pop = document.querySelector('textarea[aria-label="LaTeX source"]')?.parentElement;
+      if (!pop) return null;
+      const r = pop.getBoundingClientRect();
+      const hit = (name) => {
+        const b = [...pop.querySelectorAll("button")].find((x) => x.textContent.trim() === name);
+        if (!b) return { found: false, isButton: false };
+        const br = b.getBoundingClientRect();
+        const el = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+        return { found: true, isButton: !!el && (el === b || b.contains(el)) };
+      };
+      return {
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        rect: [r.left, r.top, r.right, r.bottom].map(Math.round),
+        cancel: hit("Cancel"),
+        done: hit("Done"),
+      };
+    },
+    // Zooms the canvas, then opens the block formula popover at a height (fraction of the canvas, from its top).
+    openFormulaAt: (zoom, fy) => {
+      canvas.canvasManager.zoomTo(zoom);
+      const c = document.querySelector('[role="document"]').getBoundingClientRect();
+      const p = canvas.canvasManager.translateToRelative(c.width / 2, c.height * fy);
+      mathEd.mathEditor.create(p, canvas.canvasManager.sizes.math, canvas.canvasManager.color);
+    },
     blocks: () => content.contentManager.layers.flatMap((l) => l.blocks),
     recentPaths: () => fs.recentStore.store.map((e) => e.file?.path ?? ""),
     // Window position of a page point (page units, as blocks store them).
@@ -414,6 +442,83 @@ try {
   } else {
     skip("tap a formula on the canvas with the text tool", "no a^2 atom found when the box reopened");
   }
+
+  stage("formula popover placement");
+  // ---- 4a. The block formula popover stays on screen, and its buttons take a click ----
+  // Opened in several places and zooms, with the zoom writing box open too; the view is put back after.
+  const view0 = await s<{ z: number; x: number; y: number }>(`({ z: F.content.zoom, x: F.content.panX, y: F.content.panY })`);
+  const placements: [string, number, number, boolean][] = [
+    ["near the top", 1, 0.05, false],
+    ["in the middle", 1, 0.5, false],
+    ["near the bottom", 1, 0.95, false],
+    ["near the bottom, zoomed in", 2, 0.95, false],
+    ["near the bottom, zoomed out", 0.5, 0.95, false],
+    ["near the bottom, zoom writing box open", 1, 0.95, true],
+    ["near the top, zoomed in, zoom writing box open", 2, 0.05, true],
+  ];
+  for (const [label, zoom, fy, box] of placements) {
+    if ((await s<boolean>(`F.zoomBox.open`)) !== box) await s(`F.zoomBox.toggle()`);
+    await s(`F.openFormulaAt(${zoom}, ${fy})`);
+    await sleep(250);
+    const pc = await s<any>(`F.popoverCheck()`);
+    report.check(`formula popover ${label}: inside the window`, !!pc?.inside, JSON.stringify(pc?.rect));
+    report.check(`formula popover ${label}: Cancel and Done take a click`, !!pc?.cancel?.isButton && !!pc?.done?.isButton, JSON.stringify({ cancel: pc?.cancel?.isButton, done: pc?.done?.isButton }));
+    await s(`F.math.cancel()`);
+    await sleep(150);
+  }
+  if (await s<boolean>(`F.zoomBox.open`)) await s(`F.zoomBox.toggle()`);
+  await s(`F.canvas.zoomTo(${view0.z})`);
+  await s(`(F.content.panX = ${view0.x}, F.content.panY = ${view0.y})`);
+  await settle();
+
+  stage("edit formula from the lasso");
+  // ---- 4b. A formula on the canvas, lassoed alone: Edit formula opens its popover ----
+  // Plain numbers copied out in the page: a state proxy does not come back by value.
+  const mathBlock = await s<{ id: string; x: number; y: number; width: number; height: number } | undefined>(
+    `(() => { const b = F.blocks().find((b) => b.type === "Math"); return b ? { id: b.id, x: b.x, y: b.y, width: b.width, height: b.height } : undefined; })()`,
+  );
+  if (mathBlock) {
+    await s(`(F.canvas.tool = "lasso")`);
+    await settle();
+    // A closed ring around the formula's box, in window pixels (the formula's box is in page units).
+    const [cx, cy] = await s<[number, number]>(`F.toWin(${mathBlock.x} + ${mathBlock.width} / 2, ${mathBlock.y} + ${mathBlock.height} / 2)`);
+    const zoom = await s<number>(`F.content.zoom`);
+    const rx = (mathBlock.width * zoom) / 2 + 14;
+    const ry = (mathBlock.height * zoom) / 2 + 14;
+    const around: [number, number][] = Array.from({ length: 33 }, (_, i) => {
+      const a = (i / 32) * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry];
+    });
+    await page.drag(around);
+    await settle();
+    const editable = await until(() => s<boolean>(`F.exists('[aria-label="Edit formula"]')`), 3000, "the Edit formula button").then(
+      () => true,
+      () => false,
+    );
+    report.check("lasso of one formula shows Edit formula", editable);
+    if (editable) {
+      const errorsBefore = page.console.filter((c) => c.type === "error").length + page.exceptions.length;
+      const onButton = await s<boolean>(`(() => { const b = document.querySelector('[aria-label="Edit formula"]'); const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el && (el === b || b.contains(el)); })()`);
+      report.check("Edit formula is on screen and takes a click", onButton);
+      await clickSel(`[aria-label="Edit formula"]`, "Edit formula");
+      const opened = await until(() => s<boolean>(`F.math.draft?.original?.id === ${JSON.stringify(mathBlock.id)}`), 3000, "the formula popover").then(
+        () => true,
+        () => false,
+      );
+      report.check("Edit formula opens the formula's popover", opened);
+      await settle();
+      const pc = await s<any>(`F.popoverCheck()`);
+      report.check("the edited formula's popover is on screen and its buttons take a click", !!pc?.inside && !!pc?.cancel?.isButton && !!pc?.done?.isButton, JSON.stringify(pc?.rect));
+      await s(`F.math.cancel()`);
+      await settle();
+      const errorsAfter = page.console.filter((c) => c.type === "error").length + page.exceptions.length;
+      report.check("Edit formula logs no console error or exception", errorsAfter === errorsBefore, `${errorsAfter - errorsBefore} new`);
+    }
+  } else {
+    report.check("a formula is on the canvas to lasso", false, "no Math block in the note");
+  }
+  await s(`(F.canvas.tool = "pen")`);
+  await settle();
 
   stage("links");
   // ---- 5. Links between two saved notes ----

@@ -304,7 +304,12 @@ focus in the textarea (they cancel the press), so the on-screen keyboard
 stays up, and a tap inserts at the caret. Tab and Shift+Tab move between the
 empty `{}` of a template, and with none left they move focus as usual. The
 popover is placed so its top part fits above the keyboard, and its palette
-scrolls in the rest (`maxHeight`).
+scrolls in the rest (`maxHeight`). Both popovers are `position: fixed`, in
+window pixels, at `z-40`, so they stay above the zoom writing box strip and
+are not clipped by the canvas. A block formula's position is canvas-relative,
+so `MathEditor` adds the canvas's window origin, read from a zero-size anchor at
+its top left (the canvas starts below the tab bar). `blockPopoverPlacement`
+(`math/mathEdit.ts`, tested) does that sum and then the clamp.
 
 Other entry points: "Insert formula" (`editor.insert-formula`, Quick Open,
 Alt+= or Alt+Shift+= for German layouts) starts one at the centre of the view.

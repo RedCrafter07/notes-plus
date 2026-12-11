@@ -3,7 +3,7 @@
   import { canvasManager } from "./state/canvasManager.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
   import { textEditor } from "./state/textEditor.svelte";
-  import { mathBlockSize } from "./math/mathEdit";
+  import { blockPopoverPlacement, mathBlockSize } from "./math/mathEdit";
   import { mathPlacement } from "./math/mathShape";
   import { cleanInlineLatex, inlinePopoverPlacement } from "./math/inlineMath";
   import { insertSnippet, nextSlot, SYMBOL_TABS, type PaletteItem } from "./math/mathSnippets";
@@ -18,6 +18,8 @@
   // A formula open in a text box (`mathEditor.inline`) shares this popover, placed at its atom.
   const inline = $derived(mathEditor.inline);
   const pos = $derived(d ? canvasManager.translateToAbsolute(d) : undefined);
+  // A zero-size anchor at the canvas's top left: its window position is the origin that `pos` is measured from.
+  let canvasOrigin = $state<HTMLElement>();
 
   const blockStatus = $derived(d ? mathEditor.preview : undefined);
   const shape = $derived(blockStatus?.status === "ready" ? blockStatus.shape : undefined);
@@ -58,21 +60,19 @@
   });
 
   /**
-   * Below the formula when it fits above the keyboard, else above it; kept on
-   * the left edge too. The popover never reaches past the visible part of the
-   * window: `maxHeight` is what is left under its top, and the palette scrolls
-   * in that. A text box's formula is placed under its atom instead (`fixed`).
+   * Both popovers are `fixed`, in window pixels. A block formula's position is
+   * canvas-relative, so the canvas's window origin is added (the canvas does not
+   * start at the window's top). Below the formula when it fits above the keyboard,
+   * else above it; kept on the left edge too. The popover never reaches past the
+   * visible part of the window: `maxHeight` is what is left under its top, and the
+   * palette scrolls in that. A text box's formula is placed under its atom instead.
+   * The origin is read here, so it is current whenever the popover is placed.
    */
   const popover = $derived.by(() => {
     if (inline) return inlinePopoverPlacement(inline.anchor, viewport, POPOVER_WIDTH, POPOVER_MIN_HEIGHT);
-    if (!d || !pos) return undefined;
+    if (!d || !pos || !canvasOrigin) return undefined;
     const h = (size?.height ?? d.fontSize) * zoom;
-    const below = pos.y + h + 12;
-    const bottom = viewport.top + viewport.height - 12;
-    const top = Math.max(viewport.top + 12, Math.min(below, bottom - POPOVER_MIN_HEIGHT));
-    const width = Math.min(POPOVER_WIDTH, viewport.width - 24);
-    const left = Math.max(12, Math.min(pos.x, viewport.width - width - 12));
-    return { left, top, width, maxHeight: Math.max(0, bottom - top) };
+    return blockPopoverPlacement(pos, canvasOrigin.getBoundingClientRect(), h, viewport, POPOVER_WIDTH, POPOVER_MIN_HEIGHT);
   });
 
   let input = $state<HTMLTextAreaElement>();
@@ -157,6 +157,8 @@
   const toggleOff = "text-content-2 hover:bg-overlay/30 hover:text-content-1";
 </script>
 
+<span bind:this={canvasOrigin} class="absolute top-0 left-0 w-0 h-0 pointer-events-none" aria-hidden="true"></span>
+
 <!-- The formula as it will be drawn, at its true place and zoom. Its markup is SVG paths from the typesetter, never HTML. -->
 {#if d && pos && size && matrix && shape}
   <div
@@ -188,7 +190,7 @@
 {#if popover && (d || inline)}
   <div
     data-ui="true"
-    class="{inline ? 'fixed' : 'absolute'} z-40 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
+    class="fixed z-40 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
     style="left: {popover.left}px; top: {popover.top}px; width: {popover.width}px; max-height: {popover.maxHeight}px;"
   >
     {#if inline && inlineShape}

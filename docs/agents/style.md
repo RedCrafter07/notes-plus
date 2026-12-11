@@ -103,6 +103,8 @@ a grid `grid-cols-[repeat(auto-fill,2.75rem)] gap-1` of 44 px buttons
 Each button has `title` and `aria-label` with its name, and its pointer-down
 is prevented, so the textarea keeps focus. The grid scrolls (`min-h-0 overflow-y-auto
 touch-pan-y`) when the popover is short, so it never runs under the keyboard.
+The popover is `position: fixed` in window pixels at `z-40`, for a block formula
+and a text box's formula alike (`editor.md`, Formulas).
 
 **Formula atom** (a formula in a text box, `math/mathAtom.ts`): the picture sits
 on the text's baseline at the text's size, in the ink colour (`currentColor`),

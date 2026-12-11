@@ -91,18 +91,20 @@ export interface PopoverBox {
 }
 
 /**
- * The formula popover under an atom, kept above the on-screen keyboard
- * (`viewport` is the visible part of the window) and inside its left and right
- * edges. Its palette scrolls in the height left (`maxHeight`).
+ * The formula popover under an anchor (window pixels), kept above the on-screen
+ * keyboard (`viewport` is the visible part of the window) and inside its left and
+ * right edges. Its palette scrolls in the height left (`maxHeight`). `gap` is the
+ * space between the anchor's bottom and the popover.
  */
 export function inlinePopoverPlacement(
   anchor: { left: number; bottom: number },
   viewport: PopoverViewport,
   popWidth: number,
   minHeight: number,
+  gap = 8,
 ): PopoverBox {
   const bottom = viewport.top + viewport.height - 12;
-  const below = anchor.bottom + 8;
+  const below = anchor.bottom + gap;
   const top = Math.max(viewport.top + 12, Math.min(below, bottom - minHeight));
   const width = Math.min(popWidth, viewport.width - 24);
   const left = Math.max(12, Math.min(anchor.left, viewport.width - width - 12));

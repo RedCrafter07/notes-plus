@@ -6,6 +6,7 @@
  */
 import type { Block, MathBlock } from "#lib/tauri/bindings.ts";
 import { newId } from "../blocks";
+import { inlinePopoverPlacement, type PopoverBox, type PopoverViewport } from "./inlineMath";
 import type { MathShape } from "./mathShape";
 import type { MathState } from "../render/math";
 
@@ -42,6 +43,24 @@ export function mathBlockSize(shape: MathShape, fontSize: number): MathBox {
   const { x0, y0, x1, y1 } = shape.bounds;
   const em = fontSize / 1000;
   return { width: (x1 - x0) * em, height: (y1 - y0) * em };
+}
+
+/**
+ * Where a block formula's popover sits, in window pixels (the popover is `fixed`).
+ * `pos` is the formula's top left in canvas pixels, `origin` the canvas's top
+ * left in the window, `heightPx` the formula's height on screen. The popover goes
+ * 12 px under the formula and is clamped to the visible window like the inline one.
+ */
+export function blockPopoverPlacement(
+  pos: { x: number; y: number },
+  origin: { left: number; top: number },
+  heightPx: number,
+  viewport: PopoverViewport,
+  popWidth: number,
+  minHeight: number,
+): PopoverBox {
+  const anchor = { left: origin.left + pos.x, bottom: origin.top + pos.y + heightPx };
+  return inlinePopoverPlacement(anchor, viewport, popWidth, minHeight, 12);
 }
 
 /**

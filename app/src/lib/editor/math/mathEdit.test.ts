@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MathBlock } from "#lib/tauri/bindings.ts";
 import type { MathState } from "../render/math";
 import {
+  blockPopoverPlacement,
   decideMathCommit,
   failedMathSize,
   mathBlockAt,
@@ -144,5 +145,35 @@ describe("mathBlockAt", () => {
     const turned = { ...block, rotation: Math.PI / 2 };
     expect(mathBlockAt(turned, { x: 150 + 35, y: 220 })).toBe(false);
     expect(mathBlockAt(turned, { x: 150, y: 220 + 35 })).toBe(true);
+  });
+});
+
+describe("blockPopoverPlacement", () => {
+  // A 1200 x 600 window, the canvas 56 px down from its top (below the tab bar).
+  const viewport = { top: 0, height: 600, width: 1200 };
+  const origin = { left: 0, top: 56 };
+
+  it("places the popover in window pixels: the canvas origin is added", () => {
+    // The formula's top is 200 px down the canvas, so 256 px down the window; 40 px tall; 12 px gap.
+    const box = blockPopoverPlacement({ x: 100, y: 200 }, origin, 40, viewport, 352, 200);
+    expect(box.top).toBe(256 + 40 + 12);
+    expect(box.left).toBe(100);
+  });
+
+  it("keeps the popover's bottom inside the window when the formula is near the bottom", () => {
+    const box = blockPopoverPlacement({ x: 300, y: 500 }, origin, 100, viewport, 352, 200);
+    expect(box.top + box.maxHeight).toBe(600 - 12);
+    expect(box.top).toBeGreaterThanOrEqual(12);
+  });
+
+  it("stays above the on-screen keyboard", () => {
+    const keyboard = { top: 0, height: 400, width: 1200 };
+    const box = blockPopoverPlacement({ x: 300, y: 200 }, origin, 40, keyboard, 352, 200);
+    expect(box.top + box.maxHeight).toBe(400 - 12);
+  });
+
+  it("adds the canvas's left edge", () => {
+    const box = blockPopoverPlacement({ x: 100, y: 200 }, { left: 40, top: 56 }, 40, viewport, 352, 200);
+    expect(box.left).toBe(140);
   });
 });
