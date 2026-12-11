@@ -573,8 +573,30 @@ impl<R: Read + Seek> Rnpf<R> {
         };
         migrate_state(&mut data.state, &data.content, self.version);
         data.normalize();
+        self.drop_dangling_cover(&mut data.meta);
 
         Ok(data)
+    }
+
+    /// Clears a cover picture the file does not hold (hand-edited, or a bug):
+    /// every save would refuse it as missing, and autosave would keep trying.
+    /// The colour stays. The picture counts as held when the index lists it and
+    /// its entry is there, as a save that copies it needs.
+    fn drop_dangling_cover(&self, meta: &mut Meta) {
+        let Some(id) = meta.cover_asset() else {
+            return;
+        };
+        let held = self.asset_index().is_ok_and(|index| index.contains_key(id))
+            && self.has_entry(&format!("assets/{id}"));
+        if held {
+            return;
+        }
+        if let Some(cover) = meta.cover.as_mut() {
+            cover.image = None;
+            if cover.color.is_none() {
+                meta.cover = None;
+            }
+        }
     }
 
     /// The note's pages. This is the one place that reads `data`: the manifest
@@ -2464,6 +2486,90 @@ mod tests {
             .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
             .count();
         assert_eq!(leftovers, 0, "no temp file left behind");
+    }
+
+    fn with_cover(mut note: NoteData, color: Option<&str>, image: Option<&str>) -> NoteData {
+        note.meta.cover = Some(crate::structs::data::NoteCover {
+            color: color.map(String::from),
+            image: image.map(String::from),
+        });
+        note
+    }
+
+    #[test]
+    fn a_save_keeps_the_cover_picture_and_drops_a_replaced_one() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = BTreeMap::from([
+            dir.file("page", b"png-page", "image/png"),
+            dir.file("old-cover", b"jpeg-old", "image/jpeg"),
+            dir.file("new-cover", b"jpeg-new", "image/jpeg"),
+        ]);
+        let note = with_cover(note_with_images(&["page"]), Some("teal"), Some("old-cover"));
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+
+        // A later save that only brings the page's attachment from a loose file
+        // still copies the cover from the file.
+        let page_only = BTreeMap::from([dir.file("page", b"png-page", "image/png")]);
+        let sources = AssetSources { files: &page_only, archive: Some(&path) };
+        Rnpf::create_from_data(&path, &note, None, sources).unwrap();
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.asset("old-cover").unwrap().as_deref(), Some(&b"jpeg-old"[..]));
+        assert_eq!(archive.build_data().unwrap().meta.cover, note.meta.cover);
+        drop(archive);
+
+        let replaced = with_cover(note_with_images(&["page"]), Some("teal"), Some("new-cover"));
+        Rnpf::create_from_data(&path, &replaced, None, AssetSources { files: &files, archive: Some(&path) })
+            .unwrap();
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.asset("new-cover").unwrap().as_deref(), Some(&b"jpeg-new"[..]));
+        assert_eq!(archive.asset("old-cover").unwrap(), None, "the replaced picture is dropped");
+        assert_eq!(
+            archive.asset_index().unwrap().keys().collect::<Vec<_>>(),
+            ["new-cover", "page"]
+        );
+    }
+
+    #[test]
+    fn opening_clears_a_cover_picture_the_file_does_not_hold() {
+        let dir = TempDir::new();
+        let files = BTreeMap::from([dir.file("cover", b"jpeg", "image/jpeg")]);
+        let path = dir.0.join("note.rnpf");
+        let note = with_cover(NoteData::default(), Some("mauve"), Some("cover"));
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let entries: BTreeMap<String, Vec<u8>> =
+            raw_entries_of_bytes(&std::fs::read(&path).unwrap()).into_iter().collect();
+
+        // Meta names a picture the index does not list.
+        let mut unlisted = entries.clone();
+        let dangling = with_cover(NoteData::default(), Some("mauve"), Some("gone"));
+        unlisted.insert("meta".into(), serde_json::to_vec(&dangling.meta).unwrap());
+        // The index lists the picture, but its entry is not in the file.
+        let mut absent = entries.clone();
+        absent.remove("assets/cover");
+        // A picture with no colour leaves no cover at all.
+        let mut picture_only = unlisted.clone();
+        let dangling = with_cover(NoteData::default(), None, Some("gone"));
+        picture_only.insert("meta".into(), serde_json::to_vec(&dangling.meta).unwrap());
+
+        for (name, entries, expected) in [
+            ("unlisted", unlisted, Some("mauve")),
+            ("absent", absent, Some("mauve")),
+            ("picture only", picture_only, None),
+        ] {
+            let bytes = zip_owned(entries.into_iter().collect());
+            let data = Rnpf::from_reader(std::io::Cursor::new(bytes)).unwrap().build_data().unwrap();
+            let cover = data.meta.cover.clone();
+            assert_eq!(cover.as_ref().and_then(|c| c.image.as_deref()), None, "{name}");
+            assert_eq!(cover.as_ref().and_then(|c| c.color.as_deref()), expected, "{name}");
+            assert!(data.used_assets().is_empty(), "{name}: a save no longer needs it");
+        }
+
+        // A held picture is left alone.
+        let data = Rnpf::new(&path).unwrap().build_data().unwrap();
+        assert_eq!(data.meta.cover_asset(), Some("cover"));
     }
 
     /// Entries of an archive held in memory, stored, by name.

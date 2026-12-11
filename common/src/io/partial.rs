@@ -228,7 +228,7 @@ fn write_new_file(
     }
     let plan = plan_order(&save.page_order, &save.changed, &manifest)?;
     let (text, page_budget) = new_text(&old, &manifest, &plan, limits)?;
-    let used = used_assets(&plan);
+    let used = used_assets(&plan, &save.meta);
     check_asset_sources(&old, &used, files)?;
     let prepared = Prepared { plan, text, used };
 
@@ -393,10 +393,11 @@ fn read_unchanged(old: &Rnpf, page_ref: &PageRef, limit: u64) -> Result<Vec<u8>,
         })
 }
 
-/// Every attachment the new file uses: those of the changed pages, and those
-/// the manifest lists for the unchanged ones.
-fn used_assets(plan: &[Planned]) -> BTreeSet<String> {
-    let mut used = BTreeSet::new();
+/// Every attachment the new file uses: those of the changed pages, those the
+/// manifest lists for the unchanged ones, and the cover picture, which belongs
+/// to no page (the same set as `NoteData::used_assets`).
+fn used_assets(plan: &[Planned], meta: &Meta) -> BTreeSet<String> {
+    let mut used: BTreeSet<String> = meta.cover_asset().map(str::to_string).into_iter().collect();
     for item in plan {
         match item {
             Planned::Changed(page) => used.extend(page.used_assets()),
@@ -1074,6 +1075,76 @@ mod tests {
         );
         assert_eq!(archive.asset("d").unwrap().as_deref(), Some(&b"png-d"[..]));
         assert_no_orphans(&path);
+    }
+
+    fn cover(image: &str) -> Option<crate::structs::data::NoteCover> {
+        Some(crate::structs::data::NoteCover {
+            color: Some("teal".into()),
+            image: Some(image.into()),
+        })
+    }
+
+    /// The cover picture belongs to no page, so a partial save must count it
+    /// itself: a save with no changed page used to drop it.
+    #[test]
+    fn a_partial_save_keeps_the_cover_picture_and_drops_a_replaced_one() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let mut note = note_with(vec![page("p0", vec![image_block("i0", "a")])]);
+        note.meta.cover = cover("old-cover");
+        let files = BTreeMap::from([
+            dir.file("a", b"png-a", "image/png"),
+            dir.file("old-cover", b"jpeg-old", "image/jpeg"),
+        ]);
+        Rnpf::create_from_data(
+            &path,
+            &note,
+            None,
+            archive::AssetSources {
+                files: &files,
+                archive: None,
+            },
+        )
+        .unwrap();
+
+        // No page changed, no loose files: the cover comes from the file.
+        let mut kept = save(&["p0"], vec![], &manifest_of(&path).revision);
+        kept.meta = note.meta.clone();
+        let mut held = BTreeSet::new();
+        let outcome = Rnpf::save_pages_with(&path, &kept, &BTreeMap::new(), |used| {
+            held = used.clone();
+            Ok(())
+        })
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        assert!(held.contains("old-cover"), "the hook does not see it as dropped");
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.asset("old-cover").unwrap().as_deref(), Some(&b"jpeg-old"[..]));
+        assert_eq!(archive.build_data().unwrap().meta.cover, note.meta.cover);
+        drop(archive);
+
+        // A new picture from a loose file replaces it; the old one goes.
+        let mut replaced = save(&["p0"], vec![], &manifest_of(&path).revision);
+        replaced.meta.cover = cover("new-cover");
+        let new_files = BTreeMap::from([dir.file("new-cover", b"jpeg-new", "image/jpeg")]);
+        let outcome = Rnpf::save_pages(&path, &replaced, &new_files).unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(
+            archive.asset_index().unwrap().keys().map(String::as_str).collect::<Vec<_>>(),
+            ["a", "new-cover"]
+        );
+        assert_eq!(archive.asset("new-cover").unwrap().as_deref(), Some(&b"jpeg-new"[..]));
+        drop(archive);
+        assert_no_orphans(&path);
+
+        // A cover picture in no source is refused, as a page's would be.
+        let before = fs::read(&path).unwrap();
+        let mut missing = save(&["p0"], vec![], &manifest_of(&path).revision);
+        missing.meta.cover = cover("nowhere");
+        let err = Rnpf::save_pages(&path, &missing, &BTreeMap::new()).unwrap_err();
+        assert!(matches!(&err, RnpfError::MissingAsset(id) if id == "nowhere"), "{err:?}");
+        assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
     }
 
     #[test]

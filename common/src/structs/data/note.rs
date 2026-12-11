@@ -102,8 +102,13 @@ impl NoteData {
         self.state.cards.retain(|id, _| cards.contains(id.as_str()));
     }
 
+    /// Every attachment the note uses: its pages' and the cover picture. A
+    /// save writes exactly these, so this is where unused ones are dropped.
     pub fn used_assets(&self) -> std::collections::BTreeSet<String> {
-        self.content.pages.iter().flat_map(Page::used_assets).collect()
+        let mut used: std::collections::BTreeSet<String> =
+            self.content.pages.iter().flat_map(Page::used_assets).collect();
+        used.extend(self.meta.cover_asset().map(str::to_string));
+        used
     }
 }
 
@@ -277,6 +282,18 @@ mod tests {
         let expected = ["a", "b", "pdf"].map(String::from).into();
         assert_eq!(note.used_assets(), expected);
         assert!(note_with(vec![page("p2")], State::default()).used_assets().is_empty());
+    }
+
+    #[test]
+    fn used_assets_counts_the_cover_picture() {
+        use crate::structs::data::NoteCover;
+
+        let mut note = note_with(vec![page("p0")], State::default());
+        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: Some("cover".into()) });
+        assert_eq!(note.used_assets(), ["cover".to_string()].into());
+
+        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: None });
+        assert!(note.used_assets().is_empty(), "a colour is no attachment");
     }
 
     #[test]

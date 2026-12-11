@@ -6,7 +6,15 @@
 
 ```
 NoteData { meta, content, state }
-  Meta    -> id, title, folder, tags, created_at, edited_at
+  Meta    -> id, title, folder, tags, created_at, edited_at,
+             cover (optional NoteCover { color, image }: color is a palette
+             key, 1-32 letters a-z, never a colour value, and a key the app
+             does not know is kept and drawn as none; image is the attachment
+             id of the cover picture. Absent when the note has no cover.
+             Read leniently: a value of the wrong shape, an invalid id or a
+             colour that is not a key reads as absent, so a bad cover never
+             makes the note unreadable. `build_data` (every open) clears an
+             image the file does not hold, keeping the colour. Since v11.)
   Content -> pages: Vec<Page>
     Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
              layers, width, height, pattern, pattern_scale, colors, name,
@@ -143,8 +151,8 @@ note as `Content` JSON in `data`, which `common/src/io/migrate.rs` upgrades step
 by step before deserializing; `get_data` is the one reader of `data`. To change
 the format, bump `CURRENT_VERSION` and add a `vN_to_vN+1`.
 
-**Decided by the author:** note links, study tape, LaTeX blocks and inline maths
-are part of v11, with no new version or migration, because v11 has not been
+**Decided by the author:** note links, study tape, LaTeX blocks, inline maths
+and notebook covers are part of v11, with no new version or migration, because v11 has not been
 released. Once v11 is released, ask the author before changing that: a build
 without these types would not read them. The compact ink encoding is the same
 case: an older v11 build refuses a note with ink (the `.i` names) rather than
@@ -176,9 +184,9 @@ manifest; nothing is written before that is known. Each unchanged page's entry i
 copied raw under its own name, after the zip reader has checked its CRC; its
 attachments are the ones its manifest lists, and its text comes from the old
 `text` entry when that lines up with the manifest (otherwise the page is parsed).
-The attachments kept are the union over all pages of the new order, so an
-unchanged page's attachment is never dropped, and the new manifest has a fresh
-revision. `update_meta` on a v11 file copies every entry raw except `meta`, which
+The attachments kept are the union over all pages of the new order plus the
+cover picture of the save's `meta`, so an unchanged page's attachment is never
+dropped, and the new manifest has a fresh revision. `update_meta` on a v11 file copies every entry raw except `meta`, which
 keeps the revision and the pages; older files are rewritten whole. A revision
 names one state of the pages: each full write makes a new one, and a copy or
 `update_meta` keeps the one it has. `save_pages_with` takes a hook that runs

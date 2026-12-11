@@ -20,6 +20,14 @@ Pages copied between notes take their attachments along: the page
 clipboard (`state/pageClipboard.svelte.ts`) copies them into a session of
 its own, and pasting copies them into the target's (`copy_assets`).
 
+The notebook's cover picture (`Meta.cover.image`) is the one attachment
+referred to from meta rather than from a page. Every set of "the attachments a
+note uses" must count it: `NoteData::used_assets` (full saves, `write_copy`,
+the collab host's listing), the partial save's `used_assets` in `io/partial.rs`
+and the web's `usedAssetIds` (`platform/web.ts`). `Page::used_assets` and `PageRef.assets` stay
+page-only. A new place that works out the used set must count it too, or the
+next save drops the picture.
+
 Unused attachments leave the file at save time, never on delete, and the
 session keeps a cache copy, so undo can restore a block whose asset was
 "removed". Closing a tab deletes its cache; the cache is also emptied at
