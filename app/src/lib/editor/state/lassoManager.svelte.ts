@@ -8,7 +8,7 @@ import {
   selectionIds,
   type LassoSelection,
 } from "#lib/editor/tools/lasso.ts";
-import type { Block, CropRect, Point } from "#lib/tauri/bindings.ts";
+import type { Block, BlockLink, CropRect, Point } from "#lib/tauri/bindings.ts";
 import { BLOCK_TYPES, type BlockType } from "#lib/editor/lassoFilter.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { DEFAULT_FILL, fillFields, isClosedStroke, TINT_OPACITY, withoutFill, type ShapeFill } from "#lib/editor/fills.ts";
@@ -30,7 +30,16 @@ import {
   translateBlock,
 } from "../blocks";
 import { applyImageCrop } from "../crop";
-import { relinkCopies } from "../links";
+import {
+  blockLink,
+  canCarryLink,
+  newBlockLink,
+  relinkCopies,
+  sharedLink,
+  withLink,
+  withoutLink,
+  type LinkTarget,
+} from "../links";
 import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
 
@@ -167,6 +176,37 @@ export class LassoManager {
     }
 
     this.selection = next;
+  }
+
+  /** Whether something selected can carry a link (ink, text, images). */
+  get canLink(): boolean {
+    return Object.values(this.selection ?? {}).some((e) => e.some(({ block }) => canCarryLink(block)));
+  }
+
+  /** The one link the whole selection shares (see `sharedLink`), or `null`. */
+  get selectionLink(): BlockLink | null {
+    return sharedLink(Object.values(this.selection ?? {}).flatMap((e) => e.map(({ block }) => block)));
+  }
+
+  /**
+   * Gives the linkable blocks of the selection one new group that points at
+   * `target`, as one undo step. Blocks that have a link now get the new one.
+   * The selection stays on the same blocks, whose ids change.
+   */
+  linkSelection(target: LinkTarget) {
+    if (!this.canLink) return;
+    const link = newBlockLink(target, newId());
+    tabManager.transact("Link", () => {
+      this.mapSelection((b) => withLink(b, link));
+    });
+  }
+
+  /** Removes the link from the selected blocks that have one, as one undo step. */
+  unlinkSelection() {
+    if (!this.selectionLink) return;
+    tabManager.transact("Remove link", () => {
+      this.mapSelection((b) => (blockLink(b) ? withoutLink(b) : b));
+    });
   }
 
   deleteSelection() {

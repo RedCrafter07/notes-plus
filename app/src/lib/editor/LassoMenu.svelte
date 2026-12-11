@@ -14,8 +14,11 @@
     IconArrowRight,
     IconFilePlus,
     IconFlipHorizontal,
+    IconExternalLink,
     IconFlipVertical,
     IconLineHeight,
+    IconLink,
+    IconLinkOff,
     IconLock,
     IconRotate2,
     IconStack2,
@@ -44,6 +47,10 @@
   import { copySelectionImage } from "./export/export";
   import { cropDialog } from "./state/cropDialog.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
+  import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+  import { LINK_PAGE_PICKER } from "#lib/components/LinkPicker.svelte";
+  import { followLink } from "#lib/util/notes.svelte.ts";
+  import { linkMenuOffer } from "./links";
 
 
   let height = $state(0);
@@ -202,6 +209,14 @@
   function openArrange() {
     arrangeOpen = !arrangeOpen;
     widthOpen = moveOpen = colorOpen = fillOpen = false;
+  }
+
+  // Links from the selection (links.ts): "Link…" opens the page picker
+  // (LinkPicker), which links the selection when a page or notebook is picked.
+  const link = $derived(lassoManager.selectionLink);
+  const linkOffer = $derived(linkMenuOffer({ canLink: lassoManager.canLink, link, viewOnly }));
+  function openLinkPicker() {
+    overlayManager.push(LINK_PAGE_PICKER);
   }
 
   // Moving the selection to another page (see movePage.ts).
@@ -471,6 +486,42 @@
     >
       <IconFileArrowRight />
     </button>
+    {#if linkOffer.link || linkOffer.open}
+      {@render sep()}
+      {#if link}
+        <button
+          class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => followLink(link)}
+          aria-label="Open link"
+          title="Open “{link.label}”"
+        >
+          <IconExternalLink />
+        </button>
+      {/if}
+      {#if linkOffer.link}
+        <button
+          class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={openLinkPicker}
+          aria-label="Link…"
+          title={link ? "Change the link to another page or notebook" : "Link to a page or notebook"}
+        >
+          <IconLink />
+        </button>
+      {/if}
+      {#if linkOffer.remove}
+        <button
+          class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => lassoManager.unlinkSelection()}
+          aria-label="Remove link"
+          title="Remove link (the ink stays)"
+        >
+          <IconLinkOff />
+        </button>
+      {/if}
+    {/if}
     {@render sep()}
     <!-- What the corner handles do with line widths and font sizes. -->
     <button

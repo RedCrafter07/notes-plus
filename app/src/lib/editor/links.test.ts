@@ -14,13 +14,20 @@ import {
   absolutizeLinks,
   badgeAnchor,
   blockLink,
+  canCarryLink,
+  deletedPageNotice,
   linkGroups,
   linkLabel,
+  linkMenuOffer,
+  linkTargetFor,
   mergeBacklinks,
+  newBlockLink,
   noteBacklinks,
   relativizeLinks,
   relinkCopies,
   resolveLink,
+  sharedLink,
+  unlinkGroup,
   withLink,
   withoutLink,
   type LinkCtx,
@@ -426,4 +433,115 @@ describe("block transforms keep the link", () => {
     it(`${name} keeps the link of ink, text and images`, () => {
       for (const b of sources) expect(blockLink(run(b))).toEqual(l);
     });
+});
+
+describe("newBlockLink", () => {
+  it("keeps the id and label, and leaves out the fields a target does not name", () => {
+    expect(newBlockLink({ label: "Notes · Page 2", note: "n1", page: "p2" }, "g")).toEqual({
+      id: "g",
+      label: "Notes · Page 2",
+      note: "n1",
+      page: "p2",
+    });
+    const whole = newBlockLink({ label: "Notes" }, "g");
+    expect(whole).toEqual({ id: "g", label: "Notes" });
+    expect("note" in whole).toBe(false);
+    expect("page" in whole).toBe(false);
+  });
+});
+
+describe("linkTargetFor", () => {
+  it("names no note for the open note, so the link stays with its copies", () => {
+    expect(linkTargetFor({ noteId: "me", title: "Maths", pageId: "p1", pageNumber: 3 }, "me")).toEqual({
+      note: undefined,
+      page: "p1",
+      label: "Maths · Page 3",
+    });
+  });
+
+  it("names another note, and its page, and leaves the page out for a whole notebook", () => {
+    expect(linkTargetFor({ noteId: "other", title: "Physics", pageId: "p9", pageNumber: 1 }, "me")).toEqual({
+      note: "other",
+      page: "p9",
+      label: "Physics · Page 1",
+    });
+    expect(linkTargetFor({ noteId: "other", title: "Physics" }, "me")).toEqual({
+      note: "other",
+      page: undefined,
+      label: "Physics",
+    });
+  });
+
+  it("labels an untitled note \"Untitled\", and trims the title", () => {
+    expect(linkTargetFor({ noteId: "x", title: "  " }, "me").label).toBe("Untitled");
+    expect(linkTargetFor({ noteId: "x", title: " Ideas " }, "me").label).toBe("Ideas");
+  });
+});
+
+describe("sharedLink", () => {
+  it("is the link when every linkable block has the same group", () => {
+    const l = link("g1");
+    expect(sharedLink([stroke("a", 0, { link: l }), text("b", 50, { link: l })])).toEqual(l);
+  });
+
+  it("is null when a linkable block has no link, or two groups are selected", () => {
+    expect(sharedLink([stroke("a", 0, { link: link("g1") }), stroke("b", 50)])).toBeNull();
+    expect(sharedLink([stroke("a", 0, { link: link("g1") }), stroke("b", 50, { link: link("g2") })])).toBeNull();
+  });
+
+  it("ignores tape, and is null when nothing selected can carry a link", () => {
+    expect(sharedLink([tape("t"), stroke("a", 0, { link: link("g1") })])).toEqual(link("g1"));
+    expect(sharedLink([tape("t")])).toBeNull();
+    expect(sharedLink([])).toBeNull();
+  });
+});
+
+describe("canCarryLink", () => {
+  it("is true for ink, text and images only", () => {
+    expect(canCarryLink(stroke("a", 0))).toBe(true);
+    expect(canCarryLink(text("b", 0))).toBe(true);
+    expect(canCarryLink(image("c", 0))).toBe(true);
+    expect(canCarryLink(tape("t"))).toBe(false);
+  });
+});
+
+describe("linkMenuOffer", () => {
+  it("offers Link… only for something that can carry a link, in an editable tab", () => {
+    expect(linkMenuOffer({ canLink: true, link: null, viewOnly: false })).toEqual({ link: true, open: false, remove: false });
+    expect(linkMenuOffer({ canLink: false, link: null, viewOnly: false }).link).toBe(false);
+    expect(linkMenuOffer({ canLink: true, link: null, viewOnly: true }).link).toBe(false);
+  });
+
+  it("offers Open link for a shared link, also in a view-only tab, but Remove link only when editable", () => {
+    expect(linkMenuOffer({ canLink: true, link: link("g"), viewOnly: false })).toEqual({ link: true, open: true, remove: true });
+    expect(linkMenuOffer({ canLink: true, link: link("g"), viewOnly: true })).toEqual({ link: false, open: true, remove: false });
+  });
+});
+
+describe("unlinkGroup", () => {
+  it("removes the link of one group, with new ids, and leaves the other blocks", () => {
+    const blocks = [stroke("a", 0, { link: link("g1") }), stroke("b", 50, { link: link("g2") }), tape("t")];
+    const out = unlinkGroup(blocks, "g1");
+    expect(out[0].id).not.toBe("a");
+    expect(blockLink(out[0])).toBeNull();
+    expect(out[1]).toBe(blocks[1]);
+    expect(out[2]).toBe(blocks[2]);
+  });
+
+  it("returns the same array when no block has the group", () => {
+    const blocks = [stroke("a", 0)];
+    expect(unlinkGroup(blocks, "g1")).toBe(blocks);
+  });
+});
+
+describe("deletedPageNotice", () => {
+  it("says nothing when no page was named or the page is there", () => {
+    expect(deletedPageNotice("tab", undefined, false)).toBeNull();
+    expect(deletedPageNotice("tab", "p1", true)).toBeNull();
+  });
+
+  it("says the page was deleted, and where the notebook is", () => {
+    expect(deletedPageNotice("here", "p1", false)).toBe("The linked page was deleted, so the notebook stays where it is.");
+    expect(deletedPageNotice("file", "p1", false)).toBe("The linked page was deleted, so the notebook opened where it was left.");
+  });
 });

@@ -1,7 +1,10 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { fsStore, loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { deletedPageNotice, resolveLink, unlinkGroup, type LinkCtx } from "#lib/editor/links.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
@@ -9,7 +12,7 @@ import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { libraryDialog } from "#lib/library/actions.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { commands } from "#lib/platform/index.ts";
-import type { JotPageRef, OpenData } from "#lib/tauri/bindings.ts";
+import type { BlockLink, JotPageRef, OpenData } from "#lib/tauri/bindings.ts";
 
 /** A new notebook, in `folder` if given (the file browser's "New notebook here"). */
 export async function newNote(folder?: string | null) {
@@ -82,6 +85,8 @@ export async function openAtPage(path: string, page?: number | null) {
 function showPageById(pageId: string): boolean {
   const index = (tabManager.tab?.note.content.pages ?? []).findIndex((p) => p.id === pageId);
   if (index === -1) return false;
+  // A selection belongs to its page, or it stays drawn over the new one.
+  if (index !== contentManager.currentPage) lassoManager.reset();
   contentManager.currentPage = index;
   return true;
 }
@@ -116,4 +121,70 @@ export async function openJotRef(ref: JotPageRef) {
   if (pages.length > 0) {
     contentManager.currentPage = Math.max(0, Math.min(pages.length - 1, ref.page_number - 1));
   }
+}
+
+/** What the library and the open tabs hold now, for resolving a link. */
+function linkContext(): LinkCtx {
+  const cur = tabManager.tab;
+  return {
+    noteId: cur?.note.meta.id ?? "",
+    tabs: tabManager.tabs.map((t, index) => ({ index, noteId: t.note.meta.id, path: t.path })),
+    files: fsStore.store.allFiles.map((f) => ({ id: f.id ?? "", path: f.path, edited_at: f.edited_at })),
+  };
+}
+
+/** Makes page `pageId` current in the active tab, or warns that it was deleted. */
+function showLinkedPage(kind: "here" | "tab" | "file", pageId?: string) {
+  if (!pageId) return;
+  const found = showPageById(pageId);
+  const message = deletedPageNotice(kind, pageId, found);
+  if (message) popupManager.add({ type: "warning", message });
+}
+
+/**
+ * Goes where `link` points. The note here: its page. A note open in another
+ * tab of this window: that tab, at its page. A library note open in another
+ * window: that window is focused and shows the page. Any other library note
+ * is opened. A note that is not in the library is looked for once more after
+ * a library reload; if it is still gone, a warning offers to remove the link.
+ */
+export async function followLink(link: BlockLink) {
+  let resolved = resolveLink(link, linkContext());
+  if (resolved.kind === "missing") {
+    await loadNotebooks();
+    resolved = resolveLink(link, linkContext());
+  }
+  switch (resolved.kind) {
+    case "here":
+      showLinkedPage("here", resolved.pageId);
+      return;
+    case "tab":
+      switchTab(resolved.tab);
+      showLinkedPage("tab", resolved.pageId);
+      return;
+    case "file": {
+      if (await commands.focusFileWindow(resolved.path, resolved.pageId ?? null)) return;
+      openNotes(await commands.openNotes([resolved.path]));
+      if (tabManager.tab?.path === resolved.path) showLinkedPage("file", resolved.pageId);
+      return;
+    }
+    case "missing":
+      popupManager.add({
+        type: "warning",
+        message: `“${link.label}” is not in the library any more.`,
+        action: { label: "Remove link", onClick: () => removeLinkGroup(link.id) },
+      });
+  }
+}
+
+/** Removes the link group `linkId` from the open note's current page, as one undo step. */
+export function removeLinkGroup(linkId: string) {
+  tabManager.transact("Remove link", () => {
+    for (const layer of contentManager.layers) {
+      const blocks = unlinkGroup(layer.blocks, linkId);
+      if (blocks !== layer.blocks) layer.blocks = blocks;
+    }
+  });
+  // The selection held the old blocks, so it would point at nothing now.
+  if (lassoManager.selectionLink?.id === linkId) lassoManager.reset();
 }

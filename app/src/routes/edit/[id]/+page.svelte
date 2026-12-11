@@ -10,6 +10,7 @@
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import { canvasController } from "#lib/editor/canvasController.svelte.ts";
   import LassoMenu from "#lib/editor/LassoMenu.svelte";
+  import LinkPicker from "#lib/components/LinkPicker.svelte";
   import Toolbar from "#lib/editor/Toolbar.svelte";
   import ViewControls from "#lib/editor/ViewControls.svelte";
   import Paper from "#lib/editor/Paper.svelte";
@@ -268,6 +269,7 @@
   </button>
 {/if}
 <PdfImportDialog />
+<LinkPicker />
 {#if !collabManager.isViewOnlyTab(tabManager.tab)}
   <ZoomWritingBox part="strip" />
 {:else}

@@ -5,10 +5,11 @@
 
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { IconArrowLeft, IconBook, IconSearch } from "@tabler/icons-svelte";
+  import { IconArrowLeft, IconBook, IconLink, IconSearch } from "@tabler/icons-svelte";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import type { Tab } from "#lib/state/tab.svelte.ts";
   import { sessionAssets, type Assets } from "#lib/editor/assets.ts";
   import { commands } from "#lib/platform/index.ts";
   import type { JotPageRef, Page } from "#lib/tauri/bindings.ts";
@@ -20,6 +21,8 @@
    * Picks the page a jot note points to: a notebook first, then one of its
    * pages by thumbnail. A notebook that is not open is read just for this
    * (`peekNote`, which leaves the recent list alone) and let go on leaving.
+   * The same picker picks a link target (LinkPicker): `here` lists the note
+   * open in this tab first, saved or not, and `onPickNote` links a whole notebook.
    *
    * Keys: arrows move between the thumbnails; Enter picks; Escape goes back
    * from a notebook's pages to the notebooks, and from the notebooks closes
@@ -29,13 +32,24 @@
   let {
     current,
     onPick,
+    onPickNote,
+    heading = "Link a page",
+    here = false,
+    overlay = JOT_PAGE_PICKER,
   }: {
     /** The jot's page so far: its notebook opens straight away. */
     current?: JotPageRef | null;
     onPick: (ref: JotPageRef) => void;
+    /** Given a notebook, from its page view: links the notebook as a whole. */
+    onPickNote?: (note: { path: string; note_id: string; note_title: string }) => void;
+    heading?: string;
+    /** List the note open in this tab first, as "This notebook". */
+    here?: boolean;
+    /** The `overlayManager` name it shows under. */
+    overlay?: string;
   } = $props();
 
-  const visible = $derived(overlayManager.open === JOT_PAGE_PICKER);
+  const visible = $derived(overlayManager.open === overlay);
 
   interface Notebook {
     path: string;
@@ -43,6 +57,8 @@
     folder: string | null;
     preview: string | null;
     open: boolean;
+    /** The note open in this tab (listed as "This notebook"). */
+    here?: boolean;
   }
 
   interface Chosen {
@@ -65,13 +81,18 @@
   let opener: HTMLElement | null = null;
 
   const notebooks = $derived.by((): Notebook[] => {
+    const cur = tabManager.tab;
     const open = new Set(tabManager.tabs.map((t) => t.path).filter(Boolean));
     const list = fsStore.store.allFiles
+      .filter((f) => !(here && f.path === cur?.path))
       .map((f) => ({ path: f.path, title: f.title || "Untitled", folder: f.folder, preview: f.preview, open: open.has(f.path), edited: f.edited_at }))
       // Open notebooks first, then the most recently edited.
       .sort((a, b) => Number(b.open) - Number(a.open) || b.edited.localeCompare(a.edited));
     const q = query.trim().toLowerCase();
-    return q ? list.filter((n) => `${n.title} ${n.folder ?? ""}`.toLowerCase().includes(q)) : list;
+    const matches = q ? list.filter((n) => `${n.title} ${n.folder ?? ""}`.toLowerCase().includes(q)) : list;
+    // A search finds it by "This notebook" or by its title.
+    if (!here || !cur || !`this notebook ${cur.note.meta.title}`.toLowerCase().includes(q)) return matches;
+    return [{ path: cur.path ?? "", title: "This notebook", folder: null, preview: null, open: true, here: true }, ...matches];
   });
 
   function release() {
@@ -86,20 +107,26 @@
       pageGrid?.querySelector<HTMLElement>("[data-cell]"))?.focus();
   }
 
-  async function choose(n: { path: string; title: string }) {
+  /** Shows the pages of a notebook open in this window (saved or not). */
+  function showOpen(tab: Tab, title: string) {
+    chosen = {
+      path: tab.path ?? "",
+      title: tab.note.meta.title || title,
+      noteId: tab.note.meta.id,
+      pages: tab.note.content.pages,
+      assets: sessionAssets(tab.assets),
+    };
+    void focusPages();
+  }
+
+  async function choose(n: { path: string; title: string; here?: boolean }) {
     if (loading) return;
-    const tab = tabManager.tabs.find((t) => t.path === n.path);
-    if (tab) {
-      chosen = {
-        path: n.path,
-        title: tab.note.meta.title || n.title,
-        noteId: tab.note.meta.id,
-        pages: tab.note.content.pages,
-        assets: sessionAssets(tab.assets),
-      };
-      void focusPages();
+    if (n.here) {
+      if (tabManager.tab) showOpen(tabManager.tab, n.title);
       return;
     }
+    const tab = tabManager.tabs.find((t) => t.path === n.path);
+    if (tab) return showOpen(tab, n.title);
     loading = true;
     try {
       const data = await commands.peekNote(n.path);
@@ -132,6 +159,13 @@
     close();
   }
 
+  /** Links the notebook being viewed as a whole, then closes. */
+  function linkNotebook() {
+    if (!chosen) return;
+    onPickNote?.({ path: chosen.path, note_id: chosen.noteId, note_title: chosen.title });
+    close();
+  }
+
   /** Back from a notebook's pages to the list of notebooks. */
   async function back() {
     release();
@@ -147,7 +181,7 @@
   }
 
   function close() {
-    if (overlayManager.open === JOT_PAGE_PICKER) overlayManager.close();
+    if (overlayManager.open === overlay) overlayManager.close();
   }
 
   // Opening starts at the jot's notebook, if it has one; closing lets go and
@@ -176,19 +210,31 @@
   }
 </script>
 
-<Overlay title={chosen ? chosen.title : "Link a page"} closeCb={close} {visible}>
+<Overlay title={chosen ? chosen.title : heading} closeCb={close} {visible}>
   {#if chosen}
     {@const c = chosen}
     <!-- Escape here goes back to the notebooks (contentKey), so it must not reach the window. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="contents" onkeydown={contentKey}>
-      <button
-        type="button"
-        class="self-start shrink-0 flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        onclick={back}
-      >
-        <IconArrowLeft size={18} /> All notebooks
-      </button>
+      <div class="flex flex-row flex-wrap items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          class="flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          onclick={back}
+        >
+          <IconArrowLeft size={18} /> All notebooks
+        </button>
+        {#if onPickNote}
+          <button
+            type="button"
+            class="flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title="Link to the notebook as a whole, not one page"
+            onclick={linkNotebook}
+          >
+            <IconLink size={18} /> Link the notebook
+          </button>
+        {/if}
+      </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div bind:this={pageGrid} class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3" onkeydown={gridArrowKey}>
         {#each c.pages as page, i (page.id)}
@@ -229,7 +275,7 @@
           class="flex-1 min-w-0 h-full bg-transparent text-base focus:outline-none"
           placeholder="Search notebooks"
           onkeydown={(e) => {
-            if (e.key === "Enter" && notebooks[0]) choose(notebooks[0]);
+            if (e.key === "Enter" && notebooks[0]) void choose(notebooks[0]);
             else if (e.key === "ArrowDown") {
               e.preventDefault();
               notebookGrid?.querySelector<HTMLElement>("[data-cell]")?.focus();
@@ -251,7 +297,7 @@
           data-cell
           class="flex flex-col gap-1.5 p-1.5 rounded-xl text-left hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           disabled={loading}
-          onclick={() => choose(n)}
+          onclick={() => void choose(n)}
         >
           <div class="w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
             {#if n.preview}

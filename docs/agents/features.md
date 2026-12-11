@@ -174,7 +174,7 @@ share `link.id` and form one group. `editor/links.ts` (tested) has the pure
 parts: `linkGroups` reads the visible content layers and caches the linked
 blocks per `blocks` array, with the bounds read each time (a text box's
 bounds change when its font loads), and `resolveLink` decides where a link
-leads. The badges and the Links panel that use them are not built yet.
+leads. The on-page badges and the Links panel are not built yet.
 
 A link to this note has no `note`, so a duplicate, a saved or embedded copy
 of the note still points into the copy it lives in. A link to another note
@@ -182,6 +182,21 @@ stores its `Meta.id` and a page id, never a path. The label is a snapshot
 shown only when the target is gone. `noteBacklinks` and `mergeBacklinks`
 follow `common/src/io/links.rs`: an open note's rows, merged over the
 indexed ones.
+
+The lasso menu makes and follows them. "Link…" opens `LinkPicker.svelte`
+(the `JotPagePicker` with a heading, "This notebook" listed first and a
+"Link the notebook" button) and gives every linkable block of the selection
+(ink, text, images, not tape or formulas) one new group with `linkSelection`,
+as one undo step. The selection stays on the same blocks. "Open link" and
+"Remove link" show when the whole selection shares one group (`sharedLink`).
+Removing keeps the ink. `linkMenuOffer` decides what shows: no "Link…" in a
+view-only tab, and no "Remove link" there either. `followLink`
+(`util/notes.svelte.ts`) goes where `resolveLink` says: this note's page, a
+tab of this window, a library note open in another window (its
+`focusFileWindow` shows the page), or a library note, opened. A note that is
+not in the library is looked up again after a library reload; if it is still
+gone, a warning offers "Remove link" (`removeLinkGroup`, one undo step on the
+current page). A page that was deleted gives `deletedPageNotice`.
 
 Copies keep links. A copy or paste out of a note names it on the copy's
 links to "this note" (`absolutizeLinks`, `absolutizePage`). A paste into
