@@ -1,5 +1,6 @@
-import type { Page } from "#lib/tauri/bindings.ts";
+import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { blockAsset, cloneBlock } from "./blocks";
+import { absolutizeLinks, relativizeLinks, relinkCopies } from "./links";
 
 /** The attachment ids the pages use. */
 export function pageAssets(pages: Page[]): string[] {
@@ -15,15 +16,48 @@ export function pageAssets(pages: Page[]): string[] {
   return [...ids];
 }
 
-/** A copy with fresh ids for its layers, blocks and regions (insertPages gives the page its own). */
-export function freshCopy(page: Page): Page {
+/** `page` with each layer's blocks mapped by `f`; everything else is shared. */
+function mapBlocks(page: Page, f: (blocks: Block[]) => Block[]): Page {
+  return { ...page, layers: page.layers.map((l) => ({ ...l, blocks: f(l.blocks) })) };
+}
+
+/** A copy taken from note `noteId`: its links to "this note" name that note (see `absolutizeLinks`). */
+export function absolutizePage(page: Page, noteId: string): Page {
+  return mapBlocks(page, (blocks) => absolutizeLinks(blocks, noteId));
+}
+
+/** A copy pasted into note `noteId`: links that name it point back to "this note" (see `relativizeLinks`). */
+export function relativizePage(page: Page, noteId: string): Page {
+  return mapBlocks(page, (blocks) => relativizeLinks(blocks, noteId));
+}
+
+/**
+ * A copy with fresh ids for its layers, blocks and regions (insertPages gives
+ * the page its own id). Link groups get fresh ids too, through `fresh`: pass
+ * one map to several pages' copies to keep a group together across them.
+ */
+export function freshCopy(page: Page, fresh = new Map<string, string>()): Page {
   return {
     ...page,
     layers: page.layers.map((l) => ({
       ...l,
       id: crypto.randomUUID(),
-      blocks: l.blocks.map(cloneBlock),
+      blocks: relinkCopies(l.blocks.map(cloneBlock), fresh),
     })),
     regions: page.regions.map((r) => ({ ...r, id: crypto.randomUUID() })),
   };
+}
+
+/**
+ * The page ids a paste keeps. A cut page keeps its id when the note has no
+ * page with it, so links that point at the page work again. Any other copy
+ * gets a new id, and so does a cut page whose id the note already has (a
+ * second paste). Pass `idsInNote` read just before the paste.
+ */
+export function keptPageIds(
+  pages: Page[],
+  { cut, idsInNote }: { cut: boolean; idsInNote: ReadonlySet<string> },
+): Set<string> {
+  if (!cut) return new Set();
+  return new Set(pages.map((p) => p.id).filter((id) => !idsInNote.has(id)));
 }

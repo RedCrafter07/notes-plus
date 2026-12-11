@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "#lib/tauri/bindings.ts";
-import { freshCopy, pageAssets } from "./pageCopy";
+import { absolutizePage, freshCopy, keptPageIds, pageAssets, relativizePage } from "./pageCopy";
+import { blockLink } from "./links";
 
 const page: Page = {
   id: "p",
@@ -66,5 +67,72 @@ describe("copying a page with tape", () => {
   it("leaves the original page's tape with its card", () => {
     freshCopy(tapePage);
     expect(tapePage.layers[0].blocks[0]).toMatchObject({ id: "k", card_id: "card-1" });
+  });
+});
+
+const linked = (id: string, group: string, note?: string) =>
+  ({
+    type: "Text",
+    id,
+    x: 0,
+    y: 0,
+    width: 10,
+    text: "link",
+    font_size: 16,
+    color: "#000",
+    link: { id: group, label: "Target", ...(note ? { note } : {}) },
+  }) as const;
+
+const linkedPage = (id: string, blocks: Page["layers"][number]["blocks"]): Page => ({
+  ...page,
+  id,
+  layers: [{ ...page.layers[0], blocks }],
+});
+
+describe("links on copied pages", () => {
+  const source = linkedPage("p1", [linked("a", "g"), linked("b", "g", "other"), linked("c", "h")]);
+
+  it("name the source note for links to this note, and keep other links", () => {
+    const got = absolutizePage(source, "src").layers[0].blocks;
+    expect(got.map((b) => blockLink(b)?.note)).toEqual(["src", "other", "src"]);
+    expect(got[0].id).toBe("a");
+  });
+
+  it("point links back at this note when pasted into it", () => {
+    const absolute = absolutizePage(source, "src");
+    const got = relativizePage(absolute, "src").layers[0].blocks;
+    expect(got.map((b) => blockLink(b)?.note)).toEqual([undefined, "other", undefined]);
+  });
+
+  it("give a copy's link groups fresh ids, one per old group, across pages", () => {
+    const fresh = new Map<string, string>();
+    const one = freshCopy(source, fresh).layers[0].blocks.map((b) => blockLink(b)?.id);
+    const two = freshCopy(linkedPage("p2", [linked("d", "g")]), fresh).layers[0].blocks.map((b) => blockLink(b)?.id);
+    expect(one[0]).toBe(one[1]);
+    expect(one[0]).not.toBe("g");
+    expect(two[0]).toBe(one[0]);
+    expect(one[2]).not.toBe(one[0]);
+  });
+
+  it("keeps the links of a copy", () => {
+    const got = freshCopy(source).layers[0].blocks.map((b) => blockLink(b)?.id);
+    expect(got[2]).toBeDefined();
+    expect(got.every((id) => id !== undefined)).toBe(true);
+  });
+});
+
+describe("keeping page ids on paste", () => {
+  const pages = [linkedPage("p1", []), linkedPage("p2", [])];
+
+  it("keeps a cut page's id when the note has no page with it", () => {
+    expect([...keptPageIds(pages, { cut: true, idsInNote: new Set(["p9"]) })]).toEqual(["p1", "p2"]);
+  });
+
+  it("keeps only the ids the note lacks", () => {
+    expect([...keptPageIds(pages, { cut: true, idsInNote: new Set(["p2"]) })]).toEqual(["p1"]);
+  });
+
+  it("gives a copy, not a cut, new ids", () => {
+    expect(keptPageIds(pages, { cut: false, idsInNote: new Set() }).size).toBe(0);
   });
 });

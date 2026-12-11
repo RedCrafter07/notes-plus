@@ -1,4 +1,5 @@
 import { blockAsset, pasteBlock } from "#lib/editor/blocks.ts";
+import { absolutizeLinks, relativizeLinks, relinkCopies } from "#lib/editor/links.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { selectionFromIds, selectionIds } from "#lib/editor/tools/lasso.ts";
@@ -52,7 +53,8 @@ class BlockClipboard {
     }
     if (this.#session) commands.closeAssetSession(this.#session);
     this.#session = session;
-    this.blocks = blocks;
+    // A link to this note names it, so it still points here when pasted elsewhere.
+    this.blocks = absolutizeLinks(blocks, tab.note.meta.id);
     this.#from = { note: tab.note.meta.id, page: contentManager.page.id };
     this.#pastes = 0;
     this.#cut = false;
@@ -91,7 +93,10 @@ class BlockClipboard {
     const d = here ? OFFSET * ++this.#pastes : 0;
     // Read before the paste: a tape pasted now is in the note, so a second paste gets its own card.
     const cardIdsInNote = tapeCardIds(contentManager.pages);
-    const copies = blocks.map((b) => pasteBlock(b, d, d, { cut: this.#cut, cardIdsInNote }));
+    // Links that name this note point back to "this note"; each paste is its own group.
+    const copies = relinkCopies(
+      relativizeLinks(blocks, tab.note.meta.id).map((b) => pasteBlock(b, d, d, { cut: this.#cut, cardIdsInNote })),
+    );
 
     tabManager.transact("Paste", () => {
       const l = contentManager.layers[contentManager.activeLayer];

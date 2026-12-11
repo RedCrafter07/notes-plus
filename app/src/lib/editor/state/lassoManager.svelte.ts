@@ -30,6 +30,7 @@ import {
   translateBlock,
 } from "../blocks";
 import { applyImageCrop } from "../crop";
+import { relinkCopies } from "../links";
 import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
 
@@ -208,6 +209,8 @@ export class LassoManager {
 
     tabManager.transact("Duplicate", () => {
       const next: LassoSelection = {};
+      // One map for every layer: a link group over two layers stays one group.
+      const fresh = new Map<string, string>();
 
       for (const layerId of this.selectedLayers) {
         const layer = contentManager.layers.find((l) => l.id === layerId);
@@ -221,8 +224,9 @@ export class LassoManager {
         if (last === -1) continue;
 
         // Offset the copies so they are visibly separate from the originals.
-        const copies = this.selection![layerId].map((s) =>
-          translateBlock(cloneBlock(s.block), 16, 16),
+        const copies = relinkCopies(
+          this.selection![layerId].map((s) => translateBlock(cloneBlock(s.block), 16, 16)),
+          fresh,
         );
         layer.blocks = [
           ...layer.blocks.slice(0, last + 1),

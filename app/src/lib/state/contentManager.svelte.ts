@@ -110,24 +110,30 @@ class ContentManager {
   /**
    * Inserts ready-made pages (e.g. from a PDF) at index `at` (default: the
    * end) and opens the first of them. They join the section of the page
-   * before them. One undo step.
+   * before them. One undo step. A page keeps its id only if it is in `keepIds`
+   * (a cut page pasted back, see `keptPageIds`); the others get new ones.
    */
-  public insertPages(newPages: Page[], at = this.pages.length, label = "Insert pages") {
+  public insertPages(
+    newPages: Page[],
+    at = this.pages.length,
+    label = "Insert pages",
+    keepIds: ReadonlySet<string> = new Set(),
+  ) {
     if (newPages.length === 0) return;
     const section = $state.snapshot(this.pages[at - 1]?.section) ?? null;
     tabManager.transact(label, () => {
       const pages = this.pages.slice();
-      pages.splice(at, 0, ...newPages.map((p) => ({ ...p, id: crypto.randomUUID(), section })));
+      pages.splice(at, 0, ...newPages.map((p) => ({ ...p, id: keepIds.has(p.id) ? p.id : crypto.randomUUID(), section })));
       this.pages = pages;
       this.currentPage = at;
     });
   }
 
   /** A copy of a page with fresh ids (pages, layers and blocks must stay unique). */
-  #copyOf(src: Page): Page {
-    // `freshCopy` renews the layer, block and region ids (and a tape's card).
+  #copyOf(src: Page, fresh?: Map<string, string>): Page {
+    // `freshCopy` renews the layer, block and region ids (and a tape's card and link groups).
     return {
-      ...freshCopy($state.snapshot(src)),
+      ...freshCopy($state.snapshot(src), fresh),
       id: crypto.randomUUID(),
       name: `${src.name} (copy)`,
       created_at: Date.now(),
@@ -212,7 +218,8 @@ class ContentManager {
     const sorted = [...indices].sort((a, b) => a - b);
     if (sorted.length === 0) return;
     this.restructure(sorted.length === 1 ? "Duplicate page" : "Duplicate pages", (pages) => {
-      const copies = sorted.map((i) => this.#copyOf(pages[i]));
+      const fresh = new Map<string, string>();
+      const copies = sorted.map((i) => this.#copyOf(pages[i], fresh));
       const out = pages.slice();
       out.splice(sorted.at(-1)! + 1, 0, ...copies);
       return out;

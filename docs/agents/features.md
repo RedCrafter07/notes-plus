@@ -165,3 +165,30 @@ carries the tape blocks, but never the study progress, the folder or tags. The "
 regions" switches under "Embed editable notebook" apply `withoutPrivate`
 (`library/share.ts`, also used by the share dialog) and default to off, as
 the share dialog does.
+
+## Links
+
+A link is an optional `link` (`BlockLink`: `id`, `note?`, `page?`, `label`)
+on ink, text boxes and images (format v11). The blocks linked in one action
+share `link.id` and form one group. `editor/links.ts` (tested) has the pure
+parts: `linkGroups` reads the visible content layers and caches the linked
+blocks per `blocks` array, with the bounds read each time (a text box's
+bounds change when its font loads), and `resolveLink` decides where a link
+leads. The badges and the Links panel that use them are not built yet.
+
+A link to this note has no `note`, so a duplicate, a saved or embedded copy
+of the note still points into the copy it lives in. A link to another note
+stores its `Meta.id` and a page id, never a path. The label is a snapshot
+shown only when the target is gone. `noteBacklinks` and `mergeBacklinks`
+follow `common/src/io/links.rs`: an open note's rows, merged over the
+indexed ones.
+
+Copies keep links. A copy or paste out of a note names it on the copy's
+links to "this note" (`absolutizeLinks`, `absolutizePage`). A paste into
+that note drops the name again (`relativizeLinks`, `relativizePage`), and
+every copy gets new group ids (`relinkCopies`, one map per paste, so a
+group over several layers or pages stays one). Duplicate uses the same
+relink. A cut page is pasted back with its id when the note has no page
+with it (`keptPageIds`), so links to it work again; a copy, or a second
+paste of the cut, gets a new id. Block transforms keep `link` because they
+spread the block, and `links.test.ts` checks each one.

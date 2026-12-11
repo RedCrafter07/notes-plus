@@ -1,4 +1,4 @@
-import { freshCopy, pageAssets } from "#lib/editor/pageCopy.ts";
+import { absolutizePage, freshCopy, keptPageIds, pageAssets, relativizePage } from "#lib/editor/pageCopy.ts";
 import { commands } from "#lib/platform/index.ts";
 import type { Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
@@ -21,6 +21,8 @@ class PageClipboard {
   /** Title of the note they came from. */
   source = $state("");
   #session: string | undefined;
+  /** The pages came from a cut: the first paste keeps their ids (see `keptPageIds`). */
+  #cut = false;
 
   /** Puts the pages at `indices` of the open note on the clipboard. */
   async copy(indices: number[], quiet = false): Promise<boolean> {
@@ -41,8 +43,10 @@ class PageClipboard {
     }
     if (this.#session) commands.closeAssetSession(this.#session);
     this.#session = session;
-    this.pages = pages;
+    // Links to this note name it, so they still point here once pasted elsewhere.
+    this.pages = pages.map((p) => absolutizePage(p, tab.note.meta.id));
     this.source = tab.note.meta.title;
+    this.#cut = false;
     if (!quiet) popupManager.add({ type: "success", message: `${plural(pages.length)} copied` });
     return true;
   }
@@ -53,6 +57,7 @@ class PageClipboard {
     if (!(await this.copy(indices, true))) return;
     // The note may have been switched while the attachments were copied.
     if (tabManager.tab !== tab) return;
+    this.#cut = true;
     contentManager.deletePages(indices, indices.length === 1 ? "Cut page" : "Cut pages");
     popupManager.add({ type: "success", message: `${plural(indices.length)} cut: paste ${indices.length === 1 ? "it" : "them"} where it belongs` });
   }
@@ -65,7 +70,13 @@ class PageClipboard {
     const ids = pageAssets(pages);
     if (ids.length && this.#session && !(await commands.copyAssets(this.#session, tab.assets, ids))) return;
     if (tabManager.tab !== tab) return;
-    contentManager.insertPages(pages.map(freshCopy), at, pages.length === 1 ? "Paste page" : "Paste pages");
+    // Read after the awaits, right before the insert: the ids the note has now.
+    const keep = keptPageIds(pages, { cut: this.#cut, idsInNote: new Set(contentManager.pages.map((p) => p.id)) });
+    const fresh = new Map<string, string>();
+    const copies = pages.map((p) => freshCopy(relativizePage(p, tab.note.meta.id), fresh));
+    contentManager.insertPages(copies, at, pages.length === 1 ? "Paste page" : "Paste pages", keep);
+    // A cut is pasted back once; a second paste of it is a copy.
+    this.#cut = false;
   }
 }
 
