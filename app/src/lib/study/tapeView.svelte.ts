@@ -9,40 +9,53 @@ import { SvelteSet } from "svelte/reactivity";
 const revealed = new WeakMap<object, SvelteSet<string>>();
 
 /*
- * Created on first read, not only on write: a $derived that read a tab with
- * nothing revealed yet must still hear the first reveal.
+ * Bumped when a tab first gets its set. A read of a tab with nothing revealed
+ * yet subscribes to this instead of creating the set: a set created inside a
+ * $derived is not tracked by that derived, which then missed the first reveal
+ * (the first tape of a tab stayed covered in the overlay).
  */
-function setFor(tab: object): SvelteSet<string> {
+let created = $state(0);
+
+/** The tab's set, if it has one. Without one, the read depends on `created`. */
+function setFor(tab: object): SvelteSet<string> | undefined {
+  const set = revealed.get(tab);
+  if (!set) void created;
+  return set;
+}
+
+/** The tab's set, made on the first write. Writes happen in handlers and effects, never in a derived. */
+function writableSet(tab: object): SvelteSet<string> {
   let set = revealed.get(tab);
   if (!set) {
     set = new SvelteSet();
     revealed.set(tab, set);
+    created++;
   }
   return set;
 }
 
 export const tapeView = {
   isRevealed(tab: object | undefined, cardId: string): boolean {
-    return !!tab && setFor(tab).has(cardId);
+    return !!tab && !!setFor(tab)?.has(cardId);
   },
 
   toggle(tab: object, cardId: string) {
-    const set = setFor(tab);
+    const set = writableSet(tab);
     if (set.has(cardId)) set.delete(cardId);
     else set.add(cardId);
   },
 
   revealAll(tab: object, cardIds: Iterable<string>) {
-    const set = setFor(tab);
+    const set = writableSet(tab);
     for (const id of cardIds) set.add(id);
   },
 
   hideAll(tab: object) {
-    setFor(tab).clear();
+    revealed.get(tab)?.clear();
   },
 
   /** The revealed card ids, in the order they were revealed. */
   revealedIds(tab: object | undefined): string[] {
-    return tab ? [...setFor(tab)] : [];
+    return tab ? [...(setFor(tab) ?? [])] : [];
   },
 };

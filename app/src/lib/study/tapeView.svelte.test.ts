@@ -3,8 +3,8 @@ import { tapeView } from "./tapeView.svelte";
 
 /*
  * Reveal state is per tab and never saved. Whether a reader re-runs on a
- * reveal is Svelte's job and is not tested here: vitest runs Svelte's server
- * build, where effects do not run.
+ * reveal is tested in tapeView.reactive.svelte.test.ts, which runs in the
+ * client build where effects do run; this file runs the server build.
  */
 
 describe("tapeView", () => {

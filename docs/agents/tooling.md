@@ -22,6 +22,11 @@ mise run bump alpha     # version in package.json, tauri.conf.json, every crate'
                         # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
 ```
 
+`app/vitest.config.ts` has two projects. `*.reactive.svelte.test.ts` runs in
+Svelte's client build (`vitest.reactive-env.ts`), where `$derived` and
+`$effect` run, so a test of a reactive read goes there; every other test runs
+Svelte's server build, where effects do not run.
+
 `bun test` runs Bun's own test runner, not vitest; it happens to pass the
 same tests, but CI uses vitest, so use `bunx vitest run` (`bun run test`
 starts vitest in watch mode in a terminal). The plugins in `plugins/` are
