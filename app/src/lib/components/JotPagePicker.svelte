@@ -122,7 +122,8 @@
   async function choose(n: { path: string; title: string; here?: boolean }) {
     if (loading) return;
     if (n.here) {
-      if (tabManager.tab) showOpen(tabManager.tab, n.title);
+      // The row says "This notebook"; the chosen title is the note's own, or "Untitled" (not that label).
+      if (tabManager.tab) showOpen(tabManager.tab, "Untitled");
       return;
     }
     const tab = tabManager.tabs.find((t) => t.path === n.path);

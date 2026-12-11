@@ -105,6 +105,14 @@ export function unlinkGroup(blocks: Block[], linkId: string): Block[] {
 }
 
 /**
+ * Whether a place a warning was shown for is still the current one: the same
+ * tab, at the same page. A "Remove link" offered there acts only then.
+ */
+export function sameTabPage<T>(shown: { tab: T; page: number }, current: { tab: T; page: number }): boolean {
+  return shown.tab === current.tab && shown.page === current.page;
+}
+
+/**
  * The warning after following a link that names a page, when that page is not
  * in the note. A note that is the one open here stays where it is; another
  * note opens where it was left. `null` when the page is there or none was named.
@@ -185,13 +193,20 @@ export function relativizeLinks(blocks: Block[], targetNoteId: string): Block[] 
 
 /**
  * The link groups on the visible drawing layers: one per link id, with the
- * union of its blocks' bounds. Blocks on hidden layers are left out.
+ * union of its blocks' bounds. Blocks on hidden layers are left out. A block
+ * on a locked layer is kept (its badge shows) but marked `locked`: a menu
+ * cannot select or unlink it (`editableBlockIds`).
  */
 export interface LinkGroup {
   id: string;
   link: BlockLink;
   bounds: ContentBounds;
-  blocks: { layerId: string; blockId: string }[];
+  blocks: { layerId: string; blockId: string; locked: boolean }[];
+}
+
+/** The ids of a group's blocks that a menu may change: those on unlocked layers. */
+export function editableBlockIds(g: LinkGroup): string[] {
+  return g.blocks.filter((b) => !b.locked).map((b) => b.blockId);
 }
 
 /** The linked blocks of one layer, by link id. Cached per `blocks` array. */
@@ -232,7 +247,7 @@ export function linkGroups(layers: Layer[]): LinkGroup[] {
         groups.set(id, g);
       }
       for (const b of entry.blocks) {
-        g.blocks.push({ layerId: layer.id, blockId: b.id });
+        g.blocks.push({ layerId: layer.id, blockId: b.id, locked: layer.locked });
         const bb = blockBounds(b);
         if (bb) g.bounds = g.bounds ? unionBounds(g.bounds, bb) : bb;
       }
@@ -347,8 +362,14 @@ export function noteBacklinks(note: { meta: Meta; pages: Page[] }, path: string,
   const out: Backlink[] = [];
   if (!targetNoteId) return out;
   note.pages.forEach((page, page_index) => {
+    // One row per page the link goes to, after the note filter: `(no note, X)`
+    // and `(own id, X)` on one page are one link to X. As `backlinks` in Rust.
+    const seen = new Set<string | null>();
     for (const target of pageLinkTargets(page)) {
       if ((target.note ?? note.meta.id) !== targetNoteId) continue;
+      const targetPage = target.page ?? null;
+      if (seen.has(targetPage)) continue;
+      seen.add(targetPage);
       out.push({
         path,
         note_id: note.meta.id,
@@ -357,7 +378,7 @@ export function noteBacklinks(note: { meta: Meta; pages: Page[] }, path: string,
         page_id: page.id,
         page_index,
         page_name: page.name,
-        target_page: target.page ?? null,
+        target_page: targetPage,
       });
     }
   });

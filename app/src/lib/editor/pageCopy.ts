@@ -53,6 +53,15 @@ export function freshCopy(page: Page, fresh = new Map<string, string>(), cutInto
 }
 
 /**
+ * Whether a paste into note `targetNoteId` is the paste back of a cut made in
+ * note `cutFrom` (null for a copy). Only that paste keeps the cut pages' ids
+ * (`keptPageIds`) and tape progress; a paste into another note is a copy.
+ */
+export function isPasteBack(cutFrom: string | null, targetNoteId: string): boolean {
+  return cutFrom !== null && cutFrom === targetNoteId;
+}
+
+/**
  * The page ids a paste keeps. A cut page keeps its id when the note has no
  * page with it, so links that point at the page work again. Any other copy
  * gets a new id, and so does a cut page whose id the note already has (a

@@ -16,6 +16,7 @@ import {
   blockLink,
   canCarryLink,
   deletedPageNotice,
+  editableBlockIds,
   linkGroups,
   linkLabel,
   linkMenuOffer,
@@ -27,6 +28,7 @@ import {
   relativizeLinks,
   relinkCopies,
   resolveLink,
+  sameTabPage,
   sharedLink,
   unlinkGroup,
   withLink,
@@ -138,8 +140,8 @@ describe("linkGroups", () => {
     expect(group.id).toBe("g");
     expect(group.link).toEqual(link("g"));
     expect(group.blocks).toEqual([
-      { layerId: "a", blockId: "s1" },
-      { layerId: "b", blockId: "i1" },
+      { layerId: "a", blockId: "s1", locked: false },
+      { layerId: "b", blockId: "i1", locked: false },
     ]);
     const s = blockBounds(stroke("s1", 0))!;
     const i = blockBounds(image("i1", 300))!;
@@ -154,6 +156,24 @@ describe("linkGroups", () => {
       layer("shown", [stroke("s2", 0, { link: link("g") })]),
     ];
     expect(linkGroups(layers).map((g) => g.id)).toEqual(["g"]);
+  });
+
+  it("keeps the blocks of a locked layer in the group, marked locked, which menus leave alone", () => {
+    const layers = [
+      layer("open", [stroke("s1", 0, { link: link("g") })]),
+      layer("locked", [image("i1", 300, { link: link("g") })], { locked: true }),
+    ];
+    const [group] = linkGroups(layers);
+    expect(group.blocks).toEqual([
+      { layerId: "open", blockId: "s1", locked: false },
+      { layerId: "locked", blockId: "i1", locked: true },
+    ]);
+    expect(editableBlockIds(group)).toEqual(["s1"]);
+  });
+
+  it("has no editable blocks when every layer of the group is locked", () => {
+    const layers = [layer("locked", [stroke("s1", 0, { link: link("g") })], { locked: true })];
+    expect(editableBlockIds(linkGroups(layers)[0])).toEqual([]);
   });
 
   it("keeps the same answer for the same layers", () => {
@@ -393,6 +413,25 @@ describe("noteBacklinks", () => {
     expect(rows.filter((r) => r.page_id === "a2")).toHaveLength(1);
   });
 
+  it("lists one row per target page of a page, whether the link names the note or not", () => {
+    // "No note" and "this note's id" are one link to p on this page: one row, then the other target q.
+    const same = {
+      meta: meta("A", "Lecture"),
+      pages: [
+        pageWith("c1", [
+          text("t1", 0, { link: link("x", { note: "A", page: "p" }) }),
+          text("t2", 0, { link: link("y", { page: "p" }) }),
+          text("t3", 0, { link: link("z", { page: "q" }) }),
+        ]),
+      ],
+    };
+    const rows = noteBacklinks(same, "c.rnpf", "A");
+    expect(rows.map((r) => [r.page_id, r.target_page])).toEqual([
+      ["c1", "p"],
+      ["c1", "q"],
+    ]);
+  });
+
   it("lists a link that names the target note, from another note", () => {
     const named = pageWith("n1", [text("t", 0, { link: link("x", { note: "A" }) })]);
     const rows = noteBacklinks({ meta: meta("B", "Summary"), pages: [named] }, "b.rnpf", "A");
@@ -571,6 +610,18 @@ describe("unlinkGroup", () => {
   it("returns the same array when no block has the group", () => {
     const blocks = [stroke("a", 0)];
     expect(unlinkGroup(blocks, "g1")).toBe(blocks);
+  });
+});
+
+describe("sameTabPage", () => {
+  it("is true for the same tab at the same page", () => {
+    expect(sameTabPage({ tab: "t1", page: 2 }, { tab: "t1", page: 2 })).toBe(true);
+  });
+
+  it("is false once the tab or the page has changed", () => {
+    expect(sameTabPage({ tab: "t1", page: 2 }, { tab: "t2", page: 2 })).toBe(false);
+    expect(sameTabPage({ tab: "t1", page: 2 }, { tab: "t1", page: 3 })).toBe(false);
+    expect(sameTabPage({ tab: undefined, page: 0 }, { tab: "t1", page: 0 })).toBe(false);
   });
 });
 

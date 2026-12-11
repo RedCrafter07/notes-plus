@@ -4,8 +4,8 @@
   import { plainPage } from "#lib/editor/plain.svelte.ts";
   import { panelMenu } from "#lib/editor/linkBadges.ts";
   import { linkGroupItems } from "#lib/editor/linkActions.ts";
-  import { linkGroups, mergeBacklinks, type LinkGroup } from "#lib/editor/links.ts";
-  import { backlinkRef, backlinkRow, openTabBacklinks, outgoingRows, type OutgoingRow } from "#lib/editor/linksPanel.ts";
+  import { editableBlockIds, linkGroups, mergeBacklinks, type LinkGroup } from "#lib/editor/links.ts";
+  import { backlinkKey, backlinkRef, backlinkRow, openTabBacklinks, outgoingRows, type OutgoingRow } from "#lib/editor/linksPanel.ts";
   import { saveCount } from "#lib/editor/handleSave.svelte.ts";
   import { commands } from "#lib/platform/index.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
@@ -29,7 +29,8 @@
   const noteId = $derived(tabManager.tab?.note.meta.id ?? "");
   const pageId = $derived(contentManager.page.id);
   const viewOnly = $derived(collabManager.isViewOnlyTab(tabManager.tab));
-  const offersMenu = $derived(panelMenu(viewOnly).length > 0);
+  // Every row has a menu outside a view-only tab (a locked group's offers only Open).
+  const offersMenu = $derived(!viewOnly);
 
   // Window focus: a note saved by another window, or edited there, may have moved on.
   let focusTick = $state(0);
@@ -79,9 +80,11 @@
   const outgoing = $derived(outgoingRows(linkGroups(plainPage(contentManager.page).layers), ctx));
   const previews = $derived(new Map(fsStore.store.allFiles.map((f) => [f.path, f.preview])));
 
+  const panelItems = (g: LinkGroup) => linkGroupItems(g, panelMenu(viewOnly, editableBlockIds(g).length > 0));
+
   function openMenu(el: HTMLElement, row: OutgoingRow<LinkGroup>) {
     const r = el.getBoundingClientRect();
-    contextMenuState.show(r.right, r.bottom, linkGroupItems(row, panelMenu(viewOnly)), row.text);
+    contextMenuState.show(r.right, r.bottom, panelItems(row), row.text);
   }
 </script>
 
@@ -91,8 +94,7 @@
       <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">Linked from</h3>
       {#if merged.length}
         <ul class="flex flex-col gap-1">
-          <!-- Unkeyed: two links on one page can give identical rows (with and without the note's own id). -->
-          {#each merged as row}
+          {#each merged as row (backlinkKey(row))}
             {@const r = backlinkRow(row, pageId)}
             {@const page = row.note_id === noteId ? contentManager.pages.find((p) => p.id === row.page_id) : undefined}
             {@const preview = previews.get(row.path)}
@@ -130,7 +132,7 @@
           {#each outgoing as row (row.id)}
             <li
               class="flex flex-row items-center gap-1 rounded-xl border-2 border-transparent hover:bg-overlay/20 transition-all"
-              use:contextMenu={() => ({ title: row.text, items: linkGroupItems(row, panelMenu(viewOnly)) })}
+              use:contextMenu={() => ({ title: row.text, items: panelItems(row) })}
             >
               <button
                 class="flex-1 min-w-0 h-10 px-2 flex flex-row items-center gap-2 rounded-lg text-left active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"

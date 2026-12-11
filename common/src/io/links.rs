@@ -2,6 +2,8 @@
 //! each note's `text` entry (see `io::search`), so the library never reads a
 //! page to find them.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -23,11 +25,13 @@ pub struct Backlink {
     pub target_page: Option<String>,
 }
 
-/// The links in `notes` that point at the note `note_id`, one row per link,
-/// in the order given, then page by page. At most `limit` rows.
+/// The links in `notes` that point at the note `note_id`, one row per target
+/// page of each linking page, in the order given, then page by page. At most
+/// `limit` rows.
 ///
 /// A link with no note id points at its own note, so a note's links to its
-/// own pages are backlinks of it too.
+/// own pages are backlinks of it too. `(no note, X)` and `(own id, X)` on one
+/// page are one row: the duplicates are dropped before the limit is counted.
 pub fn backlinks(notes: &[Searchable], note_id: &str, limit: usize) -> Vec<Backlink> {
     let mut out = Vec::new();
     if note_id.is_empty() {
@@ -35,9 +39,13 @@ pub fn backlinks(notes: &[Searchable], note_id: &str, limit: usize) -> Vec<Backl
     }
     for n in notes {
         for (index, page) in n.text.pages.iter().enumerate() {
+            let mut seen: HashSet<Option<&str>> = HashSet::new();
             for link in page.links.iter().flatten() {
                 let target = link.note.as_deref().unwrap_or(&n.meta.id);
                 if target != note_id {
+                    continue;
+                }
+                if !seen.insert(link.page.as_deref()) {
                     continue;
                 }
                 if out.len() >= limit {
@@ -207,6 +215,53 @@ mod tests {
             text: &text,
         }];
         assert!(backlinks(&notes, "", 10).is_empty());
+    }
+
+    #[test]
+    fn one_row_per_target_page_of_a_linking_page() {
+        // Note X links to its own page x1 both as "no note" and as "X": one row.
+        let x = meta("X", "Lecture");
+        let text = NoteText {
+            pages: vec![page(
+                "x2",
+                vec![
+                    to(None, Some("x1")),
+                    to(Some("X"), Some("x1")),
+                    to(Some("X"), None),
+                ],
+            )],
+        };
+        let notes = [Searchable {
+            path: "x.rnpf",
+            meta: &x,
+            text: &text,
+        }];
+        let rows = backlinks(&notes, "X", 10);
+        let got: Vec<Option<&str>> = rows.iter().map(|r| r.target_page.as_deref()).collect();
+        assert_eq!(got, [Some("x1"), None]);
+    }
+
+    #[test]
+    fn duplicates_do_not_use_up_the_limit() {
+        let x = meta("X", "Lecture");
+        let text = NoteText {
+            pages: vec![page(
+                "x2",
+                vec![
+                    to(None, Some("x1")),
+                    to(Some("X"), Some("x1")),
+                    to(None, Some("x3")),
+                ],
+            )],
+        };
+        let notes = [Searchable {
+            path: "x.rnpf",
+            meta: &x,
+            text: &text,
+        }];
+        let rows = backlinks(&notes, "X", 2);
+        let got: Vec<Option<&str>> = rows.iter().map(|r| r.target_page.as_deref()).collect();
+        assert_eq!(got, [Some("x1"), Some("x3")]);
     }
 
     #[test]

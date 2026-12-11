@@ -1,10 +1,11 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { fsStore, loadNotebooks } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
-import { deletedPageNotice, resolveLink, unlinkGroup, type LinkCtx } from "#lib/editor/links.ts";
+import { deletedPageNotice, resolveLink, sameTabPage, unlinkGroup, type LinkCtx } from "#lib/editor/links.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
@@ -99,8 +100,23 @@ function showPageById(pageId: string): boolean {
 export function goToPage(path: string, pageId: string) {
   const open = tabManager.tabs.findIndex((t) => t.path === path);
   if (open === -1) return;
-  switchTab(open);
-  showPageById(pageId);
+  // Waits for a math draft to land, as followLink does; then the page is the one of the tab shown.
+  mathEditor.leaveThen(() => {
+    switchTab(open);
+    showLinkedPage("tab", pageId);
+  });
+}
+
+/**
+ * Shows the page a jot reference names: its `page_id`, else its `page_number`
+ * (clamped to the notebook's pages).
+ */
+function showJotPage(ref: JotPageRef) {
+  if (showPageById(ref.page_id)) return;
+  const pages = tabManager.tab?.note.content.pages ?? [];
+  if (pages.length > 0) {
+    contentManager.currentPage = Math.max(0, Math.min(pages.length - 1, ref.page_number - 1));
+  }
 }
 
 /** Opens the notebook referenced by a jot note and jumps to its `page_id` (falling back to `page_number`). */
@@ -109,18 +125,20 @@ export async function openJotRef(ref: JotPageRef) {
     (t) => (ref.path && t.path === ref.path) || (ref.note_id && t.note.meta.id === ref.note_id),
   );
   if (open !== -1) {
-    switchTab(open);
-  } else if (ref.path) {
-    if (await commands.focusFileWindow(ref.path, ref.page_id)) return;
-    openNotes(await commands.openNotes([ref.path]));
-  } else {
+    // The page is shown inside the callback that switches the tab, so it never runs against the old one.
+    mathEditor.leaveThen(() => {
+      switchTab(open);
+      showJotPage(ref);
+    });
     return;
   }
-  if (showPageById(ref.page_id)) return;
-  const pages = tabManager.tab?.note.content.pages ?? [];
-  if (pages.length > 0) {
-    contentManager.currentPage = Math.max(0, Math.min(pages.length - 1, ref.page_number - 1));
-  }
+  if (!ref.path) return;
+  if (await commands.focusFileWindow(ref.path, ref.page_id)) return;
+  const files = await commands.openNotes([ref.path]);
+  mathEditor.leaveThen(() => {
+    openNotes(files);
+    showJotPage(ref);
+  });
 }
 
 /** What the library and the open tabs hold now, for resolving a link and naming its target. */
@@ -154,33 +172,58 @@ export async function followLink(link: BlockLink) {
     await loadNotebooks();
     resolved = resolveLink(link, linkContext());
   }
-  switch (resolved.kind) {
+  const target = resolved;
+  // A tab or page change waits for a math draft to land, and the page is
+  // shown inside that callback, so it never runs against the old tab.
+  switch (target.kind) {
     case "here":
-      showLinkedPage("here", resolved.pageId);
+      mathEditor.leaveThen(() => showLinkedPage("here", target.pageId));
       return;
     case "tab":
-      switchTab(resolved.tab);
-      showLinkedPage("tab", resolved.pageId);
+      mathEditor.leaveThen(() => {
+        switchTab(target.tab);
+        showLinkedPage("tab", target.pageId);
+      });
       return;
     case "file": {
-      if (await commands.focusFileWindow(resolved.path, resolved.pageId ?? null)) return;
-      openNotes(await commands.openNotes([resolved.path]));
-      if (tabManager.tab?.path === resolved.path) showLinkedPage("file", resolved.pageId);
+      if (await commands.focusFileWindow(target.path, target.pageId ?? null)) return;
+      const files = await commands.openNotes([target.path]);
+      mathEditor.leaveThen(() => {
+        openNotes(files);
+        if (tabManager.tab?.path === target.path) showLinkedPage("file", target.pageId);
+      });
       return;
     }
-    case "missing":
+    case "missing": {
+      // Removing the link is offered only where it can change (not in a
+      // view-only tab), and only while the same tab and page are current.
+      const shown = { tab: tabManager.tab, page: contentManager.currentPage };
+      const editable = !collabManager.isViewOnlyTab(shown.tab);
       popupManager.add({
         type: "warning",
         message: `“${link.label}” is not in the library any more.`,
-        action: { label: "Remove link", onClick: () => removeLinkGroup(link.id) },
+        action: editable
+          ? {
+              label: "Remove link",
+              onClick: () => {
+                const now = { tab: tabManager.tab, page: contentManager.currentPage };
+                if (sameTabPage(shown, now)) removeLinkGroup(link.id);
+              },
+            }
+          : undefined,
       });
+    }
   }
 }
 
-/** Removes the link group `linkId` from the open note's current page, as one undo step. */
+/**
+ * Removes the link group `linkId` from the open note's current page, as one undo step.
+ * Ink on a locked layer keeps its link.
+ */
 export function removeLinkGroup(linkId: string) {
   tabManager.transact("Remove link", () => {
     for (const layer of contentManager.layers) {
+      if (layer.locked) continue;
       const blocks = unlinkGroup(layer.blocks, linkId);
       if (blocks !== layer.blocks) layer.blocks = blocks;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Backlink, BlockLink, Meta, Page } from "#lib/tauri/bindings.ts";
-import { backlinkAim, backlinkRef, backlinkRow, openTabBacklinks, outgoingRows } from "./linksPanel";
+import { backlinkAim, backlinkKey, backlinkRef, backlinkRow, openTabBacklinks, outgoingRows } from "./linksPanel";
 import type { LinkCtx } from "./links";
 
 const link = (id: string, extra: Partial<BlockLink> = {}): BlockLink => ({ id, label: "Target", ...extra });
@@ -39,6 +39,15 @@ describe("outgoingRows", () => {
   it("writes Missing: with the stored label for a gone target", () => {
     const rows = outgoingRows([{ id: "g", link: link("g", { note: "gone", label: "Lost notes" }) }], ctx);
     expect(rows[0]).toMatchObject({ text: "Missing: Lost notes", missing: true });
+  });
+});
+
+describe("backlinkKey", () => {
+  it("is the same for a row that is listed again, and different for each linking page and target page", () => {
+    expect(backlinkKey(row())).toBe(backlinkKey(row()));
+    expect(backlinkKey(row({ page_id: "b2" }))).not.toBe(backlinkKey(row()));
+    expect(backlinkKey(row({ target_page: "p2" }))).not.toBe(backlinkKey(row()));
+    expect(backlinkKey(row({ target_page: null }))).not.toBe(backlinkKey(row())); // a whole-notebook link
   });
 });
 

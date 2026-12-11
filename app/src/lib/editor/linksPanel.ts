@@ -31,6 +31,14 @@ export function backlinkAim(row: Backlink, pageId: string | null | undefined): B
   return row.target_page === pageId ? "this-page" : "other-page";
 }
 
+/**
+ * The key of a backlink row in the panel's list: one row per linking page and
+ * target page, so the keyed list never holds two rows with the same key.
+ */
+export function backlinkKey(row: Backlink): string {
+  return `${row.path}|${row.page_id}|${row.target_page ?? ""}`;
+}
+
 const AIM_TEXT: Record<BacklinkAim, string> = {
   "this-page": "Links to this page",
   "other-page": "Links to another page",

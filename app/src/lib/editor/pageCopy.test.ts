@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "#lib/tauri/bindings.ts";
-import { absolutizePage, freshCopy, keptPageIds, pageAssets, relativizePage } from "./pageCopy";
+import { absolutizePage, freshCopy, isPasteBack, keptPageIds, pageAssets, relativizePage } from "./pageCopy";
 import { blockLink } from "./links";
 
 const page: Page = {
@@ -129,6 +129,17 @@ describe("links on copied pages", () => {
     const got = freshCopy(source).layers[0].blocks.map((b) => blockLink(b)?.id);
     expect(got[2]).toBeDefined();
     expect(got.every((id) => id !== undefined)).toBe(true);
+  });
+});
+
+describe("the paste back of a cut", () => {
+  it("is a paste into the note the pages were cut from only", () => {
+    expect(isPasteBack("n1", "n1")).toBe(true);
+    expect(isPasteBack("n1", "n2")).toBe(false);
+  });
+
+  it("is never a paste of a copy", () => {
+    expect(isPasteBack(null, "n1")).toBe(false);
   });
 });
 

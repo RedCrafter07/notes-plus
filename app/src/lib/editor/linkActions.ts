@@ -5,7 +5,7 @@ import { followLink, removeLinkGroup } from "#lib/util/notes.svelte.ts";
 import { IconExternalLink, IconLasso, IconLink, IconLinkOff } from "@tabler/icons-svelte";
 import { canvasManager } from "./state/canvasManager.svelte";
 import { lassoManager } from "./state/lassoManager.svelte";
-import type { LinkGroup } from "./links";
+import { editableBlockIds, type LinkGroup } from "./links";
 import type { BadgeAction } from "./linkBadges";
 
 /*
@@ -14,10 +14,13 @@ import type { BadgeAction } from "./linkBadges";
  * the same words.
  */
 
-/** Selects a group's ink with the lasso, so the group's menu can act on it. */
+/**
+ * Selects a group's ink with the lasso, so the group's menu can act on it.
+ * Ink on locked layers stays out of the selection.
+ */
 export function selectLinkGroup(g: LinkGroup) {
   canvasManager.tool = "lasso";
-  lassoManager.selectBlocks(g.blocks.map((b) => b.blockId));
+  lassoManager.selectBlocks(editableBlockIds(g));
 }
 
 const ITEMS: Record<BadgeAction, (g: LinkGroup) => MenuItem> = {

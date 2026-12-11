@@ -9,7 +9,7 @@
   import { mathEditor } from "./state/mathEditor.svelte";
   import { textEditor } from "./state/textEditor.svelte";
   import { plainPage } from "./plain.svelte";
-  import { linkGroups, linkTitle, type LinkGroup } from "./links";
+  import { editableBlockIds, linkGroups, linkTitle, type LinkGroup } from "./links";
   import { badgeBox, badgeMenu, badgeMode, INK_COOLDOWN_MS, onView, outlineBox } from "./linkBadges";
   import { linkGroupItems } from "./linkActions";
 
@@ -64,7 +64,7 @@
   const titleOf = (g: LinkGroup) => linkTitle(g.link, ctx);
 
   const menuFor = (g: LinkGroup) => ({
-    items: linkGroupItems(g, badgeMenu(viewOnly)),
+    items: linkGroupItems(g, badgeMenu(viewOnly, editableBlockIds(g).length > 0)),
     title: titleOf(g),
   });
 </script>

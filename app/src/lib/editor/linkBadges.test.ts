@@ -89,18 +89,24 @@ describe("badgeMode", () => {
 
 describe("badgeMenu", () => {
   it("offers every action in an editable tab", () => {
-    expect(badgeMenu(false)).toEqual(["open", "change", "select", "remove"]);
+    expect(badgeMenu(false, true)).toEqual(["open", "change", "select", "remove"]);
   });
   it("offers only Open in a view-only tab", () => {
-    expect(badgeMenu(true)).toEqual(["open"]);
+    expect(badgeMenu(true, true)).toEqual(["open"]);
+  });
+  it("offers only Open when the group has no ink it may change (all locked)", () => {
+    expect(badgeMenu(false, false)).toEqual(["open"]);
   });
 });
 
 describe("panelMenu", () => {
   it("offers Select ink, Change link and Remove link, without Open", () => {
-    expect(panelMenu(false)).toEqual(["select", "change", "remove"]);
+    expect(panelMenu(false, true)).toEqual(["select", "change", "remove"]);
   });
   it("has no menu in a view-only tab", () => {
-    expect(panelMenu(true)).toEqual([]);
+    expect(panelMenu(true, true)).toEqual([]);
+  });
+  it("offers only Open when the group has no ink it may change", () => {
+    expect(panelMenu(false, false)).toEqual(["open"]);
   });
 });

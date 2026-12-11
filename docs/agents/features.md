@@ -173,14 +173,15 @@ on ink, text boxes and images (format v11). The blocks linked in one action
 share `link.id` and form one group. `editor/links.ts` (tested) has the pure
 parts: `linkGroups` reads the visible content layers and caches the linked
 blocks per `blocks` array, with the bounds read each time (a text box's
-bounds change when its font loads), and `resolveLink` decides where a link
-leads. The on-page link buttons (`editor/LinkBadges.svelte`, mounted in the
+bounds change when its font loads); a block on a locked layer stays in its
+group, marked `locked`. `resolveLink` decides where a link leads. The on-page link buttons (`editor/LinkBadges.svelte`, mounted in the
 editor route) sit just outside each group's top-left corner at a constant
 screen size; `editor/linkBadges.ts` (tested) holds their placement, culling,
 inert and hidden modes and menu choices. A tap follows the link. A long
 press or right click opens Open, Change link…, Select ink and Remove link
 (Open only in a view-only tab). Change link and Select ink select the group's
-ink with the lasso (`lassoManager.selectBlocks`). Hover or keyboard focus
+ink on unlocked layers (`editableBlockIds`) with the lasso
+(`lassoManager.selectBlocks`); a group with only locked ink offers Open alone. Hover or keyboard focus
 outlines the group. The buttons are not drawn in the presenter, thumbnails or
 exports, which do not mount the editor route. Their titles and menus come from
 `linkTitle` and `editor/linkActions.ts`, which the Links panel shares.
@@ -194,7 +195,7 @@ rows to other pages or the whole notebook. A row from this note shows its
 "On this page" lists the page's link groups with the target's current title
 (`linkTitle`, plus the page part of the label), or "Missing: {label}". A tap
 follows the link. The ⋯ menu offers Select ink, Change link… and Remove link,
-and nothing in a view-only tab.
+nothing in a view-only tab, and only Open for a group with only locked ink.
 
 The index is asked only while the panel is open: when it opens, on a tab or
 window change, on window focus, and after each save in this window
@@ -213,11 +214,14 @@ of the note still points into the copy it lives in. A link to another note
 stores its `Meta.id` and a page id, never a path. The label is a snapshot
 shown only when the target is gone. `noteBacklinks` and `mergeBacklinks`
 follow `common/src/io/links.rs`: an open note's rows, merged over the
-indexed ones.
+indexed ones. A linking page has one row per target page, after the note
+filter: `(no note, X)` and `(own id, X)` on one page are one row, and the
+Rust side drops the duplicate before the limit is counted. The panel keys
+its rows by `backlinkKey` (path, linking page, target page).
 
 The lasso menu makes and follows them. "Link…" opens `LinkPicker.svelte`
 (the `JotPagePicker` with a heading, "This notebook" listed first and a
-"Link the notebook" button) and gives every linkable block of the selection
+"Link the notebook" button; an untitled open note is linked as "Untitled") and gives every linkable block of the selection
 (ink, text, images, not tape or formulas) one new group with `linkSelection`,
 as one undo step. The selection stays on the same blocks. "Open link" and
 "Remove link" show when the whole selection shares one group (`sharedLink`).
@@ -228,14 +232,25 @@ tab of this window, a library note open in another window (its
 `focusFileWindow` shows the page), or a library note, opened. A note that is
 not in the library is looked up again after a library reload; if it is still
 gone, a warning offers "Remove link" (`removeLinkGroup`, one undo step on the
-current page). A page that was deleted gives `deletedPageNotice`.
+current page; ink on locked layers keeps its link). That action is not
+offered in a view-only tab, and it acts only while the same tab and page are
+still current (`sameTabPage`). A page that was deleted gives
+`deletedPageNotice`, in `followLink` and in `goToPage`, the event a window
+gets when another window follows a link to its note. A jot reference
+(`openJotRef`) falls back to its page number instead. The tab and page
+changes of these three run inside `mathEditor.leaveThen`, and show the page
+in that same callback, so they never run against the old tab while a math
+draft lands.
 
 Copies keep links. A copy or paste out of a note names it on the copy's
 links to "this note" (`absolutizeLinks`, `absolutizePage`). A paste into
 that note drops the name again (`relativizeLinks`, `relativizePage`), and
 every copy gets new group ids (`relinkCopies`, one map per paste, so a
 group over several layers or pages stays one). Duplicate uses the same
-relink. A cut page is pasted back with its id when the note has no page
-with it (`keptPageIds`), so links to it work again; a copy, or a second
-paste of the cut, gets a new id. Block transforms keep `link` because they
-spread the block, and `links.test.ts` checks each one.
+relink. A cut page keeps its id when it is pasted back into the note it was cut from
+and that note has no page with it (`keptPageIds`, `isPasteBack`, recorded by
+`pageClipboard`), so links to it work again; the paste back also keeps the
+tape progress. A copy, a second paste of the cut, or a paste into another
+note gets new ids; a paste into another note leaves the cut for its paste
+back. Block transforms keep `link` because they spread the block, and
+`links.test.ts` checks each one.

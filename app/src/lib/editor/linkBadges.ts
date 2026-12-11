@@ -58,18 +58,22 @@ export function badgeMode(s: { editing: boolean; gesture: boolean; cooling: bool
   return s.gesture || s.cooling ? "inert" : "active";
 }
 
-/** What a button's menu offers. "open" is always there; the rest need an editable tab. */
+/**
+ * What a button's menu offers. "open" is always there; the rest need an
+ * editable tab and a group with ink on an unlocked layer (`editable`).
+ */
 export type BadgeAction = "open" | "change" | "select" | "remove";
 
-export function badgeMenu(viewOnly: boolean): BadgeAction[] {
-  return viewOnly ? ["open"] : ["open", "change", "select", "remove"];
+export function badgeMenu(viewOnly: boolean, editable: boolean): BadgeAction[] {
+  return viewOnly || !editable ? ["open"] : ["open", "change", "select", "remove"];
 }
 
 /**
  * The Links panel's ⋯ menu for a row. A tap on the row already follows the
  * link, so "open" is left out; a view-only tab has nothing to change, so no
- * menu at all.
+ * menu at all. A group with only locked ink offers just "open".
  */
-export function panelMenu(viewOnly: boolean): BadgeAction[] {
-  return viewOnly ? [] : ["select", "change", "remove"];
+export function panelMenu(viewOnly: boolean, editable: boolean): BadgeAction[] {
+  if (viewOnly) return [];
+  return editable ? ["select", "change", "remove"] : ["open"];
 }
