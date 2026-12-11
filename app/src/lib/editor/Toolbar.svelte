@@ -47,6 +47,7 @@
   import { removeNotebookTape, removePageTape } from "#lib/study/removeTape.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import { formatSize } from "#lib/util/format.ts";
+  import { updateScrollFade } from "#lib/util/scrollFade.ts";
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
   import { bytesToBase64, extractEmbeddedRnpf } from "./export/embed";
@@ -198,13 +199,8 @@
    * mouse wheel scrolls a horizontal strip sideways.
    */
   let strip = $state<HTMLElement>();
-  const FADE = 16;
   function updateFade() {
-    if (!strip) return;
-    const pos = vertical ? strip.scrollTop : strip.scrollLeft;
-    const max = vertical ? strip.scrollHeight - strip.clientHeight : strip.scrollWidth - strip.clientWidth;
-    strip.style.setProperty("--fade-start", pos > 1 ? `${FADE}px` : "0px");
-    strip.style.setProperty("--fade-end", pos < max - 1 ? `${FADE}px` : "0px");
+    if (strip) updateScrollFade(strip, vertical);
   }
   $effect(() => {
     void colors.length;
