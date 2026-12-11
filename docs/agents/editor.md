@@ -171,16 +171,43 @@ Open's "Level selection", which has no shortcut): one tap turns
 the selection about the centre of its changeable blocks so its main
 direction lines up with the nearest multiple of 90°, as one undo step
 "Level". `levelTurn` takes the direction from the first of: exactly one
-block with a frame (text, image, formula, tape: its own rotation), the
-edges of the ink (segments of each stroke's simplified centre line, angles
-folded modulo 90° voting by length in 1° bins; null below 35 % agreement, so
-a circle, a scribble or dots have no direction), or the tilt several framed
-blocks share. `levelBlock` bakes raw ink first (see Rendering) and stores a
+block with a frame (text, image, formula, tape: its own rotation), lines of
+writing (below), the edges of the ink (segments of each stroke's simplified
+centre line, angles folded modulo 90° voting by length in 1° bins; null
+below 35 % agreement, so a circle, a scribble or dots have no direction), or
+the tilt several framed blocks share. `levelBlock` bakes raw ink first (see Rendering) and stores a
 frame that lands on an axis exactly on it. Below `LEVEL_MIN_TURN` (0.05°)
 the button says "Already level". Blocks on locked or hidden layers (a
 selection by id can hold them) are measured out and left as they are, with
 a warning toast. `lassoManager.levelTurn` is `$derived`, so the menu reads
 it only while the popover is open and does not measure again per render.
+
+**Lines of writing** (`writing.ts`, `planWriting`): pure analysis in a
+frame centred on the strokes (coordinates reach 1e5 on an infinite page).
+Filled strokes take no part; highlighters may only ride a line. The x-height
+`h` is the median stroke height among strokes no larger than 3× the median
+(re-measured across the lines after the deskew; all dots: 8× the pen width),
+and every threshold is a ratio of it. Roles: **long** (straight and at least
+20 pen widths, whatever `h` is, so a table's edges never pass as letters;
+taller and wider than 3h; or longer than 12h or wider than 8h unless it
+turns back 6 times or more like a cursive word), **satellite** (under 0.4h:
+dots, accents) and **body**. The body ink is deskewed by the sharpest
+projection profile over [−20°, 20°] and [70°, 110°] (writing that runs down
+the page levels to vertical), split into columns at gaps over 3h (each
+re-deskewed within 5°), and cut into bands at the valleys of a smoothed
+profile; a stroke joins the band of its median y′, and a band splits into
+lines at gaps over 4h. Each line's baseline is a Theil–Sen fit, refitted
+without residuals over 0.35h, through the low points of its letters: the
+valleys of each stroke's lower contour (an o's bottom, a stick's foot, a
+cursive cusp), each read as the 85th percentile of the ink near it. Fixed
+bins along the line beat against letter widths and gave cursive words ~1°
+of error. A line counts only with 6 or more samples over at least 4h, 2
+body strokes (or one with 8 samples), and a tilt within 20° of its axis;
+steeper is deliberate. Words split at gaps over max(0.45h, 2× the median
+gap); dots, accents and short straight strokes join the nearest word, and an
+underline or highlight rides its line. A diagram (boxes, a table, arrows,
+axes) has no body ink, so no line. With lines found, Level turns by their
+median tilt, weighted by body strokes.
 
 ## Formulas (`editor/math/`, `render/math.ts`)
 

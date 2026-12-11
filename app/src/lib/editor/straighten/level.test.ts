@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Block } from "#lib/tauri/bindings.ts";
 import { layoutRichText } from "../text";
 import type { ImageBlock, StrokeBlock } from "../blocks";
-import { gauss, ink, mulberry32, rectangle } from "./fixtures";
+import { gauss, ink, mulberry32, rectangle, writingLine } from "./fixtures";
 import { LEVEL_MIN_TURN, levelBlock, levelTurn } from "./level";
+import { planWriting } from "./writing";
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const toDeg = (r: number) => (r * 180) / Math.PI;
@@ -114,5 +115,24 @@ describe("levelTurn and levelBlock for one framed block", () => {
     expect(t.basis).toBe("blocks");
     expect(t.turn).toBeGreaterThan(-0.06);
     expect(t.turn).toBeLessThan(-0.05);
+  });
+});
+
+describe("levelTurn from writing", () => {
+  it("levels writing tilted 7° by its lines", () => {
+    const { strokes } = writingLine({ angle: deg(7), noise: 0.4, dots: 0.2, descenders: 0.2, seed: 8 });
+    const t = levelTurn(strokes, planWriting(strokes))!;
+    expect(t.basis).toBe("writing");
+    expect(Math.abs(toDeg(t.turn) + 7)).toBeLessThanOrEqual(0.3);
+  });
+
+  it("turns text with the writing it sits in", () => {
+    const { strokes } = writingLine({ angle: deg(4), noise: 0.4, seed: 12 });
+    const text: Block = { type: "Text", id: "t", x: 0, y: 20, width: 120, text: "Note", font_size: 16, color: "#000" };
+    const t = levelTurn([text, ...strokes], planWriting(strokes))!;
+    expect(t.basis).toBe("writing");
+    expect(Math.abs(toDeg(t.turn) + 4)).toBeLessThanOrEqual(0.3);
+    const out = levelBlock(text, about({ x: 100, y: 0 }, t.turn));
+    expect(out.type === "Text" && out.rotation).toBeCloseTo(t.turn, 12);
   });
 });

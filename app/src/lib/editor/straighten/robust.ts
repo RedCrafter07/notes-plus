@@ -69,21 +69,27 @@ function profileSharpness(
   angle: number,
   bin: number,
   origin: number,
+  scratch: Float64Array,
 ): number {
   const s = Math.sin(angle);
   const c = Math.cos(angle);
-  const counts = new Map<number, number>();
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const k = Math.floor((-points[i].x * s + points[i].y * c - origin) / bin);
+    scratch[i] = k;
+    if (k < lo) lo = k;
+    if (k > hi) hi = k;
+  }
+  const counts = new Float64Array(hi - lo + 1);
   let total = 0;
   for (let i = 0; i < points.length; i++) {
-    const v = -points[i].x * s + points[i].y * c;
-    const k = Math.floor((v - origin) / bin);
-    const w = weights[i];
-    counts.set(k, (counts.get(k) ?? 0) + w);
-    total += w;
+    counts[scratch[i] - lo] += weights[i];
+    total += weights[i];
   }
   if (total <= 0) return 0;
   let sq = 0;
-  for (const v of counts.values()) sq += v * v;
+  for (const v of counts) sq += v * v;
   return sq / (total * total);
 }
 
@@ -102,11 +108,12 @@ export function sharpestAngle(
   // Bins are anchored at the first point, not at 0, so a selection far from
   // the origin is binned exactly like the same ink near it.
   const p0 = points[0];
+  const scratch = new Float64Array(points.length);
   let best = NaN;
   let bestScore = -Infinity;
   for (const angle of candidates) {
     const origin = p0 ? -p0.x * Math.sin(angle) + p0.y * Math.cos(angle) - bin / 2 : 0;
-    const score = profileSharpness(points, weights, angle, bin, origin);
+    const score = profileSharpness(points, weights, angle, bin, origin, scratch);
     const tie = Math.abs(score - bestScore) <= 1e-12 * Math.max(1, Math.abs(score));
     if (tie ? Math.abs(nearestAxis(angle).turn) < Math.abs(nearestAxis(best).turn) : score > bestScore) {
       best = angle;

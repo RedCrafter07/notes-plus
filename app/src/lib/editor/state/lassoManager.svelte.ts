@@ -43,6 +43,7 @@ import {
 import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
 import { LEVEL_MIN_TURN, levelBlock, levelTurn as measureLevel } from "../straighten/level";
+import { planWriting } from "../straighten/writing";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -436,11 +437,16 @@ export class LassoManager {
 
   /**
    * The turn that levels the selection (`straighten/level.ts`), measured on
-   * the blocks that may change, or null when nothing gives a direction.
+   * the blocks that may change (by their lines of writing first,
+   * `straighten/writing.ts`), or null when nothing gives a direction.
    * Derived, so the menu and Quick Open do not measure it again on every
    * render.
    */
-  levelTurn = $derived.by(() => measureLevel(this.#changeable.blocks, null));
+  levelTurn = $derived.by(() => {
+    const { blocks } = this.#changeable;
+    const strokes = blocks.filter((b) => b.type === "Stroke");
+    return measureLevel(blocks, strokes.length > 0 ? planWriting(strokes) : null);
+  });
 
   /**
    * Turns the selection about its centre so it lines up with the nearest
