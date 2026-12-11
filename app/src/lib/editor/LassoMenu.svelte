@@ -193,11 +193,12 @@
     return only?.block.type === "Math" ? { layerId: only.layerId, block: only.block } : undefined;
   });
 
-  /** Clearing the selection is the tool switch's job: leaving the lasso resets it. */
+  /** Clearing the selection is the tool switch's job: leaving the lasso resets it, and `formula` with it. */
   function editFormula() {
-    if (!formula) return;
+    const target = formula;
+    if (!target) return;
     canvasManager.tool = "math";
-    mathEditor.edit(formula.layerId, formula.block);
+    mathEditor.edit(target.layerId, target.block);
   }
 
   const ARRANGE: { how: Arrange; label: string; icon: typeof IconStackFront }[] = [
