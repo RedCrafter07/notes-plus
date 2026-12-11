@@ -9,8 +9,24 @@
   import { domToRichText, hydrateRichDom, isSafeCssValue, querySelectionStyle } from "./richDom";
   import { mathEpoch } from "./render/mathEpoch.svelte";
   import { cleanInlineLatex, decideInlineApply } from "./math/inlineMath";
-  import { ATOM_SELECTOR, createMathAtom, guardAtom, markSelectedAtoms, rehydrateAtoms, renderAtom } from "./math/mathAtom";
-  import { findDollarMath, runsToDollarText, splitDollarMath } from "./math/dollarMath";
+  import {
+    ATOM_SELECTOR,
+    createMathAtom,
+    guardAtom,
+    keepAtomsWhole,
+    markSelectedAtoms,
+    rehydrateAtoms,
+    renderAtom,
+  } from "./math/mathAtom";
+  import { findDollarMath, runsToDollarText, splitDollarMath, type DollarPiece } from "./math/dollarMath";
+  import {
+    MATH_CLIPBOARD_TYPE,
+    clipboardRuns,
+    needsMathClipboard,
+    parseMathRuns,
+    serializeMathRuns,
+    type ClipboardRun,
+  } from "./math/mathClipboard";
   import { getMathShape } from "./render/math";
 
   let el = $state<HTMLDivElement>();
@@ -36,13 +52,24 @@
     textEditor.activeStyle = querySelectionStyle(el);
   }
 
+  /** A copy of the selection in the box, its ends moved out of any atom it starts or ends in (keepAtomsWhole). */
   function hasNonCollapsedSelection(): Range | null {
     if (!el) return null;
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
-    const range = sel.getRangeAt(0);
-    if (!el.contains(range.commonAncestorContainer)) return null;
+    const live = sel.getRangeAt(0);
+    if (!el.contains(live.commonAncestorContainer)) return null;
+    const range = live.cloneRange();
+    keepAtomsWhole(range);
     return range;
+  }
+
+  /** The runs of a range's contents, read as the box reads itself (a formula is its source, no `$`). */
+  function runsOf(range: Range, draft: TextDraft): { holder: HTMLDivElement; runs: ClipboardRun[] } {
+    const holder = document.createElement("div");
+    holder.append(range.cloneContents());
+    const rich = domToRichText(holder, { color: draft.color, fontSize: draft.fontSize, fontFamily: draft.fontFamily });
+    return { holder, runs: clipboardRuns(rich) };
   }
 
   /** The selection inside the box, or the caret at its end: a range the box can return to. */
@@ -86,7 +113,8 @@
    * or the atom being edited). Returns `false` when the popover must stay open. A
    * forced store (the box is closing) always writes, and leaves focus where it is
    * unless the box is still open. The atom is put in by `insertHTML`, so Ctrl+Z
-   * takes it back, and its picture is drawn from its shape once it is in.
+   * takes it back, and its picture is drawn from its shape once it is in. `opened`
+   * is the source a new formula opened with (the selected text), see decideInlineApply.
    */
   function storeInline(
     target: Range,
@@ -94,6 +122,7 @@
     existing: HTMLElement | undefined,
     forced: boolean,
     restore: Range,
+    opened?: string,
   ): boolean {
     if (!el) return true;
     const latex = cleanInlineLatex(source);
@@ -103,6 +132,7 @@
       unchanged: !!existing && existing.dataset.latex === latex,
       failed: state?.status === "failed" ? state.error : undefined,
       forced,
+      initial: opened,
     });
     if (decision.kind === "keepOpen") return false;
     if (decision.kind === "nothing") {
@@ -190,12 +220,25 @@
 
   /**
    * Pasted text: each `$…$` becomes a formula atom, and the rest goes in as
-   * escaped text, in one insertHTML. Text with no formula is inserted as plain
-   * text, as it always was.
+   * escaped text. A copy from a text box comes with its runs (MATH_CLIPBOARD_TYPE),
+   * which win over the plain text, so its formulas come back exactly. Text with no
+   * formula is inserted as plain text, as it always was.
    */
-  function pasteText(plain: string) {
-    if (!el || !plain) return;
+  function pasteClipboard(data: DataTransfer | null) {
+    const runs = parseMathRuns(data?.getData(MATH_CLIPBOARD_TYPE) ?? "");
+    if (runs) {
+      insertPieces(runs, runs.map((p) => (p.kind === "math" ? p.latex : p.text)).join(""));
+      return;
+    }
+    const plain = data?.getData("text/plain") ?? "";
+    if (!plain) return;
     const pieces = splitDollarMath(plain);
+    insertPieces(pieces, plain);
+  }
+
+  /** The pieces in one insertHTML: formulas as atoms, the rest as escaped text. `plain` is what is inserted if that fails. */
+  function insertPieces(pieces: DollarPiece[], plain: string) {
+    if (!el || !plain) return;
     if (!pieces.some((p) => p.kind === "math")) {
       document.execCommand("insertText", false, plain);
       return;
@@ -231,36 +274,37 @@
   }
 
   /**
-   * Copies a selection that holds a formula: plain text with each formula as
-   * `$latex$` (Markdown and Obsidian read it), and the HTML of the selection.
-   * Returns the selection, or undefined when it has no formula, which the
-   * browser copies as usual.
+   * Copies a selection that holds a formula, or whose plain text a plain paste
+   * would turn into one (a literal `$x$` the author kept). The custom type keeps
+   * the runs; the plain text has each formula as `$latex$` (Markdown and Obsidian
+   * read it), and the selection's HTML goes with it. Returns the selection, or
+   * undefined when the browser's own copy is right.
    */
   function copyFormulas(e: ClipboardEvent): Range | undefined {
     const range = hasNonCollapsedSelection();
     const draft = textEditor.draft;
-    if (!range || !draft || !range.cloneContents().querySelector(ATOM_SELECTOR)) return undefined;
-    const holder = document.createElement("div");
-    holder.append(range.cloneContents());
-    const { text, runs } = domToRichText(holder, {
-      color: draft.color,
-      fontSize: draft.fontSize,
-      fontFamily: draft.fontFamily,
-    });
-    e.clipboardData?.setData("text/plain", runs ? runsToDollarText(runs) : text);
+    if (!range || !draft) return undefined;
+    const { holder, runs } = runsOf(range, draft);
+    if (!holder.querySelector(ATOM_SELECTOR) && !needsMathClipboard(runs)) return undefined;
+    e.clipboardData?.setData("text/plain", runsToDollarText(runs));
     e.clipboardData?.setData("text/html", holder.innerHTML);
+    e.clipboardData?.setData(MATH_CLIPBOARD_TYPE, serializeMathRuns(runs));
     e.preventDefault();
     return range;
   }
 
   /** Formula at the caret, or replacing the selection, from the Formula button or Alt+=. */
   function insertMath() {
-    if (!el || !textEditor.draft || mathEditor.inline) return;
+    const draft = textEditor.draft;
+    if (!el || !draft || mathEditor.inline) return;
     const range = savedRange(el);
+    keepAtomsWhole(range);
+    // The selected text as the box reads it: a formula in it contributes its source, with no `$`.
+    const opened = range.collapsed ? "" : cleanInlineLatex(runsOf(range, draft).runs.map((r) => r.text).join(""));
     mathEditor.openInline({
-      latex: range.collapsed ? "" : cleanInlineLatex(range.toString()),
+      latex: opened,
       anchor: anchorOf(range),
-      apply: (source, forced) => storeInline(range, source, undefined, forced, range),
+      apply: (source, forced) => storeInline(range, source, undefined, forced, range, opened),
       cancel: () => restoreBox(range),
       isOwnFocus: (t) => !!el && t === el,
     });
@@ -301,6 +345,10 @@
     const range = hasNonCollapsedSelection();
     if (!range || !el) return false;
     if (document.activeElement !== el) el.focus();
+    // insertHTML acts on the selection, so it is set to the range whose ends are whole atoms.
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
     const span = document.createElement("span");
     configure(span);
     const fragment = range.cloneContents();
@@ -320,6 +368,13 @@
     const targets = [...el.querySelectorAll<HTMLElement>(`[data-rn-marker="${marker}"]`)];
     if (targets.length === 0 && !inserted) targets.push(span);
     for (const node of targets) node.removeAttribute("data-rn-marker");
+    // The atoms that insertHTML re-parsed are made non-editable and guarded again, as putAtom does.
+    for (const target of targets) {
+      for (const atom of target.querySelectorAll<HTMLElement>(ATOM_SELECTOR)) {
+        atom.contentEditable = "false";
+        guardAtom(atom);
+      }
+    }
     if (targets.length > 0) {
       const sel = window.getSelection();
       if (sel) {
@@ -520,14 +575,18 @@
       onclick={onBoxClick}
       onpaste={(e) => {
         e.preventDefault();
-        pasteText(e.clipboardData?.getData("text/plain") ?? "");
+        pasteClipboard(e.clipboardData);
         syncFromDom();
       }}
       oncopy={(e) => copyFormulas(e)}
       oncut={(e) => {
         const range = copyFormulas(e);
         if (!range) return;
-        // Cut as an edit, so the box's own undo stack takes it back.
+        // Cut as an edit, so the box's own undo stack takes it back. execCommand acts on the
+        // selection, so the selection is set to the range that was copied (its ends are whole atoms).
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
         if (!document.execCommand("delete")) range.deleteContents();
         syncFromDom();
       }}

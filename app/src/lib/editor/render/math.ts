@@ -2,6 +2,7 @@ import type { Page } from "#lib/tauri/bindings.ts";
 import { ByteLru } from "./byteLru";
 import { invalidateInk } from "./scheduler";
 import { bumpMathEpoch, mathEpoch } from "#lib/editor/render/mathEpoch.svelte.ts";
+import { cleanInlineLatex } from "#lib/editor/math/inlineMath.ts";
 import {
   MAX_MATH_SOURCE,
   type MathRequest,
@@ -105,13 +106,21 @@ export async function loadMath(blocks: readonly MathSource[]): Promise<void> {
   await Promise.all(waits);
 }
 
-/** The formulas on a page, as `loadMath` takes them: Math blocks, and formula runs inside text blocks. */
+/**
+ * The formulas on a page, as `loadMath` takes them: Math blocks, and formula runs
+ * inside text blocks. A run's source is cleaned as layout cleans it (text.ts), so
+ * the typeset source is the one drawn, and an empty one is skipped as layout skips it.
+ */
 export function mathSourcesOfPage(page: Page): MathSource[] {
   const sources: MathSource[] = [];
   for (const layer of page.layers)
     for (const b of layer.blocks) {
       if (b.type === "Math") sources.push({ latex: b.latex, inline: b.inline });
-      else if (b.type === "Text") for (const r of b.runs ?? []) if (r.math && r.text) sources.push({ latex: r.text, inline: true });
+      else if (b.type === "Text")
+        for (const r of b.runs ?? []) {
+          const latex = r.math ? cleanInlineLatex(r.text) : "";
+          if (latex) sources.push({ latex, inline: true });
+        }
     }
   return sources;
 }

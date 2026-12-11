@@ -231,9 +231,12 @@ A formula in a text box is an atom (`math/mathAtom.ts`): a non-editable span
 whose `data-latex` is its source, with a picture drawn from the shape by DOM calls
 (never innerHTML). The parse side (`richDom.ts` `domToRichText`) reads only
 `data-latex`, so a damaged picture cannot change the source; its children are not
-walked. `cleanInlineLatex` (`math/inlineMath.ts`) is applied on hydrate and on parse:
-it joins lines and drops zero-width spaces, and a clean source is unchanged. The
-atom also holds a hidden copy of its source (`sr-only`), which a plain copy takes.
+walked. `cleanInlineLatex` (`math/inlineMath.ts`) is applied on hydrate, on parse,
+to the popover's preview and to `mathSourcesOfPage`: it drops zero-width spaces,
+drops the comment of a line that is followed by another (`%` not escaped by `\`),
+joins the lines with spaces, and keeps a trailing `\ ` (a lone `\` would not
+typeset). A clean source is unchanged, and applying it twice gives the same result.
+The atom also holds a hidden copy of its source (`sr-only`), which a plain copy takes.
 Each atom at a line's edge gets a `​` beside it (`guardAtom`), so the caret
 can sit beside it. The picture is sized from the layout box at `INLINE_MATH_SCALE`,
 as the canvas lays it out, and `rehydrateAtoms` redraws it when `mathEpoch` moves.
@@ -248,7 +251,10 @@ takes it back, then draws its picture. A failed or too long source keeps the
 popover open, unless the box is closing. Escape cancels only the formula, and the
 caret and focus return to the box. While the popover holds focus the box's
 `onblur` returns early. If focus goes into the box, the formula is stored and the
-popover closes. Anywhere else, the formula is stored and the box closes.
+popover closes. Anywhere else, the formula is stored and the box closes. A new
+formula made from a selection (Alt+= or the button) that a tap outside stores
+unchanged from the selected text is cancelled instead (`decideInlineApply`, its
+`initial`), so a mistakenly selected paragraph stays text. Done stores it.
 `textEditor.commit` stores an open formula first, through the bridge's
 `settleInline`, so every route that closes a box does so too.
 
@@ -263,9 +269,16 @@ literal text. Paste uses `splitDollarMath` on the same scanner: formulas become
 atoms and the rest is escaped text, in one insertHTML. Text with no formula is
 pasted as plain text, as before.
 
-Copy and cut of a selection that holds a formula write `text/plain` with each
-formula as `$latex$` (`runsToDollarText`, so Markdown and Obsidian read it) and
-the selection's HTML. Cut is an `execCommand("delete")`, so undo takes it back.
+Copy and cut of a selection that holds a formula, or whose plain text a paste
+would turn into a formula (a literal `$x$` the author kept), write `text/plain`
+with each formula as `$latex$` (`runsToDollarText`, so Markdown and Obsidian read
+it) and the selection's HTML. They also write the custom type
+`application/x-rednotes-math` (`math/mathClipboard.ts`): JSON runs
+`[{ text, math? }]`. Paste reads that type first and rebuilds the atoms from its
+runs, so `$x$2`, `$a$$b$` and a bare `$` come back exactly; a payload that does not
+parse falls back to the plain text. Cut is an `execCommand("delete")` on the
+copied range, so undo takes it back. A selection's ends are moved out of an atom
+first (`keepAtomsWhole`, `math/mathAtom.ts`), so a copy never takes half a formula.
 
 A tap on a formula on the canvas, with the text tool, opens the box and that
 formula's popover. `hitMathRun` (`text.ts`) returns the formula's index among

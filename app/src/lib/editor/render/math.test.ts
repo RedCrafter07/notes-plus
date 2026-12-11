@@ -4,6 +4,7 @@ import { MAX_MATH_SOURCE } from "#lib/editor/math/mathShape.ts";
 import {
   getMathShape,
   loadMath,
+  mathSourcesOfPage,
   MATH_STARTUP_TIMEOUT_MS,
   MATH_TIMEOUT_MESSAGE,
   MATH_TIMEOUT_MS,
@@ -13,6 +14,37 @@ import {
 } from "./math";
 import { mathEpoch } from "#lib/editor/render/mathEpoch.svelte.ts";
 import { inkGeneration } from "./scheduler";
+import type { Block, Page, TextRun } from "#lib/tauri/bindings.ts";
+
+describe("mathSourcesOfPage", () => {
+  // Export and page renders typeset these sources, so each must be the source layout uses (text.ts cleans it).
+  const run = (text: string, math: boolean): TextRun => ({
+    text,
+    bold: false,
+    italic: false,
+    underline: false,
+    strikethrough: false,
+    math,
+  });
+
+  const pageWith = (blocks: Block[]): Page =>
+    ({ layers: [{ id: "l", name: "L", visible: true, locked: false, blocks }] }) as unknown as Page;
+
+  it("lists a formula run with the source layout uses: comments dropped, lines joined", () => {
+    const text = { type: "Text", runs: [run("a % note\n+ b", true), run("plain", false)] } as unknown as Block;
+    expect(mathSourcesOfPage(pageWith([text]))).toEqual([{ latex: "a + b", inline: true }]);
+  });
+
+  it("skips a formula run whose source cleans to nothing, as layout skips it", () => {
+    const text = { type: "Text", runs: [run("\n ", true), run("x", true)] } as unknown as Block;
+    expect(mathSourcesOfPage(pageWith([text]))).toEqual([{ latex: "x", inline: true }]);
+  });
+
+  it("lists Math blocks with their own source and inline flag", () => {
+    const block = { type: "Math", latex: "\\frac{a}{b}", inline: null } as unknown as Block;
+    expect(mathSourcesOfPage(pageWith([block]))).toEqual([{ latex: "\\frac{a}{b}", inline: null }]);
+  });
+});
 
 /* The worker is replaced by one the test drives: it records what it was sent
  * and answers when told to. MathJax itself is covered by typeset.test.ts. */

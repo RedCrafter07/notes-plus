@@ -8,16 +8,43 @@ import type { MathShape } from "./mathShape";
 /** The longest source an inline formula takes (characters). A longer one is refused, never cut. */
 export const INLINE_LATEX_MAX = 2000;
 
+/** A character at `i` preceded by an odd run of backslashes is escaped (`\%`, `\$`). */
+export function isEscaped(text: string, i: number): boolean {
+  let n = 0;
+  for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) n++;
+  return n % 2 === 1;
+}
+
+/** The line without its comment: from the first `%` that is not escaped. `\\%` is a comment, `\%` is not. */
+function withoutComment(line: string): string {
+  for (let i = line.indexOf("%"); i !== -1; i = line.indexOf("%", i + 1)) {
+    if (!isEscaped(line, i)) return line.slice(0, i);
+  }
+  return line;
+}
+
 /**
  * The source of an inline formula: one line, no zero-width spaces, trimmed. A
  * clean source comes back unchanged, so a round trip through the text box never
- * alters it. Line breaks become spaces, because a run never spans two lines.
+ * alters it. Line breaks become spaces, because a run never spans two lines. A
+ * comment on a line that is followed by another is dropped first, so the source
+ * reads as the preview does; the last line keeps its comment. An explicit space
+ * at the end (`\ `) is kept: trimming it would leave a lone `\`.
  */
 export function cleanInlineLatex(raw: string): string {
-  return raw
-    .replace(/​/g, "")
+  const lines = raw.replace(/​/g, "").split(/\r\n|\r|\n/);
+  const last = lines.length - 1;
+  const joined = lines
+    .map((line, i) => (i < last ? withoutComment(line) : line))
+    .join("\n")
     .replace(/\s*[\r\n]+\s*/g, " ")
     .trim();
+  return endsInOddBackslash(joined) ? `${joined} ` : joined;
+}
+
+/** A source that ends in an odd run of `\` would escape the next character, so it needs a space after it. */
+function endsInOddBackslash(text: string): boolean {
+  return isEscaped(`${text} `, text.length);
 }
 
 /** Why a source cannot be stored as an inline formula, or `undefined` when it can. */
@@ -94,6 +121,12 @@ export interface InlineApplyInput {
    * stored whatever its state, because the typing must not be lost.
    */
   forced: boolean;
+  /**
+   * For a new formula, the cleaned source the popover opened with (the selected
+   * text). A forced store that still holds it is a cancel: tapping outside must
+   * not turn a mistakenly selected paragraph into a formula.
+   */
+  initial?: string;
 }
 
 export type InlineApply =
@@ -106,11 +139,16 @@ export type InlineApply =
 /**
  * What Done (or leaving the box) does with a source. An empty source removes an
  * existing atom and inserts nothing. A failed or too long source keeps the
- * popover open, so the author can fix it, unless the box is closing.
+ * popover open, so the author can fix it, unless the box is closing. A new
+ * formula that a closing box stores unchanged from the text it opened with is
+ * dropped, as Cancel would.
  */
 export function decideInlineApply(latex: string, input: InlineApplyInput): InlineApply {
   if (latex === "") return input.existing ? { kind: "remove" } : { kind: "nothing" };
   if (input.existing && input.unchanged) return { kind: "nothing" };
+  if (!input.existing && input.forced && input.initial !== undefined && latex === input.initial) {
+    return { kind: "nothing" };
+  }
   const tooLong = inlineLatexError(latex);
   if (tooLong && !input.forced) return { kind: "keepOpen", error: tooLong };
   if (input.failed && !input.forced) return { kind: "keepOpen", error: input.failed };

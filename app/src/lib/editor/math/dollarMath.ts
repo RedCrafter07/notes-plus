@@ -11,7 +11,7 @@
  * `\$` is content, and a formula stays on one line and at most
  * INLINE_LATEX_MAX characters.
  */
-import { INLINE_LATEX_MAX } from "./inlineMath";
+import { INLINE_LATEX_MAX, isEscaped } from "./inlineMath";
 
 export interface DollarMath {
   /** Index of the opening `$`. */
@@ -23,13 +23,6 @@ export interface DollarMath {
 }
 
 export type DollarPiece = { kind: "text"; text: string } | { kind: "math"; latex: string };
-
-/** A `$` preceded by an odd run of backslashes is escaped. */
-function isEscaped(text: string, i: number): boolean {
-  let n = 0;
-  for (let j = i - 1; j >= 0 && text[j] === "\\"; j--) n++;
-  return n % 2 === 1;
-}
 
 function isOpener(text: string, i: number): boolean {
   if (text[i] !== "$" || isEscaped(text, i)) return false;

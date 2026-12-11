@@ -22,6 +22,48 @@ describe("cleanInlineLatex", () => {
     expect(cleanInlineLatex("​x​")).toBe("x");
     expect(cleanInlineLatex("\n\n")).toBe("");
   });
+
+  test("a comment on a line that is followed by another is dropped before the join", () => {
+    // The preview and the stored source must agree: `a % note` then `+ b` is `a + b`, not `a % note + b`.
+    expect(cleanInlineLatex("a % note\n+ b")).toBe("a + b");
+    expect(cleanInlineLatex("a % note\n\n+ b")).toBe("a + b");
+    expect(cleanInlineLatex("a\n% only a comment\nb")).toBe("a b");
+  });
+
+  test("an escaped \\% is a percent sign, and \\\\% starts a comment", () => {
+    expect(cleanInlineLatex("a \\% c\nb")).toBe("a \\% c b");
+    expect(cleanInlineLatex("a\\\\% c\nb")).toBe("a\\\\ b");
+  });
+
+  test("the last line keeps its comment: nothing follows it", () => {
+    expect(cleanInlineLatex("a\n+ b % note")).toBe("a + b % note");
+  });
+
+  test("an explicit space at the end of a source is kept", () => {
+    // `\ ` is a control space; trimming it would leave a lone `\`, which does not typeset.
+    expect(cleanInlineLatex("a\\ ")).toBe("a\\ ");
+    expect(cleanInlineLatex("a\\ \n")).toBe("a\\ ");
+    // Two backslashes are a line break, not an escape: nothing is added.
+    expect(cleanInlineLatex("a\\\\ ")).toBe("a\\\\");
+  });
+
+  test("applying it twice gives the same source, for every new rule", () => {
+    const samples = [
+      "a % c\n+ b",
+      "a \\% c\nb",
+      "a\\\\% c\nb",
+      "a\\ ",
+      "a\\\\ ",
+      "a\n% c\n",
+      "a\n\n",
+      "x\\ \ny",
+      "  a % note\n  + b  \n",
+    ];
+    for (const s of samples) {
+      const once = cleanInlineLatex(s);
+      expect(cleanInlineLatex(once)).toBe(once);
+    }
+  });
 });
 
 describe("inlineLatexError", () => {
@@ -90,6 +132,23 @@ describe("decideInlineApply", () => {
   test("a new or changed source is inserted or replaces the atom", () => {
     expect(decideInlineApply("x^2", base)).toEqual({ kind: "insert" });
     expect(decideInlineApply("x^2", { ...base, existing: true })).toEqual({ kind: "replace" });
+  });
+
+  test("a new formula stored by a tap outside that still holds the text it opened with is cancelled", () => {
+    // A selected paragraph opened in the popover is not made into a formula by tapping outside.
+    expect(decideInlineApply("a + b", { ...base, forced: true, initial: "a + b" })).toEqual({ kind: "nothing" });
+    // Done (not forced) still stores it, and so does a forced store once the text has changed.
+    expect(decideInlineApply("a + b", { ...base, initial: "a + b" })).toEqual({ kind: "insert" });
+    expect(decideInlineApply("a + c", { ...base, forced: true, initial: "a + b" })).toEqual({ kind: "insert" });
+  });
+
+  test("an existing formula is not affected by the opening text", () => {
+    expect(decideInlineApply("x^2", { ...base, existing: true, forced: true, initial: "x^2" })).toEqual({
+      kind: "replace",
+    });
+    expect(decideInlineApply("x^3", { ...base, existing: true, forced: true, initial: "x^2" })).toEqual({
+      kind: "replace",
+    });
   });
 
   test("a failed or too long source keeps the popover open, unless the box is closing", () => {

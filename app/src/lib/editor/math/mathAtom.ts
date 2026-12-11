@@ -73,6 +73,32 @@ export function guardAtom(atom: HTMLElement): void {
   if (!next || isLineEdge(next, "after")) atom.after(document.createTextNode("​"));
 }
 
+/**
+ * Moves a range's ends out of atoms, so a copy, cut or format takes whole formulas
+ * and never half of one (its SVG text is selectable, so a boundary can sit in it).
+ * A start inside an atom goes before it, an end inside one goes after it. A caret
+ * inside an atom goes after it, so it never selects the formula.
+ */
+export function keepAtomsWhole(range: Range): void {
+  if (range.collapsed) {
+    const atom = atomOf(range.startContainer);
+    if (atom) {
+      range.setStartAfter(atom);
+      range.collapse(true);
+    }
+    return;
+  }
+  const start = atomOf(range.startContainer);
+  if (start) range.setStartBefore(start);
+  const end = atomOf(range.endContainer);
+  if (end) range.setEndAfter(end);
+}
+
+function atomOf(node: Node): HTMLElement | null {
+  const element = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+  return element?.closest<HTMLElement>(ATOM_SELECTOR) ?? null;
+}
+
 /** Marks the atoms a non-collapsed selection covers, so they show the selection colour (SVG takes no highlight). */
 export function markSelectedAtoms(root: HTMLElement): void {
   const sel = window.getSelection();

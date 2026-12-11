@@ -5,7 +5,7 @@
   import { textEditor } from "./state/textEditor.svelte";
   import { mathBlockSize } from "./math/mathEdit";
   import { mathPlacement } from "./math/mathShape";
-  import { inlinePopoverPlacement } from "./math/inlineMath";
+  import { cleanInlineLatex, inlinePopoverPlacement } from "./math/inlineMath";
   import { insertSnippet, nextSlot, SYMBOL_TABS, type PaletteItem } from "./math/mathSnippets";
   import { getMathShape, MATH_TEXT_FONT, type MathState } from "./render/math";
 
@@ -26,10 +26,10 @@
     shape && size && d ? mathPlacement(shape, { x: 0, y: 0, width: size.width, height: size.height }, d.fontSize) : undefined,
   );
 
-  // Typeset as inline (the text's style): the popover's error and its preview.
-  const inlineStatus = $derived<MathState | undefined>(
-    inline && inline.latex.trim() ? getMathShape(inline.latex.trim(), true) : undefined,
-  );
+  // Typeset as inline (the text's style): the popover's error and its preview. The preview is the source
+  // that is stored (cleanInlineLatex), so what the author sees is what the box draws.
+  const inlineSource = $derived(inline ? cleanInlineLatex(inline.latex) : "");
+  const inlineStatus = $derived<MathState | undefined>(inlineSource ? getMathShape(inlineSource, true) : undefined);
   const inlineShape = $derived(inlineStatus?.status === "ready" ? inlineStatus.shape : undefined);
   const status = $derived(inline ? inlineStatus : blockStatus);
   const latex = $derived(inline ? inline.latex : (d?.latex ?? ""));
