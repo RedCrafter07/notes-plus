@@ -140,7 +140,18 @@ or 32 bytes a point if more. 32 is the smallest a point takes as verbose JSON
 `page_size`. A page of zero deltas takes six bytes a point stored, so the reader
 counts its points, and it counts them before it builds any point: a page with more
 points than the rest of the budget allows is `DamagedPages`. There is no per-page
-cap. Earlier versions (v5 added
+cap.
+
+The cover picture is capped at 1 MiB uncompressed (`MAX_COVER_BYTES`), on read
+and on write. Every writer checks it in `write_assets` (whole and partial saves,
+copies, the wasm writer): a save whose cover is over it fails with
+`RnpfError::CoverTooLarge` before the note is replaced. Listings read it with
+`Rnpf::cover_image`, which reads `assets/index` and the cover's entry up to the
+cap and returns a data URL only for `image/jpeg`, `png`, `webp` or `gif`; on any
+problem (too large, missing, another type, damaged) it returns `None` and never
+an error, so a bad cover never moves a note to the Problems page. `index::File`
+carries `cover_color` and `cover_image` (both `#[serde(default)]`), and the
+wasm `inspect_rnpf` / `inspect_rnpf_meta` return `cover_image` beside `meta`. Earlier versions (v5 added
 page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner
 pattern; v6–v8 with no data change; v9 layer kinds, crops, and rotation and

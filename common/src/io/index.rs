@@ -43,6 +43,13 @@ pub struct File {
     pub preview: Option<String>,
     /// The note's tags, for the dashboard's tag filter.
     pub tags: Vec<String>,
+    /// The cover's palette key, if the note has one. A key the app does not
+    /// know is passed on as it is.
+    #[serde(default)]
+    pub cover_color: Option<String>,
+    /// The cover picture as a data URL, if it reads within `MAX_COVER_BYTES`.
+    #[serde(default)]
+    pub cover_image: Option<String>,
 }
 
 pub type IndexErrorResult = Vec<(String, IndexError)>;
@@ -96,12 +103,13 @@ fn classify(error: &IndexError) -> ProblemKind {
             RnpfError::NewerVersion(_) => ProblemKind::NewerVersion,
             RnpfError::InvalidVersion => ProblemKind::UnknownVersion,
             RnpfError::ArchiveError(_) => ProblemKind::NotANote,
-            // NoteTooLarge is a save's refusal: indexing never produces it. It
-            // sits with the size refusal, AssetsTooLarge.
+            // NoteTooLarge and CoverTooLarge are a save's refusals: indexing
+            // never produces them. They sit with the size refusal, AssetsTooLarge.
             RnpfError::FileError(_)
             | RnpfError::InvalidPath
             | RnpfError::AssetsTooLarge
-            | RnpfError::NoteTooLarge => ProblemKind::Unreadable,
+            | RnpfError::NoteTooLarge
+            | RnpfError::CoverTooLarge => ProblemKind::Unreadable,
             RnpfError::SerializationError(_)
             | RnpfError::InvalidFile
             | RnpfError::InvalidAsset
@@ -190,7 +198,10 @@ pub fn index_file(path: &Path) -> Result<File, IndexError> {
         return Err(IndexError::Unknown);
     };
 
+    let cover_image = archive.cover_image(&meta);
     Ok(File {
+        cover_color: meta.cover.and_then(|c| c.color),
+        cover_image,
         id: meta.id,
         path: path_str,
         title: meta.title,
@@ -291,6 +302,83 @@ mod tests {
         let file: File = serde_json::from_str(stored).unwrap();
         assert_eq!(file.id, "");
         assert_eq!(file.title, "Old");
+        assert_eq!((file.cover_color, file.cover_image), (None, None), "stored before covers");
+    }
+
+    /// A cover picture a listing cannot show leaves the note listed, with its
+    /// colour and without the picture.
+    #[test]
+    fn a_cover_is_listed_and_a_bad_picture_never_hides_the_note() {
+        use crate::io::archive::{AssetFile, AssetSources, MAX_COVER_BYTES};
+        use crate::structs::data::{Block, ImageBlock, NoteData};
+        use std::collections::BTreeMap;
+
+        let dir = std::env::temp_dir().join(format!("rn-index-cover-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut files = BTreeMap::new();
+        let mut note = NoteData::default();
+        let assets: [(&str, Vec<u8>, &str); 4] = [
+            ("jpeg", b"jpeg".to_vec(), "image/jpeg"),
+            ("big", vec![0; MAX_COVER_BYTES as usize + 1], "image/png"),
+            ("svg", b"<svg/>".to_vec(), "image/svg+xml"),
+            ("bin", b"bytes".to_vec(), "application/octet-stream"),
+        ];
+        for (id, bytes, mime) in assets {
+            let path = dir.join(id);
+            std::fs::write(&path, bytes).unwrap();
+            files.insert(id.to_string(), AssetFile { mime: mime.into(), path });
+            // Each one is used by a page, so the archive holds it whatever the cover is.
+            note.content.pages[0].layers.last_mut().unwrap().blocks.push(Block::Image(ImageBlock {
+                id: format!("block-{id}"),
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+                asset: id.into(),
+                crop: None,
+                rotation: None,
+                flip_x: None,
+                flip_y: None,
+                link: None,
+            }));
+        }
+
+        for (image, shown) in [("jpeg", true), ("big", false), ("svg", false), ("bin", false), ("missing", false)] {
+            let path = dir.join(format!("{image}.rnpf"));
+            Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+                .unwrap();
+            // Written by hand: the writers refuse a big or missing cover, but
+            // a file from elsewhere may still hold one.
+            set_meta_by_hand(&path, image);
+
+            let file = index_file(&path).unwrap_or_else(|e| panic!("{image}: {e}"));
+            assert_eq!(file.cover_color.as_deref(), Some("peach"), "{image}");
+            assert_eq!(file.cover_image.is_some(), shown, "{image}");
+        }
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Rewrites the `meta` entry of the note at `path` with a cover of `image`,
+    /// copying every other entry as it is.
+    fn set_meta_by_hand(path: &Path, image: &str) {
+        let mut meta = Rnpf::new(path).unwrap().get_meta().unwrap();
+        meta.cover = Some(crate::structs::data::NoteCover {
+            color: Some("peach".into()),
+            image: Some(image.into()),
+        });
+        let bytes = std::fs::read(path).unwrap();
+        let mut src = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        out.start_file("meta", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, &serde_json::to_vec(&meta).unwrap()).unwrap();
+        for i in 0..src.len() {
+            let entry = src.by_index_raw(i).unwrap();
+            if entry.name().unwrap_or_default() != "meta" {
+                out.raw_copy_file(entry).unwrap();
+            }
+        }
+        out.finish().unwrap();
     }
 
     #[test]

@@ -29,6 +29,8 @@ struct ParsedNote {
 struct InspectedNote {
     meta: Meta,
     preview: Option<String>,
+    /// The cover picture as a data URL (`Rnpf::cover_image`); the colour is in `meta`.
+    cover_image: Option<String>,
     text: NoteText,
 }
 
@@ -38,6 +40,8 @@ struct InspectedNote {
 struct InspectedMeta {
     meta: Meta,
     preview: Option<String>,
+    /// As in `InspectedNote`.
+    cover_image: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -97,17 +101,22 @@ fn parse_rnpf_inner(bytes: &[u8]) -> Result<ParsedNote, RnpfError> {
 
 fn inspect_rnpf_inner(bytes: &[u8]) -> Result<InspectedNote, RnpfError> {
     match Rnpf::from_reader(Cursor::new(bytes)) {
-        Ok(archive) => Ok(InspectedNote {
-            meta: archive.get_meta()?,
-            preview: archive.get_preview(),
-            text: archive.get_text()?,
-        }),
+        Ok(archive) => {
+            let meta = archive.get_meta()?;
+            Ok(InspectedNote {
+                cover_image: archive.cover_image(&meta),
+                meta,
+                preview: archive.get_preview(),
+                text: archive.get_text()?,
+            })
+        }
         Err(err) => {
             if let Some(data) = legacy::read_from_reader(Cursor::new(bytes), None)? {
                 let text = NoteText::from_content(&data.content);
                 Ok(InspectedNote {
                     meta: data.meta,
                     preview: None,
+                    cover_image: None,
                     text,
                 })
             } else {
@@ -119,15 +128,20 @@ fn inspect_rnpf_inner(bytes: &[u8]) -> Result<InspectedNote, RnpfError> {
 
 fn inspect_rnpf_meta_inner(bytes: &[u8]) -> Result<InspectedMeta, RnpfError> {
     match Rnpf::from_reader(Cursor::new(bytes)) {
-        Ok(archive) => Ok(InspectedMeta {
-            meta: archive.get_meta()?,
-            preview: archive.get_preview(),
-        }),
+        Ok(archive) => {
+            let meta = archive.get_meta()?;
+            Ok(InspectedMeta {
+                cover_image: archive.cover_image(&meta),
+                meta,
+                preview: archive.get_preview(),
+            })
+        }
         Err(err) => {
             if let Some(data) = legacy::read_from_reader(Cursor::new(bytes), None)? {
                 Ok(InspectedMeta {
                     meta: data.meta,
                     preview: None,
+                    cover_image: None,
                 })
             } else {
                 Err(err)
@@ -316,7 +330,8 @@ pub fn inspect_rnpf(bytes: &[u8]) -> Result<String, JsValue> {
     serde_json::to_string(&inspected).map_err(to_js_err)
 }
 
-/// `{ meta, preview }` only: the listings' read, which leaves the `text` entry alone.
+/// `{ meta, preview, cover_image }` only: the listings' read, which leaves the
+/// `text` entry alone.
 #[wasm_bindgen]
 pub fn inspect_rnpf_meta(bytes: &[u8]) -> Result<String, JsValue> {
     let inspected = inspect_rnpf_meta_inner(bytes).map_err(to_js_err)?;
@@ -642,6 +657,28 @@ mod tests {
         let listed = inspect_rnpf_meta_inner(&bytes).unwrap();
         assert_eq!(listed.meta.title, "Lecture");
         assert!(listed.preview.is_some());
+    }
+
+    #[test]
+    fn listings_read_the_cover() {
+        use common::structs::data::NoteCover;
+
+        let mut note = NoteData::default();
+        note.meta.cover = Some(NoteCover { color: Some("mauve".into()), image: Some("cover".into()) });
+        let assets = serde_json::json!({ "cover": { "mime": "image/jpeg", "base64": "anBlZw==" } });
+        let bytes =
+            write_rnpf_inner(&serde_json::to_string(&note).unwrap(), None, &assets.to_string(), None)
+                .unwrap();
+
+        let listed = inspect_rnpf_meta_inner(&bytes).unwrap();
+        assert_eq!(listed.meta.cover, note.meta.cover);
+        assert_eq!(listed.cover_image.as_deref(), Some("data:image/jpeg;base64,anBlZw=="));
+        let inspected = inspect_rnpf_inner(&bytes).unwrap();
+        assert_eq!(inspected.cover_image, listed.cover_image);
+        let json: serde_json::Value =
+            serde_json::from_str(&inspect_rnpf_meta(&bytes).unwrap_or_else(|_| panic!())).unwrap();
+        assert_eq!(json["meta"]["cover"]["color"], "mauve");
+        assert_eq!(json["cover_image"], "data:image/jpeg;base64,anBlZw==");
     }
 
     #[test]

@@ -50,6 +50,10 @@ pub enum RnpfError {
     /// saved as. The message says which.
     #[error("The note's pages are invalid: {0}")]
     DamagedPages(String),
+    /// A save whose cover picture is over `MAX_COVER_BYTES`, which listings
+    /// would not read. Refused before the note is replaced.
+    #[error("The notebook's cover picture is over 1 MB. Choose another cover.")]
+    CoverTooLarge,
 }
 
 /// Archive layout (version 11):
@@ -98,6 +102,12 @@ const MAX_DATA_ENTRY_BYTES: u64 = 256 * 1024 * 1024; // note data before v11, in
 /// `ink::page_size`) and a read may count (`ink::read_size`). A write over it is
 /// refused before the note is replaced, so a saved note always reads back.
 const MAX_PAGES_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
+/// The cover picture, uncompressed: what a listing reads (`cover_image`) and a
+/// write may store (`write_assets`), so a saved cover always shows. The app
+/// makes covers of about 60 to 150 KB; `library/cover.ts` mirrors this.
+pub const MAX_COVER_BYTES: u64 = 1024 * 1024;
+/// The mime types a cover picture is shown for: rasters a webview draws.
+const COVER_MIMES: [&str; 4] = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 /// How much of a note's pages a read or a write may count, all pages together
 /// (see `MAX_PAGES_TOTAL_BYTES`). Tests pass smaller ones.
@@ -322,7 +332,7 @@ impl Rnpf {
     where
         W: Write + Seek,
         R: Read + Seek,
-        F: FnMut(&str, &mut ZipWriter<W>, SimpleFileOptions) -> Result<Option<String>, RnpfError>,
+        F: FnMut(&str, &mut ZipWriter<W>, SimpleFileOptions) -> Result<Option<(String, u64)>, RnpfError>,
     {
         let mut zip = ZipWriter::new(writer);
         // The text and the manifest must name the same page ids, so both come
@@ -332,7 +342,13 @@ impl Rnpf {
         Self::write_vec(&mut zip, "meta", &note_data.meta)?;
         Self::write_vec(&mut zip, "state", &note_data.state)?;
         Self::write_vec(&mut zip, TEXT, &NoteText::from_pages(&pages))?;
-        Self::write_assets(&mut zip, &note_data.used_assets(), write_loose, source)?;
+        Self::write_assets(
+            &mut zip,
+            &note_data.used_assets(),
+            note_data.meta.cover_asset(),
+            write_loose,
+            source,
+        )?;
         let revision = Self::write_pages(&mut zip, &pages, limits)?;
         match preview {
             Some(url) => {
@@ -433,20 +449,23 @@ impl Rnpf {
         Ok(())
     }
 
-    /// Writes the attachments in `used`: from `write_loose` if it has them,
-    /// else copied raw from `source`, then the index of what was written. An
-    /// id that is in neither is an error; one the source lists but does not
-    /// hold is left out of the index.
+    /// Writes the attachments in `used`: from `write_loose` if it has them
+    /// (it returns the mime and the bytes it wrote), else copied raw from
+    /// `source`, then the index of what was written. An id that is in neither
+    /// is an error; one the source lists but does not hold is left out of the
+    /// index. The `cover` picture over `MAX_COVER_BYTES` is refused, so every
+    /// writer (whole and partial saves, copies, wasm) checks it.
     pub(crate) fn write_assets<W, R, F>(
         zip: &mut ZipWriter<W>,
         used: &BTreeSet<String>,
+        cover: Option<&str>,
         mut write_loose: F,
         source: Option<&Rnpf<R>>,
     ) -> Result<(), RnpfError>
     where
         W: Write + Seek,
         R: Read + Seek,
-        F: FnMut(&str, &mut ZipWriter<W>, SimpleFileOptions) -> Result<Option<String>, RnpfError>,
+        F: FnMut(&str, &mut ZipWriter<W>, SimpleFileOptions) -> Result<Option<(String, u64)>, RnpfError>,
     {
         let mut index = BTreeMap::new();
         let src_index = match source {
@@ -461,7 +480,11 @@ impl Rnpf {
                 return Err(RnpfError::InvalidAsset);
             }
 
-            if let Some(mime) = write_loose(id.as_str(), zip, options)? {
+            let is_cover = cover == Some(id.as_str());
+            if let Some((mime, size)) = write_loose(id.as_str(), zip, options)? {
+                if is_cover && size > MAX_COVER_BYTES {
+                    return Err(RnpfError::CoverTooLarge);
+                }
                 index.insert(id.clone(), mime);
                 continue;
             }
@@ -472,9 +495,13 @@ impl Rnpf {
             let Some(mime) = src_index.get(id).cloned() else {
                 return Err(RnpfError::MissingAsset(id.clone()));
             };
+            let name = format!("assets/{id}");
+            if is_cover && raw_entry_size(src, &name)?.is_some_and(|size| size > MAX_COVER_BYTES) {
+                return Err(RnpfError::CoverTooLarge);
+            }
             // Listed but absent: the source was already missing it, and
             // reading skips it too. Nothing left to lose.
-            if !copy_raw_entry(src, zip, &format!("assets/{id}"))? {
+            if !copy_raw_entry(src, zip, &name)? {
                 continue;
             }
             index.insert(id.clone(), mime);
@@ -657,6 +684,21 @@ impl<R: Read + Seek> Rnpf<R> {
     pub fn get_preview(&self) -> Option<String> {
         let bytes = self.read_entry(PREVIEW, MAX_SMALL_ENTRY_BYTES).ok()?;
         Some(format!("data:image/png;base64,{}", BASE64.encode(&bytes)))
+    }
+
+    /// The cover picture `meta` names, as a data URL, for listings. Read up to
+    /// `MAX_COVER_BYTES` and only for a raster type; `None` on any problem (too
+    /// large, missing, not a raster, damaged), so a bad cover never turns the
+    /// note into a problem.
+    pub fn cover_image(&self, meta: &Meta) -> Option<String> {
+        let id = meta.cover_asset()?;
+        if !is_valid_asset_id(id) {
+            return None;
+        }
+        let index = self.asset_index().ok()?;
+        let mime = index.get(id).filter(|m| COVER_MIMES.contains(&m.as_str()))?;
+        let bytes = self.read_entry(&format!("assets/{id}"), MAX_COVER_BYTES).ok()?;
+        Some(format!("data:{mime};base64,{}", BASE64.encode(&bytes)))
     }
 
     /// `{ asset id: mime type }` for every attachment listed in the file.
@@ -953,28 +995,29 @@ fn write_loose_bytes<W: Write + Seek>(
     id: &str,
     zip: &mut ZipWriter<W>,
     options: SimpleFileOptions,
-) -> Result<Option<String>, RnpfError> {
+) -> Result<Option<(String, u64)>, RnpfError> {
     let Some(asset) = assets.get(id) else {
         return Ok(None);
     };
     zip.start_file(format!("assets/{id}"), options)?;
     zip.write_all(&asset.bytes)?;
-    Ok(Some(asset.mime.clone()))
+    Ok(Some((asset.mime.clone(), asset.bytes.len() as u64)))
 }
 
-/// Writes attachment `id` from a loose file in `files`, if there is one.
+/// Writes attachment `id` from a loose file in `files`, if there is one, and
+/// returns its mime and size.
 pub(crate) fn write_loose_file<W: Write + Seek>(
     files: &BTreeMap<String, AssetFile>,
     id: &str,
     zip: &mut ZipWriter<W>,
     options: SimpleFileOptions,
-) -> Result<Option<String>, RnpfError> {
+) -> Result<Option<(String, u64)>, RnpfError> {
     let Some(f) = files.get(id) else {
         return Ok(None);
     };
     zip.start_file(format!("assets/{id}"), options)?;
-    std::io::copy(&mut File::open(&f.path)?, zip)?;
-    Ok(Some(f.mime.clone()))
+    let size = std::io::copy(&mut File::open(&f.path)?, zip)?;
+    Ok(Some((f.mime.clone(), size)))
 }
 
 /// Writes the preview entry: the PNG bytes of the first page.
@@ -1012,6 +1055,16 @@ pub(crate) fn repaired_pages(pages: &[Page]) -> Cow<'_, [Page]> {
             })
             .collect(),
     )
+}
+
+/// The uncompressed size the entry `name` of `source` states, or `None` if
+/// `source` does not have it.
+fn raw_entry_size<R: Read + Seek>(source: &Rnpf<R>, name: &str) -> Result<Option<u64>, RnpfError> {
+    match source.zip.borrow_mut().by_name_raw(name.as_bytes()) {
+        Ok(entry) => Ok(Some(entry.size())),
+        Err(ZipError::FileNotFound) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Copies the entry `name` of `source` into `zip` as it is stored, without
@@ -2570,6 +2623,71 @@ mod tests {
         // A held picture is left alone.
         let data = Rnpf::new(&path).unwrap().build_data().unwrap();
         assert_eq!(data.meta.cover_asset(), Some("cover"));
+    }
+
+    #[test]
+    fn a_save_refuses_a_cover_picture_over_the_cap_and_keeps_the_note() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let cap = MAX_COVER_BYTES as usize;
+        let files = BTreeMap::from([
+            dir.file("exact", &vec![1u8; cap], "image/jpeg"),
+            dir.file("over", &vec![2u8; cap + 1], "image/jpeg"),
+        ]);
+        let sources = AssetSources { files: &files, archive: None };
+
+        // A cover of exactly the cap saves; a page may use the larger one.
+        let note = with_cover(note_with_images(&["over"]), None, Some("exact"));
+        Rnpf::create_from_data(&path, &note, None, sources).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        // Over the cap from a loose file, and copied raw from the note itself.
+        let from_file = with_cover(NoteData::default(), None, Some("over"));
+        let err = Rnpf::create_from_data(&path, &from_file, None, sources).unwrap_err();
+        assert!(matches!(err, RnpfError::CoverTooLarge), "{err}");
+        let from_note = with_cover(note_with_images(&["over"]), None, Some("over"));
+        let err = Rnpf::create_from_data(&path, &from_note, None, AssetSources::archive(&path))
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::CoverTooLarge), "{err}");
+        // In memory, as the web writes.
+        let assets = BTreeMap::from([(
+            "over".to_string(),
+            AssetBytes { mime: "image/jpeg".into(), bytes: vec![2u8; cap + 1] },
+        )]);
+        let err = Rnpf::write_to_writer(std::io::Cursor::new(Vec::new()), &from_file, None, &assets)
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::CoverTooLarge), "{err}");
+
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the note is as it was");
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
+    }
+
+    #[test]
+    fn a_listing_reads_a_cover_picture_only_when_it_is_a_small_raster() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let cap = MAX_COVER_BYTES as usize;
+        let files = BTreeMap::from([
+            dir.file("jpeg", b"jpeg", "image/jpeg"),
+            dir.file("big", &vec![0u8; cap + 1], "image/png"),
+            dir.file("svg", b"<svg/>", "image/svg+xml"),
+            dir.file("bin", b"bytes", "application/octet-stream"),
+        ]);
+        let note = note_with_images(&["jpeg", "big", "svg", "bin"]);
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let archive = Rnpf::new(&path).unwrap();
+        let cover = |image: &str| with_cover(NoteData::default(), Some("teal"), Some(image)).meta;
+
+        assert_eq!(archive.cover_image(&cover("jpeg")).as_deref(), Some("data:image/jpeg;base64,anBlZw=="));
+        for image in ["big", "svg", "bin", "missing"] {
+            assert_eq!(archive.cover_image(&cover(image)), None, "{image}");
+        }
+        assert_eq!(archive.cover_image(&NoteData::default().meta), None, "no cover");
     }
 
     /// Entries of an archive held in memory, stored, by name.

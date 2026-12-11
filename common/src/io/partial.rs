@@ -453,6 +453,7 @@ fn write_partial(
     Rnpf::write_assets(
         &mut zip,
         &prepared.used,
+        save.meta.cover_asset(),
         |id, zip, options| archive::write_loose_file(files, id, zip, options),
         Some(old),
     )?;
@@ -1145,6 +1146,16 @@ mod tests {
         let err = Rnpf::save_pages(&path, &missing, &BTreeMap::new()).unwrap_err();
         assert!(matches!(&err, RnpfError::MissingAsset(id) if id == "nowhere"), "{err:?}");
         assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
+
+        // So is one over the cap, before the note is replaced.
+        let mut too_large = save(&["p0"], vec![], &manifest_of(&path).revision);
+        too_large.meta.cover = cover("huge");
+        let huge = vec![0u8; archive::MAX_COVER_BYTES as usize + 1];
+        let huge_files = BTreeMap::from([dir.file("huge", &huge, "image/jpeg")]);
+        let err = Rnpf::save_pages(&path, &too_large, &huge_files).unwrap_err();
+        assert!(matches!(err, RnpfError::CoverTooLarge), "{err:?}");
+        assert_eq!(fs::read(&path).unwrap(), before, "the note is as it was");
+        assert_eq!(dir.temp_files(), 0);
     }
 
     #[test]
