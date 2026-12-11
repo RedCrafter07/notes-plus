@@ -29,6 +29,10 @@ export interface RichEditorBridge {
   applyColor(color: string): boolean;
   applyFontSize(size: number): boolean;
   applyFontFamily(family: string): boolean;
+  /** Opens the formula popover at the selection (Formula button, Alt+=). */
+  insertMath(): void;
+  /** Stores a formula whose popover is still open, before the box closes. */
+  settleInline(): void;
 }
 
 const DEFAULT_WIDTH = 360;
@@ -107,6 +111,10 @@ class TextEditor {
 
   toggleFormat(fmt: InlineFormat) {
     this.#bridge?.toggleFormat(fmt);
+  }
+
+  insertMath() {
+    this.#bridge?.insertMath();
   }
 
   setFontFamily(family: string) {
@@ -202,6 +210,8 @@ class TextEditor {
   }
 
   commit() {
+    // A formula still open in the box is stored first, so its atom is in the text read below.
+    this.#bridge?.settleInline();
     const d = this.draft;
     if (!d) return;
     this.draft = undefined;

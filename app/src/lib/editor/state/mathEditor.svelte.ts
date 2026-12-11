@@ -15,10 +15,27 @@ export interface MathDraft extends MathEdit {
   leaving: boolean;
 }
 
+/**
+ * A formula being edited inside a text box (`inline`, see MathEditor.svelte).
+ * The text box stores it: `apply` writes the atom and returns `false` when the
+ * popover has to stay open (a failed or too long source). `cancel` restores the
+ * text box's focus and caret without a change.
+ */
+export interface InlineMathEdit {
+  latex: string;
+  /** Where the popover sits: the atom's rect, or the caret's. */
+  anchor: DOMRect;
+  apply(latex: string, forced: boolean): boolean;
+  cancel(): void;
+  /** Whether focus moving to `target` keeps the text box open (the text box itself). */
+  isOwnFocus(target: EventTarget | null): boolean;
+}
+
 /*
  * The formula editor, as the text editor is: a draft lives here while a
  * popover (MathEditor.svelte) edits it, and committing replaces the original
- * block with a new one at the same index, in one history step.
+ * block with a new one at the same index, in one history step. A formula in a
+ * text box is `inline`: the text box stores it, not this class.
  *
  * Typesetting is asynchronous, so a commit whose source is still typesetting
  * waits for it. Routes that leave the note or page (`leaveThen`) wait too,
@@ -27,8 +44,33 @@ export interface MathDraft extends MathEdit {
  */
 class MathEditor {
   draft = $state<MathDraft>();
+  /** The formula open in a text box, if any. Only one popover shows at a time: the block draft or this. */
+  inline = $state.raw<InlineMathEdit>();
   #settling: Promise<void> | undefined;
   #afterCommit: (() => void)[] = [];
+
+  openInline(edit: InlineMathEdit) {
+    this.inline = edit;
+  }
+
+  /**
+   * Stores the open inline formula. It is cleared first, so the popover's own
+   * focus changes (the textarea leaving as the text box takes focus back) find
+   * nothing to do; it is put back only when the text box keeps it open.
+   */
+  commitInline(forced: boolean): void {
+    const edit = this.inline;
+    if (!edit) return;
+    this.inline = undefined;
+    if (!edit.apply(edit.latex, forced)) this.inline = edit;
+  }
+
+  cancelInline(): void {
+    const edit = this.inline;
+    if (!edit) return;
+    this.inline = undefined;
+    edit.cancel();
+  }
 
   /** Id of the formula hidden from the canvas while it is edited. */
   get hiddenId() {
@@ -90,7 +132,8 @@ class MathEditor {
   }
 
   setLatex(latex: string) {
-    if (this.draft && !this.draft.committing) this.draft.latex = latex;
+    if (this.inline) this.inline = { ...this.inline, latex };
+    else if (this.draft && !this.draft.committing) this.draft.latex = latex;
   }
 
   setInline(inline: boolean) {

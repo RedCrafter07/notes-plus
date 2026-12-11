@@ -104,6 +104,18 @@ Each button has `title` and `aria-label` with its name, and its pointer-down
 is prevented, so the textarea keeps focus. The grid scrolls (`min-h-0 overflow-y-auto
 touch-pan-y`) when the popover is short, so it never runs under the keyboard.
 
+**Formula atom** (a formula in a text box, `math/mathAtom.ts`): the picture sits
+on the text's baseline at the text's size, in the ink colour (`currentColor`),
+with `rounded-sm cursor-pointer`. A selection that covers it shows
+`bg-primary/15` (`data-[selected]`), because SVG takes no highlight. While it
+typesets it shows its source in mono at half opacity; a failed one shows its
+source in mono with a wavy `decoration-destructive` underline and MathJax's
+message as its `title`. Its popover is the symbol palette popover above, under
+the atom (`position: fixed`), with a preview row above the field and no
+Display/Inline switch. The Formula button in the text options bar (after
+alignment) is `btn` with `IconMathFunction`, is disabled while no box is open,
+and says "Insert formula (Alt+=)" in its `title`.
+
 **Status chip** (a plugin's On / Off / Error, `PluginsSettings.svelte`): not a
 button, so no `×`: `h-8 px-2.5 flex items-center rounded-lg text-sm font-semibold`
 with `bg-primary/15 text-primary` (on), `bg-overlay/30 text-content-2` (off) or

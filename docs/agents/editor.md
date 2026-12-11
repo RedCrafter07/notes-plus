@@ -227,10 +227,33 @@ Exports and page renders wait for these formulas too: `mathSourcesOfPage` lists
 the text runs with the Math blocks. A text block with a formula takes the raster
 path in vector PDF (at `layout.width`), as rich text does.
 
-The text editor shows a formula as a non-editable span (`richDom.ts`,
-`data-math`) and reads it back whole, so it survives an open and a close of the
-box unchanged. Changing a formula in the text box is not built yet (the formula
-editor and the atom with `​` guards are the next part).
+A formula in a text box is an atom (`math/mathAtom.ts`): a non-editable span
+whose `data-latex` is its source, with a picture drawn from the shape by DOM calls
+(never innerHTML). The parse side (`richDom.ts` `domToRichText`) reads only
+`data-latex`, so a damaged picture cannot change the source; its children are not
+walked. `cleanInlineLatex` (`math/inlineMath.ts`) is applied on hydrate and on parse:
+it joins lines and drops zero-width spaces, and a clean source is unchanged. The
+atom also holds a hidden copy of its source (`sr-only`), which a plain copy takes.
+Each atom at a line's edge gets a `​` beside it (`guardAtom`), so the caret
+can sit beside it. The picture is sized from the layout box at `INLINE_MATH_SCALE`,
+as the canvas lays it out, and `rehydrateAtoms` redraws it when `mathEpoch` moves.
+
+Inserting (the Formula button after the alignment button, or Alt+=, which the
+overlay handles itself because the global dispatcher skips typing targets) opens
+the formula popover at the caret or the selection. Tapping an atom opens it at
+that atom. Both set `mathEditor.inline` (an `InlineMathEdit`, a separate target
+from the block draft, which stays as it was; the popover body is shared, as the
+block editor's is). Done or Enter stores the formula with `insertHTML`, so Ctrl+Z
+takes it back, then draws its picture. A failed or too long source keeps the
+popover open, unless the box is closing. Escape cancels only the formula, and the
+caret and focus return to the box. While the popover holds focus the box's
+`onblur` returns early. If focus goes into the box, the formula is stored and the
+popover closes. Anywhere else, the formula is stored and the box closes.
+`textEditor.commit` stores an open formula first, through the bridge's
+`settleInline`, so every route that closes a box does so too.
+
+Not built yet: typing `$…$`, copy and paste conversion, and tapping a formula on
+the canvas (the next part).
 
 ### Editing a formula (`state/mathEditor.svelte.ts`, `MathEditor.svelte`)
 

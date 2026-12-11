@@ -2,10 +2,12 @@
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
+  import { textEditor } from "./state/textEditor.svelte";
   import { mathBlockSize } from "./math/mathEdit";
   import { mathPlacement } from "./math/mathShape";
+  import { inlinePopoverPlacement } from "./math/inlineMath";
   import { insertSnippet, nextSlot, SYMBOL_TABS, type PaletteItem } from "./math/mathSnippets";
-  import { MATH_TEXT_FONT } from "./render/math";
+  import { getMathShape, MATH_TEXT_FONT, type MathState } from "./render/math";
 
   const POPOVER_WIDTH = 352;
   // The popover is placed so this much of it fits above the keyboard; its palette scrolls in what is left.
@@ -13,13 +15,25 @@
 
   const zoom = $derived(contentManager.zoom);
   const d = $derived(mathEditor.draft);
+  // A formula open in a text box (`mathEditor.inline`) shares this popover, placed at its atom.
+  const inline = $derived(mathEditor.inline);
   const pos = $derived(d ? canvasManager.translateToAbsolute(d) : undefined);
-  const status = $derived(mathEditor.preview);
-  const shape = $derived(status?.status === "ready" ? status.shape : undefined);
+
+  const blockStatus = $derived(d ? mathEditor.preview : undefined);
+  const shape = $derived(blockStatus?.status === "ready" ? blockStatus.shape : undefined);
   const size = $derived(shape && d ? mathBlockSize(shape, d.fontSize) : undefined);
   const matrix = $derived(
     shape && size && d ? mathPlacement(shape, { x: 0, y: 0, width: size.width, height: size.height }, d.fontSize) : undefined,
   );
+
+  // Typeset as inline (the text's style): the popover's error and its preview.
+  const inlineStatus = $derived<MathState | undefined>(
+    inline && inline.latex.trim() ? getMathShape(inline.latex.trim(), true) : undefined,
+  );
+  const inlineShape = $derived(inlineStatus?.status === "ready" ? inlineStatus.shape : undefined);
+  const status = $derived(inline ? inlineStatus : blockStatus);
+  const latex = $derived(inline ? inline.latex : (d?.latex ?? ""));
+  const committing = $derived(!inline && !!d?.committing);
 
   // The visible part of the window: the on-screen keyboard takes the bottom of it.
   let viewport = $state({ top: 0, height: 0, width: 0 });
@@ -47,9 +61,10 @@
    * Below the formula when it fits above the keyboard, else above it; kept on
    * the left edge too. The popover never reaches past the visible part of the
    * window: `maxHeight` is what is left under its top, and the palette scrolls
-   * in that.
+   * in that. A text box's formula is placed under its atom instead (`fixed`).
    */
-  const popAt = $derived.by(() => {
+  const popover = $derived.by(() => {
+    if (inline) return inlinePopoverPlacement(inline.anchor, viewport, POPOVER_WIDTH, POPOVER_MIN_HEIGHT);
     if (!d || !pos) return undefined;
     const h = (size?.height ?? d.fontSize) * zoom;
     const below = pos.y + h + 12;
@@ -62,7 +77,7 @@
 
   let input = $state<HTMLTextAreaElement>();
   $effect(() => {
-    if (input && d) input.focus();
+    if (input && (d || inline)) input.focus();
   });
 
   let tabId = $state(SYMBOL_TABS[0].id);
@@ -76,28 +91,51 @@
    */
   function insertSymbol(item: PaletteItem) {
     const el = input;
-    if (!el || !mathEditor.draft || mathEditor.draft.committing) return;
+    if (!el || committing) return;
     const edit = insertSnippet(el.value, el.selectionStart, el.selectionEnd, item.latex);
     mathEditor.setLatex(edit.text);
     el.value = edit.text;
     el.setSelectionRange(edit.caret, edit.caret);
   }
 
-  /** A press on the palette must not take focus from the textarea. */
+  /** A press on the palette, Done or Cancel must not take focus from the textarea (a text box's formula closes on that). */
   function keepFocus(e: Event) {
     e.preventDefault();
+  }
+
+  function done() {
+    if (inline) mathEditor.commitInline(false);
+    else mathEditor.commit();
+  }
+
+  function cancel() {
+    if (inline) mathEditor.cancelInline();
+    else mathEditor.cancel();
+  }
+
+  /**
+   * Focus left the textarea. Into the text box: the formula is stored and the box
+   * keeps it open. Anywhere else: the formula is stored and the text box closes,
+   * as tapping outside a text box does.
+   */
+  function onInlineBlur(e: FocusEvent) {
+    const edit = mathEditor.inline;
+    if (!edit) return;
+    const stays = edit.isOwnFocus(e.relatedTarget);
+    mathEditor.commitInline(true);
+    if (!stays) textEditor.commit();
   }
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      mathEditor.cancel();
+      cancel();
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      mathEditor.commit();
+      done();
       return;
     }
     // Tab jumps between the empty {} of a template; with none left, it moves focus as usual.
@@ -147,18 +185,36 @@
   </div>
 {/if}
 
-{#if d && popAt}
+{#if popover && (d || inline)}
   <div
     data-ui="true"
-    class="absolute z-10 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
-    style="left: {popAt.left}px; top: {popAt.top}px; width: {popAt.width}px; max-height: {popAt.maxHeight}px;"
+    class="{inline ? 'fixed' : 'absolute'} z-10 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
+    style="left: {popover.left}px; top: {popover.top}px; width: {popover.width}px; max-height: {popover.maxHeight}px;"
   >
+    {#if inline && inlineShape}
+      <!-- How the formula will read in the text, in the popover's own colour. -->
+      <svg
+        class="shrink-0 h-10 w-full text-content-1 overflow-visible"
+        viewBox="{inlineShape.bounds.x0} {inlineShape.bounds.y0} {inlineShape.bounds.x1 - inlineShape.bounds.x0} {inlineShape.bounds.y1 - inlineShape.bounds.y0}"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+      >
+        {#each inlineShape.parts as part, i (i)}
+          <path d={part.d} fill="currentColor" />
+        {/each}
+        {#each inlineShape.texts as t, i (i)}
+          <text x={t.x} y={t.y} font-size={t.size} font-family={MATH_TEXT_FONT} fill="currentColor">{t.text}</text>
+        {/each}
+      </svg>
+    {/if}
+
     <textarea
       bind:this={input}
-      value={d.latex}
+      value={latex}
       oninput={(e) => mathEditor.setLatex(e.currentTarget.value)}
       onkeydown={onKey}
-      readonly={d.committing}
+      onblur={inline ? onInlineBlur : undefined}
+      readonly={committing}
       rows="3"
       spellcheck="false"
       autocapitalize="off"
@@ -198,7 +254,7 @@
               type="button"
               title={item.name}
               aria-label={item.name}
-              disabled={d.committing}
+              disabled={committing}
               onpointerdown={keepFocus}
               onmousedown={keepFocus}
               onclick={() => insertSymbol(item)}
@@ -212,36 +268,42 @@
     </div>
 
     <div class="shrink-0 flex items-center gap-2">
-      <div class="flex items-center gap-1" role="group" aria-label="Style">
-        <button
-          type="button"
-          aria-pressed={!d.inline}
-          onclick={() => mathEditor.setInline(false)}
-          class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {!d.inline ? toggleOn : toggleOff}"
-        >
-          Display
-        </button>
-        <button
-          type="button"
-          aria-pressed={d.inline}
-          onclick={() => mathEditor.setInline(true)}
-          class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {d.inline ? toggleOn : toggleOff}"
-        >
-          Inline
-        </button>
-      </div>
+      {#if !inline && d}
+        <div class="flex items-center gap-1" role="group" aria-label="Style">
+          <button
+            type="button"
+            aria-pressed={!d.inline}
+            onclick={() => mathEditor.setInline(false)}
+            class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {!d.inline ? toggleOn : toggleOff}"
+          >
+            Display
+          </button>
+          <button
+            type="button"
+            aria-pressed={d.inline}
+            onclick={() => mathEditor.setInline(true)}
+            class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {d.inline ? toggleOn : toggleOff}"
+          >
+            Inline
+          </button>
+        </div>
+      {/if}
       <span class="flex-1"></span>
       <button
         type="button"
-        onclick={() => mathEditor.cancel()}
+        onpointerdown={keepFocus}
+        onmousedown={keepFocus}
+        onclick={cancel}
         class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
       >
         Cancel
       </button>
       <button
         type="button"
-        disabled={d.committing}
-        onclick={() => mathEditor.commit()}
+        disabled={committing}
+        onpointerdown={keepFocus}
+        onmousedown={keepFocus}
+        onclick={done}
         class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-50"
       >
         Done

@@ -1,15 +1,24 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { matchesShortcut, parseShortcut } from "#lib/commands/shortcuts.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { textEditor, type InlineFormat, type TextDraft } from "./state/textEditor.svelte";
+  import { mathEditor } from "./state/mathEditor.svelte";
   import { resolveFontFamily, TEXT_FONT_FAMILY, TEXT_LINE_HEIGHT } from "./text";
   import { domToRichText, hydrateRichDom, isSafeCssValue, querySelectionStyle } from "./richDom";
+  import { mathEpoch } from "./render/mathEpoch.svelte";
+  import { cleanInlineLatex, decideInlineApply } from "./math/inlineMath";
+  import { ATOM_SELECTOR, createMathAtom, guardAtom, markSelectedAtoms, rehydrateAtoms, renderAtom } from "./math/mathAtom";
+  import { getMathShape } from "./render/math";
 
   let el = $state<HTMLDivElement>();
   const zoom = $derived(contentManager.zoom);
   const d = $derived(textEditor.draft);
   const pos = $derived(d ? canvasManager.translateToAbsolute(d) : undefined);
+
+  /** Alt+= (OneNote's equation key). On a German layout "=" is Shift+0, so both are the same key. */
+  const FORMULA_KEYS = [parseShortcut("Alt+="), parseShortcut("Alt+Shift+=")];
 
   /** Tracks which draft instance has been hydrated into `el.innerHTML`. */
   let hydratedDraft: TextDraft | undefined;
@@ -33,6 +42,150 @@
     const range = sel.getRangeAt(0);
     if (!el.contains(range.commonAncestorContainer)) return null;
     return range;
+  }
+
+  /** The selection inside the box, or the caret at its end: a range the box can return to. */
+  function savedRange(root: HTMLElement): Range {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && root.contains(sel.anchorNode)) return sel.getRangeAt(0).cloneRange();
+    const range = document.createRange();
+    range.selectNodeContents(root);
+    range.collapse(false);
+    return range;
+  }
+
+  /** Puts focus and the caret back in the box, as a formula popover closes. */
+  function restoreBox(range: Range) {
+    if (!el) return;
+    el.focus();
+    if (!el.contains(range.startContainer)) return;
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
+  /** The popover's anchor: the range's rect, or the box when the range has none (a caret at an edge). */
+  function anchorOf(range: Range): DOMRect {
+    const rect = range.getBoundingClientRect();
+    return rect.width || rect.height ? rect : el!.getBoundingClientRect();
+  }
+
+  /** The caret just after `node`. */
+  function caretAfter(node: Node): Range {
+    const range = document.createRange();
+    range.setStartAfter(node);
+    range.collapse(true);
+    return range;
+  }
+
+  /**
+   * Stores a formula at `target` (the range it replaces: the caret, the selection,
+   * or the atom being edited). Returns `false` when the popover must stay open. A
+   * forced store (the box is closing) always writes, and leaves focus where it is
+   * unless the box is still open. The atom is put in by `insertHTML`, so Ctrl+Z
+   * takes it back, and its picture is drawn from its shape once it is in.
+   */
+  function storeInline(
+    target: Range,
+    source: string,
+    existing: HTMLElement | undefined,
+    forced: boolean,
+    restore: Range,
+  ): boolean {
+    if (!el) return true;
+    const latex = cleanInlineLatex(source);
+    const state = latex ? getMathShape(latex, true) : undefined;
+    const decision = decideInlineApply(latex, {
+      existing: !!existing,
+      unchanged: !!existing && existing.dataset.latex === latex,
+      failed: state?.status === "failed" ? state.error : undefined,
+      forced,
+    });
+    if (decision.kind === "keepOpen") return false;
+    if (decision.kind === "nothing") {
+      if (!forced) restoreBox(restore);
+      return true;
+    }
+
+    el.focus();
+    const sel = window.getSelection();
+    const select = (range: Range) => {
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+
+    if (decision.kind === "remove") {
+      const range = document.createRange();
+      range.selectNode(existing!);
+      select(range);
+      if (!document.execCommand("delete", false)) existing!.remove();
+      syncFromDom();
+      if (!forced) restoreBox(restore);
+      return true;
+    }
+
+    const atom = createMathAtom(latex);
+    // A marker finds the atom again after insertHTML, which may move or re-parse it.
+    atom.dataset.rnNew = "";
+    select(target);
+    let inserted = document.execCommand("insertHTML", false, atom.outerHTML)
+      ? el.querySelector<HTMLElement>("[data-rn-new]")
+      : null;
+    if (!inserted) {
+      target.deleteContents();
+      target.insertNode(atom);
+      inserted = atom;
+    }
+    inserted.removeAttribute("data-rn-new");
+    renderAtom(inserted, (c) => canvasManager.inkShown(c));
+    guardAtom(inserted);
+    syncFromDom();
+    if (forced) return true;
+    restoreBox(caretAfter(inserted));
+    return true;
+  }
+
+  /** Formula at the caret, or replacing the selection, from the Formula button or Alt+=. */
+  function insertMath() {
+    if (!el || !textEditor.draft || mathEditor.inline) return;
+    const range = savedRange(el);
+    mathEditor.openInline({
+      latex: range.collapsed ? "" : cleanInlineLatex(range.toString()),
+      anchor: anchorOf(range),
+      apply: (source, forced) => storeInline(range, source, undefined, forced, range),
+      cancel: () => restoreBox(range),
+      isOwnFocus: (t) => !!el && t === el,
+    });
+  }
+
+  /** Tap on a formula in the box: the same popover, at the atom, replacing or removing it. */
+  function editAtom(atom: HTMLElement) {
+    if (!el || !textEditor.draft || mathEditor.inline) return;
+    const target = document.createRange();
+    target.selectNode(atom);
+    const after = caretAfter(atom);
+    mathEditor.openInline({
+      latex: atom.dataset.latex ?? "",
+      anchor: atom.getBoundingClientRect(),
+      apply: (source, forced) => storeInline(target, source, atom, forced, after),
+      cancel: () => restoreBox(after),
+      isOwnFocus: (t) => !!el && t === el,
+    });
+  }
+
+  /** Where the last press began, so a drag that ends on a formula is not taken for a tap. */
+  let pressAt: { x: number; y: number } | undefined;
+  const TAP_SLOP = 6;
+
+  /** A tap on a formula opens it; a press that moved (a drag-select) does not. */
+  function onBoxClick(e: MouseEvent) {
+    const moved = pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > TAP_SLOP;
+    pressAt = undefined;
+    if (moved || !(e.target instanceof Element)) return;
+    const atom = e.target.closest<HTMLElement>(ATOM_SELECTOR);
+    if (atom && el?.contains(atom)) editAtom(atom);
   }
 
   function wrapSelectionSpan(
@@ -92,6 +245,10 @@
     }
     textEditor.registerBridge({
       toggleFormat: execFormat,
+      insertMath,
+      settleInline() {
+        mathEditor.commitInline(true);
+      },
       applyColor(color: string) {
         return wrapSelectionSpan(
           (span) => {
@@ -129,7 +286,17 @@
         );
       },
     });
-    return () => textEditor.registerBridge(undefined);
+    return () => {
+      textEditor.registerBridge(undefined);
+      // A box that closes without storing its formula (a route that drops the draft) drops it too.
+      mathEditor.inline = undefined;
+    };
+  });
+
+  // A formula's picture is drawn when its shape arrives (`mathEpoch`), and the box's atoms follow the state.
+  $effect(() => {
+    mathEpoch();
+    if (el && d) untrack(() => rehydrateAtoms(el!, (c) => canvasManager.inkShown(c)));
   });
 
   // Hydrate contenteditable DOM when a new draft opens and focus at the end.
@@ -184,6 +351,7 @@
     const onSelectionChange = () => {
       if (document.activeElement === node) {
         textEditor.activeStyle = querySelectionStyle(node);
+        markSelectedAtoms(node);
       }
     };
     document.addEventListener("selectionchange", onSelectionChange);
@@ -233,6 +401,8 @@
       style:white-space="pre-wrap"
       style:overflow-wrap="anywhere"
       oninput={syncFromDom}
+      onpointerdown={(e) => (pressAt = { x: e.clientX, y: e.clientY })}
+      onclick={onBoxClick}
       onpaste={(e) => {
         e.preventDefault();
         const plain = e.clipboardData?.getData("text/plain") ?? "";
@@ -240,6 +410,8 @@
         syncFromDom();
       }}
       onblur={() => {
+        // Focus is in a formula's popover while one is open: the popover decides when the box closes.
+        if (mathEditor.inline) return;
         syncFromDom();
         textEditor.commit();
       }}
@@ -247,6 +419,12 @@
         if (e.key === "Escape") {
           e.stopPropagation();
           el?.blur();
+          return;
+        }
+        if (e.altKey && !e.isComposing && FORMULA_KEYS.some((s) => matchesShortcut(e, s))) {
+          e.preventDefault();
+          e.stopPropagation();
+          insertMath();
           return;
         }
         if (e.ctrlKey || e.metaKey) {

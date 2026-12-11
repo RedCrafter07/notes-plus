@@ -7,6 +7,8 @@
 
 import type { TextRun } from "#lib/tauri/bindings.ts";
 import { normalizeRuns, resolveFontFamily } from "./text";
+import { cleanInlineLatex } from "./math/inlineMath";
+import { createMathAtom, guardAtom, renderAtom } from "./math/mathAtom";
 
 export interface RichDomDefaults {
   color: string;
@@ -43,9 +45,11 @@ export function hydrateRichDom(
         : [];
 
   for (const r of list) {
-    if (!r.text) continue;
+    // A formula's source is cleaned here as it is read back (inlineMath.ts), so the round trip is exact.
+    const latex = r.math ? cleanInlineLatex(r.text) : "";
+    if (r.math ? !latex : !r.text) continue;
     let styled = false;
-    const span = document.createElement("span");
+    const span = r.math ? createMathAtom(latex) : document.createElement("span");
 
     // A formula takes only colour and size (see normalizeRuns), so its text styles are not shown either.
     if (r.bold && !r.math) {
@@ -80,14 +84,12 @@ export function hydrateRichDom(
       span.dataset.fontFamily = r.font_family;
       styled = true;
     }
-    // Kept on the span so a formula run survives an edit of the text around it.
-    // Not editable: typing inside it would change the formula's source, and the
-    // formula editor (not yet here) is the way to change it. Text typed next to
-    // it lands outside the span.
+    // A formula is an atom: its colour and size go on the atom itself, and its
+    // picture is drawn from the shape (mathAtom.ts). It is never typed into.
     if (r.math) {
-      span.dataset.math = "1";
-      span.contentEditable = "false";
-      styled = true;
+      renderAtom(span, inkShown);
+      frag.appendChild(span);
+      continue;
     }
 
     if (styled) {
@@ -103,6 +105,7 @@ export function hydrateRichDom(
     frag.appendChild(document.createElement("br"));
   }
 
+  for (const atom of frag.querySelectorAll<HTMLElement>("[data-rn-math]")) guardAtom(atom);
   root.replaceChildren(frag);
 }
 
@@ -187,12 +190,19 @@ export function domToRichText(
     }
     if (el.dataset.fontFamily && isSafeCssValue(el.dataset.fontFamily))
       next.fontFamily = el.dataset.fontFamily;
-    if (el.dataset.math) {
-      // A formula is read whole, from its own text, so no split of the source
-      // by the browser can turn one formula into two runs.
-      next.math = true;
-      const source = (el.textContent ?? "").replace(/​/g, "");
-      push(source, { ...next, bold: false, italic: false, underline: false, strikethrough: false, fontFamily: undefined });
+    if (el.dataset.rnMath !== undefined) {
+      // The source is `data-latex` and nothing else: the picture and the hidden copy
+      // of the text are never read, so a damaged picture cannot change a formula.
+      const latex = cleanInlineLatex(el.dataset.latex ?? "");
+      push(latex, {
+        ...next,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        fontFamily: undefined,
+        math: true,
+      });
       return;
     }
 

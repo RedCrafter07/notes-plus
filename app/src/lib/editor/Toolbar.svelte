@@ -831,6 +831,16 @@
               <IconAlignLeft size={20} />
             {/if}
           </button>
+          <button
+            class={btn}
+            disabled={!textEditor.draft}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => textEditor.insertMath()}
+            aria-label="Insert formula (Alt+=)"
+            title="Insert formula (Alt+=)"
+          >
+            <IconMathFunction size={20} />
+          </button>
           {@render sep()}
         {/if}
 
