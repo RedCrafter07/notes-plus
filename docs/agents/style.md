@@ -123,6 +123,26 @@ button, so no `×`: `h-8 px-2.5 flex items-center rounded-lg text-sm font-semibo
 with `bg-primary/15 text-primary` (on), `bg-overlay/30 text-content-2` (off) or
 `bg-destructive/15 text-destructive` (error).
 
+**Segmented control** (`components/SegmentedControl.svelte`, its geometry and keys
+in `segmented.ts`): the way to choose one of a few options in a row. The chosen
+segment sits on a sliding `bg-overlay/20` highlight, and the segments share the
+width equally. The track is `p-1 rounded-xl bg-base-2` by default; pass `class`
+for its width and colour (`w-fit bg-base-3`, `w-44 bg-base-1`). `kind="tabs"`
+switches a view (`tablist`/`tab`, `aria-selected`); `kind="radio"` picks a
+setting (`radiogroup`/`radio`, `aria-checked`). Arrow keys move the focus and
+choose; Home and End jump to the ends. A segment takes an icon, a `title` and
+`disabled`. `columns` lays a 2 × 2 grid out. Used in the right bar's Pages /
+Layers / Links, the export page (What to export, Quick pick, Background,
+Resolution, File format) and the PDF import (Where to put the pages, Insert
+position). **Any row that chooses one of two to five options uses it.** A row
+keeps its own look only when it wraps, its labels differ too much in length to
+share equal widths, or it has more than five options. Still on the older
+primary-filled chips: the settings rows (`PenSettings.svelte`, the Page switcher
+bar and Keep versions in the settings page) and the Guests rows of
+`collab/CollabDialog.svelte`; the PDF import's Page size row keeps the
+`seg()` look because its labels differ in length. Segments do not scale on press:
+the highlight is their feedback.
+
 **Field**: `h-11 px-3 rounded-xl bg-base-2 border-2 border-transparent focus-within:border-primary`
 (or `focus-within:ring-2 focus-within:ring-primary`). Labels above fields:
 `text-sm font-semibold text-content-2`. Use `Input.svelte`, `TagInput.svelte`,

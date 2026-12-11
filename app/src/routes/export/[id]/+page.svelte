@@ -5,6 +5,7 @@
   import ColorPicker from "#lib/components/ColorPicker.svelte";
   import PagePickerGrid from "#lib/components/PagePickerGrid.svelte";
   import PageThumbnail from "#lib/components/PageThumbnail.svelte";
+  import SegmentedControl from "#lib/components/SegmentedControl.svelte";
   import AreaImage from "#lib/editor/export/AreaImage.svelte";
   import RegionCanvas from "#lib/editor/export/RegionCanvas.svelte";
   import RegionList from "#lib/editor/export/RegionList.svelte";
@@ -96,6 +97,10 @@
   const onlyCurrentPicked = $derived(
     picked.length === 1 && picked[0] === contentManager.page.id,
   );
+  /** The quick pick that matches the selection; none for a range typed by hand. */
+  const presetValue = $derived(
+    allPicked ? "all" : onlyCurrentPicked ? "current" : picked.length === 0 ? "none" : null,
+  );
   /** Picked pages as 1-based numbers, in page order. */
   const pickedNumbers = $derived(
     contentManager.pages.flatMap((p, i) => (picked.includes(p.id) ? [i + 1] : [])),
@@ -156,6 +161,8 @@
     { id: "colour", label: "Colour" },
     { id: "transparent", label: "Transparent" },
   ];
+  const FORMATS = (Object.keys(FORMAT_INFO) as ExportFormat[]).map((id) => ({ id, label: FORMAT_INFO[id].label }));
+  const SCALES = [1, 2, 3].map((s) => ({ id: s, label: `${s}×` }));
   /** What the chosen background means in this format. */
   const backgroundHint = $derived(
     backgroundMode === "paper"
@@ -252,10 +259,6 @@
 
   // Shared class strings (Tailwind: the active variant replaces, never stacks).
   const card = "flex flex-col gap-3 p-4 rounded-2xl bg-base-2";
-  const seg = (on: boolean) =>
-    `flex-1 h-11 px-3 rounded-xl font-semibold transition-all active:scale-95 ${
-      on ? "bg-base-3 text-content-1 shadow-inner" : "text-content-3 hover:text-content-1"
-    }`;
   const btnBase =
     "h-11 rounded-xl border-2 hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none";
   const idle = "border-content-1/10 text-content-2 hover:text-content-1";
@@ -284,37 +287,24 @@
         </div>
       </div>
 
-      <div class="flex flex-row p-1 rounded-2xl bg-base-2" role="tablist" aria-label="What to export">
-        {#each MODES as m (m.id)}
-          <button role="tab" aria-selected={mode === m.id} class={seg(mode === m.id)} onclick={() => (mode = m.id)}>
-            {m.label}
-          </button>
-        {/each}
-      </div>
+      <SegmentedControl options={MODES} bind:value={mode} label="What to export" />
 
       {#if mode === "pages"}
         <section class={card}>
           {#if contentManager.pages.length > 1}
-            <div class="flex flex-row p-1 rounded-xl bg-base-1">
-              <button
-                class={seg(allPicked)}
-                onclick={() => setPicked(contentManager.pages.map((p) => p.id))}
-              >
-                All {contentManager.pages.length}
-              </button>
-              <button
-                class={seg(onlyCurrentPicked)}
-                onclick={() => setPicked([contentManager.page.id])}
-              >
-                Page {contentManager.currentPage + 1}
-              </button>
-              <button
-                class={seg(picked.length === 0)}
-                onclick={() => setPicked([])}
-              >
-                None
-              </button>
-            </div>
+            <SegmentedControl
+              kind="radio"
+              label="Quick pick"
+              class="w-full bg-base-1"
+              options={[
+                { id: "all", label: `All ${contentManager.pages.length}` },
+                { id: "current", label: `Page ${contentManager.currentPage + 1}` },
+                { id: "none", label: "None" },
+              ]}
+              value={presetValue}
+              onchange={(id) =>
+                setPicked(id === "all" ? contentManager.pages.map((p) => p.id) : id === "current" ? [contentManager.page.id] : [])}
+            />
             <input
               class={[
                 "w-full h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
@@ -452,18 +442,14 @@
 
       <section class={card}>
         <span class="font-semibold text-content-2">Background</span>
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-base-1" role="radiogroup" aria-label="Background">
-          {#each BACKGROUNDS as b (b.id)}
-            <button
-              role="radio"
-              aria-checked={backgroundMode === b.id}
-              class={seg(backgroundMode === b.id)}
-              onclick={() => (backgroundMode = b.id)}
-            >
-              {b.label}
-            </button>
-          {/each}
-        </div>
+        <SegmentedControl
+          kind="radio"
+          label="Background"
+          columns={2}
+          class="w-full bg-base-1"
+          options={BACKGROUNDS}
+          bind:value={backgroundMode}
+        />
         <p class="text-sm text-content-3">{backgroundHint}</p>
         {#if backgroundMode === "colour"}
           <ColorPicker compact bind:value={backgroundColour} />
@@ -544,28 +530,13 @@
         {#if format === "png" || format === "jpg"}
           <div class="flex flex-row items-center gap-3">
             <span class="flex-1 font-semibold text-content-2">Resolution</span>
-            <div class="flex flex-row p-1 rounded-xl bg-base-1">
-              {#each [1, 2, 3] as s (s)}
-                <button class="{seg(scale === s)} w-14 flex-none" onclick={() => (scale = s)}>{s}×</button>
-              {/each}
-            </div>
+            <SegmentedControl kind="radio" label="Resolution" class="w-44 bg-base-1" options={SCALES} bind:value={scale} />
           </div>
         {/if}
       </section>
 
       <div class="mt-auto flex flex-col gap-3 md:sticky md:bottom-0 bg-base-1 pt-2">
-        <div class="flex flex-row p-1 rounded-2xl bg-base-2" role="radiogroup" aria-label="File format">
-          {#each Object.entries(FORMAT_INFO) as [id, f] (id)}
-            <button
-              role="radio"
-              aria-checked={format === id}
-              class={seg(format === id)}
-              onclick={() => (format = id as ExportFormat)}
-            >
-              {f.label}
-            </button>
-          {/each}
-        </div>
+        <SegmentedControl kind="radio" label="File format" options={FORMATS} bind:value={format} />
         <div class="flex flex-row gap-2">
           <button
             class="flex-1 min-w-0 h-14 px-2 rounded-2xl border-2 border-success text-success hover:bg-success hover:text-success-content font-bold tracking-wide flex flex-row gap-2 items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"

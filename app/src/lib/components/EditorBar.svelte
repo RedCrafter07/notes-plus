@@ -38,9 +38,14 @@
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import LinksPanel from "./LinksPanel.svelte";
+  import SegmentedControl from "#lib/components/SegmentedControl.svelte";
+  import type { SegmentOption } from "#lib/components/segmented.ts";
 
-  /** Where the sliding highlight of each segment sits (three equal segments). */
-  const SEGMENT_LEFT = { pages: "left-0", layers: "left-1/3", links: "left-2/3" } as const;
+  const RIGHT_BAR_TABS: SegmentOption<"pages" | "layers" | "links">[] = [
+    { id: "pages", label: "Pages" },
+    { id: "layers", label: "Layers" },
+    { id: "links", label: "Links" },
+  ];
 
   const iconBtn =
     "w-10 h-10 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
@@ -150,21 +155,7 @@
   ]}
   aria-label="Pages, layers and links"
 >
-  <div class="w-full p-1 rounded-xl bg-base-2 shrink-0" role="tablist">
-    <div class="w-full relative flex flex-row tracking-wide text-center font-semibold">
-      <div
-        class={["rounded-lg bg-overlay/20 absolute h-full w-1/3 transition-all duration-100", SEGMENT_LEFT[editorComponents.rightBarOption]]}
-      ></div>
-      {#each [["pages", "Pages"], ["layers", "Layers"], ["links", "Links"]] as const as [id, label] (id)}
-        <button
-          role="tab"
-          aria-selected={editorComponents.rightBarOption === id}
-          class="relative rounded-lg p-2 flex-1"
-          onclick={() => (editorComponents.rightBarOption = id)}>{label}</button
-        >
-      {/each}
-    </div>
-  </div>
+  <SegmentedControl options={RIGHT_BAR_TABS} bind:value={editorComponents.rightBarOption} label="Pages, layers or links" />
 
   <div class="flex-1 overflow-y-auto min-h-0">
     {#if editorComponents.rightBarOption === "pages"}

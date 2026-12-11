@@ -2,6 +2,8 @@
   import { untrack } from "svelte";
   import { IconCheck, IconFileImport, IconLoader2, IconRuler2 } from "@tabler/icons-svelte";
   import Overlay from "#lib/components/Overlay.svelte";
+  import SegmentedControl from "#lib/components/SegmentedControl.svelte";
+  import type { SegmentOption } from "#lib/components/segmented.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { importPdfPages, type PdfDestination } from "./pdf.svelte";
   import { formatPageRanges, parsePageRanges } from "./pageRanges";
@@ -146,6 +148,15 @@
     return `${Math.round(oversized.width * k)} × ${Math.round(oversized.height * k)} mm`;
   });
 
+  const DESTINATIONS: SegmentOption<PdfDestination["kind"]>[] = [
+    { id: "pages", label: "As new pages" },
+    { id: "here", label: "On this page" },
+  ];
+  const positions: SegmentOption<"after" | "end">[] = $derived([
+    { id: "after", label: `After page ${contentManager.currentPage + 1}` },
+    { id: "end", label: "At the end" },
+  ]);
+
   const seg = (on: boolean) =>
     `h-10 px-4 rounded-lg font-semibold transition-all active:scale-95 ${
       on ? "bg-base-3 text-content-1 shadow-inner" : "text-content-3 hover:text-content-1"
@@ -275,23 +286,9 @@
 
 
     <div class="sticky bottom-0 -mx-4 -mb-4 px-4 py-3 bg-base-1 border-t border-content-1/10 flex flex-row flex-wrap items-center gap-3">
-      <div class="flex flex-row p-1 rounded-xl bg-base-2" role="radiogroup" aria-label="Where to put the pages">
-        <button role="radio" aria-checked={mode === "pages"} class={seg(mode === "pages")} onclick={() => (mode = "pages")}>
-          As new pages
-        </button>
-        <button role="radio" aria-checked={mode === "here"} class={seg(mode === "here")} onclick={() => (mode = "here")}>
-          On this page
-        </button>
-      </div>
+      <SegmentedControl kind="radio" label="Where to put the pages" class="w-fit bg-base-2" options={DESTINATIONS} bind:value={mode} />
       {#if mode === "pages"}
-        <div class="flex flex-row p-1 rounded-xl bg-base-2" role="radiogroup" aria-label="Insert position">
-          <button role="radio" aria-checked={at === "after"} class={seg(at === "after")} onclick={() => (at = "after")}>
-            After page {contentManager.currentPage + 1}
-          </button>
-          <button role="radio" aria-checked={at === "end"} class={seg(at === "end")} onclick={() => (at = "end")}>
-            At the end
-          </button>
-        </div>
+        <SegmentedControl kind="radio" label="Insert position" class="w-fit bg-base-2" options={positions} bind:value={at} />
       {:else}
         <span class="text-sm text-content-3">Placed as images you can move with the lasso</span>
       {/if}
