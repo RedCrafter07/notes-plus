@@ -166,7 +166,8 @@ them. `robust.ts` holds the deterministic statistics: `median`,
 `percentile`, a Theil–Sen line fit, projection-profile deskew
 (`sharpestAngle`) and `nearestAxis`, which turns a tie at 45° back to 0.
 
-**Level** (`level.ts`, the lasso menu's Straighten popover): one tap turns
+**Level** (`level.ts`; the lasso menu's Straighten popover, and Quick
+Open's "Level selection", which has no shortcut): one tap turns
 the selection about the centre of its changeable blocks so its main
 direction lines up with the nearest multiple of 90°, as one undo step
 "Level". `levelTurn` takes the direction from the first of: exactly one

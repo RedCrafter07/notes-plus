@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
 import {
+  IconAngle,
   IconAppWindow,
   IconBell,
   IconDeviceFloppy,
@@ -38,6 +39,7 @@ import { importers } from "#lib/plugins/importers.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { LEVEL_MIN_TURN } from "#lib/editor/straighten/level.ts";
 import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
@@ -326,6 +328,18 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       when: "editor",
       enabled: () => editable() && !!lassoManager.selection,
       run: () => lassoManager.deleteSelection(),
+    },
+    {
+      // No shortcut: a deliberate, rare action, also in the lasso menu.
+      id: "editor.level-selection",
+      label: "Level selection",
+      icon: IconAngle,
+      when: "editor",
+      enabled: () => {
+        const t = editable() ? lassoManager.levelTurn : null;
+        return !!t && Math.abs(t.turn) >= LEVEL_MIN_TURN;
+      },
+      run: () => lassoManager.levelSelection(),
     },
     {
       id: "editor.study-mode",
