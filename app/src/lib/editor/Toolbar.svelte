@@ -7,6 +7,8 @@
     IconPhotoPlus,
     IconBookmarkPlus,
     IconTrash,
+    IconTrashX,
+    IconEraser,
     IconScissors,
     IconLassoPolygon,
     IconSquareDashed,
@@ -755,18 +757,20 @@
           </button>
           {#if editable}
             <button
-              class={textBtn}
+              class={btn}
               onclick={removePageTape}
-              title="Remove the tape on this page"
+              aria-label="Remove tape from this page"
+              title="Remove tape from this page"
             >
-              Remove page tape
+              <IconEraser size={20} />
             </button>
             <button
-              class={textBtn}
+              class={btn}
               onclick={removeNotebookTape}
-              title="Remove every tape in this notebook…"
+              aria-label="Remove tape from this notebook…"
+              title="Remove tape from this notebook…"
             >
-              Remove notebook tape…
+              <IconTrashX size={20} />
             </button>
           {/if}
           <button
