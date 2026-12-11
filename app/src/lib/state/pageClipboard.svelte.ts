@@ -1,4 +1,5 @@
 import { absolutizePage, freshCopy, keptPageIds, pageAssets, relativizePage } from "#lib/editor/pageCopy.ts";
+import { tapeCardIds } from "#lib/editor/tape.ts";
 import { commands } from "#lib/platform/index.ts";
 import type { Page } from "#lib/tauri/bindings.ts";
 import { contentManager } from "./contentManager.svelte";
@@ -73,7 +74,8 @@ class PageClipboard {
     // Read after the awaits, right before the insert: the ids the note has now.
     const keep = keptPageIds(pages, { cut: this.#cut, idsInNote: new Set(contentManager.pages.map((p) => p.id)) });
     const fresh = new Map<string, string>();
-    const copies = pages.map((p) => freshCopy(relativizePage(p, tab.note.meta.id), fresh));
+    const cutInto = this.#cut ? tapeCardIds(contentManager.pages) : undefined;
+    const copies = pages.map((p) => freshCopy(relativizePage(p, tab.note.meta.id), fresh, cutInto));
     contentManager.insertPages(copies, at, pages.length === 1 ? "Paste page" : "Paste pages", keep);
     // A cut is pasted back once; a second paste of it is a copy.
     this.#cut = false;

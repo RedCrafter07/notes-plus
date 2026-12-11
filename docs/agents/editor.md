@@ -142,7 +142,8 @@ the box scales evenly. A tape's `card_id` is its study identity: moves,
 recolours and edits keep it, while a copy (duplicate, copy-paste, page
 duplicate) gets a new one (`cloneBlock`, `freshCopy`). A cut tape keeps its
 card when it is pasted into a note with no tape holding that card
-(`pasteBlock`), so cut and paste keep the study progress. Shares and embeds start with no
+(`pasteBlock`), so cut and paste keep the study progress; the first paste of
+cut pages does the same for their tapes. Shares and embeds start with no
 `state.cards`. The lasso's type filter (`lassoFilter.ts`, the toolbar chips)
 treats a saved filter of exactly Stroke, Text and Image as all types, since
 it predates tape and formulas.

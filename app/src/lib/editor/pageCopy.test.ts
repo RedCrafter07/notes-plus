@@ -68,6 +68,17 @@ describe("copying a page with tape", () => {
     freshCopy(tapePage);
     expect(tapePage.layers[0].blocks[0]).toMatchObject({ id: "k", card_id: "card-1" });
   });
+
+  it("keeps a cut tape's card when the note has no tape with it", () => {
+    const c = freshCopy(tapePage, new Map(), new Set());
+    expect(c.layers[0].blocks[0]).toMatchObject({ card_id: "card-1" });
+    expect(c.layers[0].blocks[0].id).not.toBe("k");
+  });
+
+  it("gives a new card when the note still holds the cut tape's card", () => {
+    const c = freshCopy(tapePage, new Map(), new Set(["card-1"]));
+    expect(c.layers[0].blocks[0]).not.toMatchObject({ card_id: "card-1" });
+  });
 });
 
 const linked = (id: string, group: string, note?: string) =>

@@ -1,5 +1,5 @@
 import type { Block, Page } from "#lib/tauri/bindings.ts";
-import { blockAsset, cloneBlock } from "./blocks";
+import { blockAsset, cloneBlock, pasteBlock } from "./blocks";
 import { absolutizeLinks, relativizeLinks, relinkCopies } from "./links";
 
 /** The attachment ids the pages use. */
@@ -35,14 +35,18 @@ export function relativizePage(page: Page, noteId: string): Page {
  * A copy with fresh ids for its layers, blocks and regions (insertPages gives
  * the page its own id). Link groups get fresh ids too, through `fresh`: pass
  * one map to several pages' copies to keep a group together across them.
+ *
+ * Tapes get new study cards. Pasting a cut passes the cards the note holds
+ * (`cutInto`), so a tape whose card is free keeps its progress (`pasteBlock`).
  */
-export function freshCopy(page: Page, fresh = new Map<string, string>()): Page {
+export function freshCopy(page: Page, fresh = new Map<string, string>(), cutInto?: ReadonlySet<string>): Page {
+  const copy = (b: Block) => (cutInto ? pasteBlock(b, 0, 0, { cut: true, cardIdsInNote: cutInto }) : cloneBlock(b));
   return {
     ...page,
     layers: page.layers.map((l) => ({
       ...l,
       id: crypto.randomUUID(),
-      blocks: relinkCopies(l.blocks.map(cloneBlock), fresh),
+      blocks: relinkCopies(l.blocks.map(copy), fresh),
     })),
     regions: page.regions.map((r) => ({ ...r, id: crypto.randomUUID() })),
   };
