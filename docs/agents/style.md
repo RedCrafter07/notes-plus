@@ -165,7 +165,13 @@ their glyphs look heavy at that size, so minimise and close are 18 px,
 restore 16 and maximise 15. Nothing floats alone in the bar: with no tabs
 open, items move to the dashboard sidebar (the notification bell does).
 The tab strip fades the edge where tabs are hidden (`scrollFade`,
-`scroll-fade-x`), and a tab is never wider than the strip.
+`scroll-fade-x`), and a tab is never wider than the strip. Actions that are
+rare or do not fit live in **More actions** (⋯, a context menu below the
+bar): Export and Notebook settings always, and Present, Collaborate and the
+bell when the strip would drop below 320 px (`planBar`, tested). Buttons that
+show live state stay inline while it is on (Present while presenting,
+Collaborate in a live session). When the bell is inside ⋯, ⋯ carries its
+unread badge, with the same count and tone.
 
 **Banner** (update available, external notebook): full-width strip,
 `shrink-0 flex items-center gap-3 px-3 py-1.5 bg-info/15 border-b border-info/30 text-sm`,

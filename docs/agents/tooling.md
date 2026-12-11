@@ -89,6 +89,13 @@ the page (`onPage`) and refused if they would start on a bar. `cdp.ts` is
 the small CDP client to build more on. They need the app running with
 remote debugging, so CI does not run them.
 
+**Tab bar smoke test** (`app/scripts/smoke/topbar.ts`, `mise run smoke-topbar`) sets
+six widths with `Emulation.setDeviceMetricsOverride` and checks the bar at each:
+the active tab stays in view, every action shows once (inline or in More
+actions), the strip keeps its minimum, and the unread badge sits where the bell
+is. It has the same portable-build guard as `features.ts`, and it clears the
+emulation and the notification centre when it ends.
+
 **Feature smoke test** (`app/scripts/smoke/features.ts`, `mise run smoke-features`)
 covers study tape, formulas and links on one connection. It refuses to run
 unless the app is the portable build (`rednotes-plus.exe` under

@@ -3,7 +3,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { handleSave, saveTab } from "#lib/editor/handleSave.svelte.ts";
-  import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
+  import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
   import { capabilities, commands } from "#lib/platform/index.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
@@ -33,9 +33,10 @@
     IconCopy,
     IconLink,
     IconBell,
+    IconDots,
   } from "@tabler/icons-svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
-  import { revealOffset } from "./tabBarLayout.ts";
+  import { barChromeWidth, planBar, revealOffset } from "./tabBarLayout.ts";
   import { scrollFade, updateScrollFade } from "#lib/util/scrollFade.ts";
 
   let tabs = $state<Record<string, HTMLDivElement>>({});
@@ -174,6 +175,89 @@
   /** Icon size for every button in the bar, the same as the notification bell. */
   const BAR_ICON = 20;
 
+  /** The bar's width, measured below. What fits in it decides the layout (`planBar`). */
+  let barWidth = $state(0);
+  let moreButton = $state<HTMLButtonElement>();
+  const compact = $derived(barWidth < 640);
+
+  /*
+   * Which actions are bar buttons and which are in More actions. The order
+   * here is the order they leave in when space runs out. Until the bar is
+   * measured, everything stays inline.
+   */
+  const plan = $derived(
+    planBar(barWidth || Infinity, { compact, fixed: barChromeWidth({ compact, merged }) }, [
+      { id: "pages", available: hasActiveTab, pinned: false, always: "inline" },
+      { id: "export", available: hasActiveTab, pinned: false, always: "menu" },
+      { id: "settings", available: hasActiveTab, pinned: false, always: "menu" },
+      { id: "collab", available: hasTabs && capabilities.collab, pinned: collabManager.active, always: "auto" },
+      { id: "present", available: hasActiveTab && capabilities.presenter, pinned: presenter.active, always: "auto" },
+      { id: "bell", available: hasTabs, pinned: false, always: "auto" },
+    ]),
+  );
+  const inBar = (id: string) => plan.inline.includes(id);
+  const inMore = (id: string) => plan.menu.includes(id);
+
+  const unread = $derived(popupManager.unreadPermanentCount);
+  const unreadTone = $derived(popupManager.hasUnreadDestructive ? "destructive" : "warning");
+  const moreOpen = $derived(contextMenuState.menu?.opener === moreButton);
+  const moreLabel = $derived(
+    inMore("bell") && unread > 0
+      ? `More actions, ${unread} unread notification${unread === 1 ? "" : "s"}`
+      : "More actions",
+  );
+
+  function exportTab() {
+    if (tabManager.tab) goto(resolve("/export/[id]", { id: tabManager.tab.note.meta.id }));
+  }
+
+  /** Present, from the bar or from More actions. The notebook opens first. */
+  async function togglePresenting() {
+    if (!presenter.active && tabManager.tab)
+      await goto(resolve("/edit/[id]", { id: tabManager.tab.note.meta.id }));
+    await presenter.toggle();
+  }
+
+  /** The actions that left the bar, then Export and Notebook settings, which always live here. */
+  function moreItems(): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (inMore("present")) {
+      items.push({ label: "Present (F5)", icon: IconPresentation, onSelect: togglePresenting });
+    }
+    if (inMore("collab")) {
+      items.push({
+        label: "Collaborate and share…",
+        icon: IconUsers,
+        onSelect: () => overlayManager.setOpen(COLLAB_OVERLAY),
+      });
+    }
+    if (inMore("bell")) {
+      items.push({
+        label: "Notifications",
+        icon: IconBell,
+        badge: unread > 0 ? { count: unread, tone: unreadTone } : undefined,
+        onSelect: () => popupManager.toggleCenter(),
+      });
+    }
+    if (hasActiveTab) {
+      items.push(
+        { label: "Export… (Ctrl+E)", icon: IconFileExport, separator: items.length > 0, onSelect: exportTab },
+        {
+          label: "Notebook settings…",
+          icon: IconSettings,
+          onSelect: () => overlayManager.setOpen("notebook-settings"),
+        },
+      );
+    }
+    return items;
+  }
+
+  function openMore() {
+    if (!moreButton) return;
+    const r = moreButton.getBoundingClientRect();
+    contextMenuState.show(r.left, r.bottom + 4, moreItems(), undefined, moreButton);
+  }
+
   /** Pixels a tab is dragged down, out of the bar, to move it into a new window. */
   const TEAR_OFF = 48;
 
@@ -197,6 +281,18 @@
   }
 </script>
 
+<!-- The unread count on the bell, or on More actions when the bell is in it. -->
+{#snippet unreadBadge()}
+  <span
+    class={[
+      "absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums",
+      unreadTone === "destructive" ? "bg-destructive text-destructive-content" : "bg-warning text-warning-content",
+    ]}
+  >
+    {unread > 9 ? "9+" : unread}
+  </span>
+{/snippet}
+
 <!--
   data-tauri-drag-region makes empty parts of the bar move the window (and
   double-click maximise) when the title bar is merged. It only applies to the
@@ -204,6 +300,7 @@
 -->
 <div
   data-tauri-drag-region={merged ? true : undefined}
+  bind:clientWidth={barWidth}
   class={[
     "flex gap-1 sm:gap-2 flex-row w-full bg-base-2 overflow-hidden px-1.5 sm:px-2 transition-all shrink-0",
     hasTabs || merged ? "h-14 py-2.5 sm:py-2" : "h-0 py-0",
@@ -335,18 +432,7 @@
       <IconNotebook size={BAR_ICON} />
     {/if}
   </button>
-  <button
-    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
-    onclick={() => {
-      if (tabManager.tab)
-        goto(resolve("/export/[id]", { id: tabManager.tab.note.meta.id }));
-    }}
-    aria-label="Export"
-    title="Export (Ctrl+E)"
-  >
-    <IconFileExport size={BAR_ICON} />
-  </button>
-  {#if capabilities.presenter}
+  {#if inBar("present")}
   <button
     class={[
       "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
@@ -354,32 +440,18 @@
         ? "bg-destructive/20 text-destructive border-destructive/50 hover:bg-destructive/30"
         : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
     ]}
-    onclick={async () => {
-      if (!presenter.active && tabManager.tab)
-        await goto(resolve("/edit/[id]", { id: tabManager.tab.note.meta.id }));
-      await presenter.toggle();
-    }}
+    onclick={togglePresenting}
     aria-label={presenter.active ? "Stop presenting" : "Present on a second screen"}
     title={presenter.active ? "Stop presenting (F5)" : "Present on a second screen (F5)"}
   >
     {#if presenter.active}<IconPresentationOff size={BAR_ICON} />{:else}<IconPresentation size={BAR_ICON} />{/if}
   </button>
   {/if}
-  <button
-    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
-    onclick={() => {
-      overlayManager.setOpen("notebook-settings");
-    }}
-    aria-label="Notebook settings and export"
-    title="Notebook settings and export"
-  >
-    <IconSettings size={BAR_ICON} />
-  </button>
   {/if}
   {/if}
   <!-- With no tabs collaborate & bell live in the dashboard sidebar instead (slots/builtin.ts). -->
   {#if hasTabs}
-    {#if capabilities.collab}
+    {#if inBar("collab")}
     <button
       class={[
         "relative aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
@@ -401,6 +473,7 @@
       {/if}
     </button>
     {/if}
+    {#if inBar("bell")}
     <button
       class={[
         "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0",
@@ -413,19 +486,28 @@
       title="Notifications"
     >
       <IconBell size={BAR_ICON} />
-      {#if popupManager.unreadPermanentCount > 0}
-        <span
-          class={[
-            "absolute -top-1 -right-1 min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums",
-            popupManager.hasUnreadDestructive
-              ? "bg-destructive text-destructive-content"
-              : "bg-warning text-warning-content",
-          ]}
-        >
-          {popupManager.unreadPermanentCount > 9 ? "9+" : popupManager.unreadPermanentCount}
-        </span>
-      {/if}
+      {#if unread > 0}{@render unreadBadge()}{/if}
     </button>
+    {/if}
+    {#if plan.menu.length > 0}
+    <button
+      bind:this={moreButton}
+      class={[
+        "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        moreOpen
+          ? "bg-primary/15 text-primary border-primary/40"
+          : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
+      ]}
+      onclick={openMore}
+      aria-haspopup="menu"
+      aria-expanded={moreOpen}
+      aria-label={moreLabel}
+      title="More actions"
+    >
+      <IconDots size={BAR_ICON} />
+      {#if inMore("bell") && unread > 0}{@render unreadBadge()}{/if}
+    </button>
+    {/if}
   {/if}
   {#if merged && hasTabs}
     <!-- Always-free strip to grab the window on wider viewports, even when tabs fill the bar. -->

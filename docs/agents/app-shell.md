@@ -62,6 +62,10 @@ drag regions are also `app-region: drag` (app.css; wry enables WebView2's
 non-client regions), so Windows drags the window for mouse, pen and touch;
 Tauri's script-driven `start_dragging` only works with a mouse there. On
 Linux, `penWindowDrag.ts` moves the window for pen and touch.
+Which bar actions are buttons and which sit in More actions (⋯) is decided
+by `planBar` (`components/tabBarLayout.ts`) from the bar's measured width; the
+rule and its thresholds are in style.md (Tab bar). Each of those actions also
+has a command (Quick Open), so the menu is not the only route.
 Do not maintain both shapes. If a radial menu returns later, it belongs as a
 long-press context menu at the pen tip, not as a second primary toolbar.
 
@@ -80,7 +84,7 @@ tested), and the sidebar follows the scroll (`pickActiveCategory`).
 
 Toasts (`popupManager.add`) are also kept in a history of the last 50
 (`state/popupHistory.ts`, tested), shown in the notification centre
-(`NotificationCenter.svelte`, bell in the tab bar). Destructive and warning
+(`NotificationCenter.svelte`, bell in the tab bar or in More actions). Destructive and warning
 toasts default to `permanent`, the rest to `temporary`; a toast may carry
 one `action` button and then stays longer. Hovering a toast pauses its
 timer; dismissing it resumes the queue.
