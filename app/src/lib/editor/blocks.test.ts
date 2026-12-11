@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Block, Point } from "#lib/tauri/bindings.ts";
 import { blockBounds, blockInPolygon, cloneBlock, mirrorBlock, pasteBlock, recolorBlock, scaleBlock, transformBlock, translateBlock } from "./blocks";
+import { installFakeMath, SQUARE, uninstallFakeMath, type FakeMathWorker } from "./render/mathFixtures";
 
 const loop = (x: number, y: number, w: number, h: number): Point[] => [
   { x, y, pressure: 0.5 },
@@ -333,5 +334,34 @@ describe("pasteBlock", () => {
     const img = pasteBlock(image, 16, 16, { cut: true, cardIdsInNote: none });
     expect(img).toMatchObject({ type: "Image", x: 16, y: 16 });
     expect(img.id).not.toBe(image.id);
+  });
+});
+
+describe("text bounds with a formula", () => {
+  let worker: FakeMathWorker;
+  beforeEach(() => {
+    worker = installFakeMath();
+  });
+  afterEach(() => uninstallFakeMath());
+
+  // A 5-unit box with one formula wider than it: its bounds follow the formula.
+  const text = {
+    type: "Text",
+    id: "text-with-formula",
+    x: 0,
+    y: 0,
+    width: 5,
+    text: "x",
+    font_size: 10,
+    color: "#000",
+    runs: [{ text: "x", bold: false, italic: false, underline: false, strikethrough: false, math: true }],
+  } as Block;
+
+  it("does not keep bounds estimated while the formula typesets", () => {
+    // Pending: the estimate is 0.6 em (6 units), wider than the box.
+    expect(blockBounds(text)).toMatchObject({ max: { x: 6 } });
+    worker.answer("x", { shape: SQUARE });
+    // Ready: 1 em wide, so the cached bounds from the estimate would be stale.
+    expect(blockBounds(text)).toMatchObject({ max: { x: 10 } });
   });
 });

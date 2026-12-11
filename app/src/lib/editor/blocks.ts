@@ -49,7 +49,8 @@ export function blockBounds(b: Block): ContentBounds | null {
   let r = boundsCache.get(b.id);
   if (r === undefined) {
     r = computeBounds(b);
-    boundsCache.set(b.id, r);
+    // A text block with a formula still typesetting has estimated bounds: they are not kept.
+    if (!(b.type === "Text" && layoutRichText(b).provisional)) boundsCache.set(b.id, r);
   }
   return r;
 }
@@ -150,10 +151,10 @@ function computeBounds(b: Block): ContentBounds | null {
     case "Stroke":
       return getStrokeBounds(b);
     case "Text": {
-      const { height } = layoutRichText(b);
+      const { height, width } = layoutRichText(b);
       return b.rotation
-        ? boundsOfPoints(rotatedCorners(b.x, b.y, b.width, height, b.rotation))
-        : rect(b.x, b.y, b.width, height);
+        ? boundsOfPoints(rotatedCorners(b.x, b.y, width, height, b.rotation))
+        : rect(b.x, b.y, width, height);
     }
     case "Image":
     case "Tape":

@@ -38,6 +38,8 @@ function trimRunsEnd(runs: TextRun[] | undefined): TextRun[] | undefined {
   const copy = runs.map((r) => ({ ...r }));
   while (copy.length > 0) {
     const last = copy[copy.length - 1];
+    // A formula's source is not text to trim.
+    if (last.math) break;
     const trimmed = last.text.replace(/\s+$/, "");
     if (trimmed === last.text) break;
     if (trimmed === "") copy.pop();
@@ -62,6 +64,7 @@ function sameRuns(a: readonly TextRun[] | null | undefined, b: readonly TextRun[
       !!x.italic !== !!y.italic ||
       !!x.underline !== !!y.underline ||
       !!x.strikethrough !== !!y.strikethrough ||
+      !!x.math !== !!y.math ||
       (x.color ?? null) !== (y.color ?? null) ||
       (x.font_size ?? null) !== (y.font_size ?? null) ||
       (x.font_family ?? null) !== (y.font_family ?? null)
@@ -139,11 +142,11 @@ class TextEditor {
       for (let i = l.blocks.length - 1; i >= 0; i--) {
         const b = l.blocks[i];
         if (b.type !== "Text") continue;
-        const { height } = layoutRichText(b);
+        const { height, width } = layoutRichText(b);
         let px = p.x;
         let py = p.y;
         if (b.rotation) {
-          const cx = b.x + b.width / 2;
+          const cx = b.x + width / 2;
           const cy = b.y + height / 2;
           const c = Math.cos(-b.rotation);
           const s = Math.sin(-b.rotation);
@@ -152,7 +155,7 @@ class TextEditor {
           px = cx + dx * c - dy * s;
           py = cy + dx * s + dy * c;
         }
-        if (px >= b.x && px <= b.x + b.width && py >= b.y && py <= b.y + height)
+        if (px >= b.x && px <= b.x + width && py >= b.y && py <= b.y + height)
           return { layerId: l.id, block: b };
       }
     }

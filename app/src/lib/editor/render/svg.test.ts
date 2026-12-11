@@ -217,4 +217,37 @@ describe("areaToSvg formulas", () => {
     expect(svg).toContain('clip-path="url(#math-m)"');
     expect(svg).toContain(">x</text>");
   });
+
+  test("an inline formula is set on its text line's baseline, after the text", () => {
+    const fake = installFakeMath();
+    const plain = { bold: false, italic: false, underline: false, strikethrough: false };
+    const text = {
+      type: "Text",
+      id: "t",
+      x: 10,
+      y: 20,
+      width: 300,
+      text: "a x",
+      font_size: 10,
+      color: "#000000",
+      runs: [
+        { text: "a ", ...plain, math: false },
+        { text: "x", ...plain, math: true },
+      ],
+    } as Block;
+    areaToSvg(withBlock(text), () => undefined, area);
+    fake.answer("x", { shape: SQUARE });
+    const svg = areaToSvg(withBlock(text), () => undefined, area);
+    // The formula starts after "a " (11 units without a DOM) on the baseline 20 + 0.995 * 10.
+    expect(svg).toContain('<g transform="matrix(0.010000 0.000000 0.000000 0.010000 21.000000 29.950000)">');
+    expect(svg).toContain('<path d="M0 0L1000 0L1000 -700L0 -700Z" fill="#000000"/>');
+    expect(svg).toContain("<g><text ");
+  });
+
+  test("a text block without formulas is one <text>, as before", () => {
+    const svg = areaToSvg(withBlock({ type: "Text", id: "t", x: 0, y: 0, width: 50, text: "x", font_size: 10, color: "#000000" }), () => undefined, area);
+    expect(svg).toContain("<text ");
+    expect(svg).not.toContain("<g><text");
+    expect(svg).not.toContain("matrix(");
+  });
 });

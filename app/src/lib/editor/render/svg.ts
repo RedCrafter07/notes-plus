@@ -7,7 +7,7 @@ import { PAGE_DATE } from "../pageDate";
 import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
 import { strokeToPath } from "../svg";
-import { layoutRichText, resolveFontFamily } from "../text";
+import { layoutRichText, resolveFontFamily, type RichSegment } from "../text";
 import { isHighlight, type Assets, type InkColor } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
@@ -58,14 +58,19 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): s
       return `${area}<path d="${strokeToPath(b)}" fill="${esc(ink(b.color))}"${opacity}${blend}/>`;
     }
     case "Text": {
-      const { lines, height } = layoutRichText(b);
+      const { lines, height, width } = layoutRichText(b);
       const baseFamily = resolveFontFamily(b.font_family);
       let lineY = b.y;
       const tspans: string[] = [];
+      const formulas: string[] = [];
       for (const line of lines) {
-        // Shared alphabetic baseline matching `draw.ts` (0.82 * maxFontSize below top of tallest glyphs).
-        const baselineY = lineY + (line.height - line.maxFontSize) / 2 + line.maxFontSize * 0.82;
+        // Shared alphabetic baseline matching `draw.ts`: the line's baseline, from its top.
+        const baselineY = lineY + line.baseline;
         for (const seg of line.segments) {
+          if (seg.math) {
+            formulas.push(inlineMathSvg(seg, b.x + seg.x, baselineY, ink));
+            continue;
+          }
           const attrs: string[] = [`x="${n(b.x + seg.x)}"`, `y="${n(baselineY)}"`];
           if (seg.bold) attrs.push('font-weight="700"');
           if (seg.italic) attrs.push('font-style="italic"');
@@ -81,11 +86,13 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): s
         }
         lineY += line.height;
       }
-      const el =
+      const text =
         `<text dominant-baseline="alphabetic" xml:space="preserve" fill="${esc(ink(b.color))}" ` +
         `font-size="${b.font_size}" font-family="${esc(baseFamily)}">${tspans.join("")}</text>`;
+      // Without formulas the output is the plain <text> it always was.
+      const el = formulas.length > 0 ? `<g>${text}${formulas.join("")}</g>` : text;
       if (!b.rotation) return el;
-      const cx = b.x + b.width / 2;
+      const cx = b.x + width / 2;
       const cy = b.y + height / 2;
       return `<g transform="rotate(${n((b.rotation * 180) / Math.PI)} ${n(cx)} ${n(cy)})">${el}</g>`;
     }
@@ -141,6 +148,23 @@ function mathSvg(b: Extract<Block, { type: "Math" }>, ink: InkColor): string {
       `<text x="${t.x}" y="${t.y}" font-size="${t.size}" font-family="${MATH_TEXT_FONT}" fill="${esc(ink(t.color ?? b.color))}">${esc(t.text)}</text>`,
   );
   return `<g transform="matrix(${m.join(" ")})">${parts.join("")}${texts.join("")}</g>`;
+}
+
+/**
+ * A formula inside a text line, as in `drawInlineMath`: its shape scaled to
+ * the segment and set on the line's baseline. Pending draws nothing, as for
+ * a Math block; export awaits the shapes first.
+ */
+function inlineMathSvg(seg: RichSegment, x: number, baseY: number, ink: InkColor): string {
+  const m = seg.math;
+  if (!m?.shape) return "";
+  const matrix = [m.scale, 0, 0, m.scale, x, baseY].map((v) => v.toFixed(6));
+  const parts = m.shape.parts.map((p) => `<path d="${p.d}" fill="${esc(ink(p.color ?? seg.color))}"/>`);
+  const texts = m.shape.texts.map(
+    (t) =>
+      `<text x="${t.x}" y="${t.y}" font-size="${t.size}" font-family="${MATH_TEXT_FONT}" fill="${esc(ink(t.color ?? seg.color))}">${esc(t.text)}</text>`,
+  );
+  return `<g transform="matrix(${matrix.join(" ")})">${parts.join("")}${texts.join("")}</g>`;
 }
 
 /** A failed formula: a dashed box with its source in the error colour, clipped to the box (see `drawMathError`). */

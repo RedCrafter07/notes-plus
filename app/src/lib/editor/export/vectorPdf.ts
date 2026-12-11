@@ -12,7 +12,7 @@ import { loadImage } from "../render/images";
 import { getMathShape, loadMath, mathSourcesOfPage } from "../render/math";
 import { mathPlacement } from "../math/mathShape";
 import { strokeToPath } from "../svg";
-import { layoutRichText, layoutText, TEXT_LINE_HEIGHT } from "../text";
+import { layoutRichText, layoutText, TEXT_BASELINE, TEXT_LINE_HEIGHT } from "../text";
 import { pageTapes } from "../tape";
 import { drawBlock } from "../render/draw";
 import type { ResolvedBackground } from "../render/background";
@@ -388,10 +388,10 @@ export async function buildVectorPdfPage(
    * Draws `b` through drawBlock onto a canvas and places the picture where the
    * block is, for what PDF text cannot show. `height` is the block's box height.
    */
-  const rasterBlock = async (b: Extract<Block, { type: "Text" | "Math" }>, height: number) => {
+  const rasterBlock = async (b: Extract<Block, { type: "Text" | "Math" }>, width: number, height: number) => {
     const pad = 4;
     const scale = 2;
-    const cw = Math.max(1, Math.ceil((b.width + pad * 2) * scale));
+    const cw = Math.max(1, Math.ceil((width + pad * 2) * scale));
     const ch = Math.max(1, Math.ceil((height + pad * 2) * scale));
     const canvas = document.createElement("canvas");
     canvas.width = cw;
@@ -473,8 +473,8 @@ export async function buildVectorPdfPage(
           for (let i = 0; i < lines.length; i++) {
             const line = lines[i];
             if (!line) continue;
-            // Approximate baseline inside the line box (~0.82 * fontSize below top).
-            const baselineY = b.y + lead + i * lh + b.font_size * 0.82;
+            // Approximate baseline inside the line box (TEXT_BASELINE * fontSize below top).
+            const baselineY = b.y + lead + i * lh + b.font_size * TEXT_BASELINE;
             ops.push(
               `BT /F1 ${n(b.font_size)} Tf 1 0 0 -1 ${n(b.x)} ${n(baselineY)} Tm (${escapePdfText(line)}) Tj ET`,
             );
@@ -482,7 +482,8 @@ export async function buildVectorPdfPage(
           ops.push("Q");
         } else {
           // Rich text, custom font, or non-WinAnsi Unicode: rasterize cleanly via drawBlock.
-          await rasterBlock(b, layoutRichText(b).height);
+          const layout = layoutRichText(b);
+          await rasterBlock(b, layout.width, layout.height);
         }
         return;
       }
@@ -521,7 +522,7 @@ f`);
           return;
         }
         // A failed formula, or text the TeX font has no glyph for: the picture that Text gets.
-        await rasterBlock(b, b.height);
+        await rasterBlock(b, b.width, b.height);
         return;
       }
       // Tape is drawn above the layers (see below).

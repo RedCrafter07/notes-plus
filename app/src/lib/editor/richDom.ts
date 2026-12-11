@@ -47,17 +47,18 @@ export function hydrateRichDom(
     let styled = false;
     const span = document.createElement("span");
 
-    if (r.bold) {
+    // A formula takes only colour and size (see normalizeRuns), so its text styles are not shown either.
+    if (r.bold && !r.math) {
       span.style.fontWeight = "700";
       styled = true;
     }
-    if (r.italic) {
+    if (r.italic && !r.math) {
       span.style.fontStyle = "italic";
       styled = true;
     }
     const dec: string[] = [];
-    if (r.underline) dec.push("underline");
-    if (r.strikethrough) dec.push("line-through");
+    if (r.underline && !r.math) dec.push("underline");
+    if (r.strikethrough && !r.math) dec.push("line-through");
     if (dec.length) {
       span.style.textDecoration = dec.join(" ");
       styled = true;
@@ -73,15 +74,19 @@ export function hydrateRichDom(
       span.dataset.fontSize = String(r.font_size);
       styled = true;
     }
-    if (r.font_family && r.font_family !== defaults.fontFamily && isSafeCssValue(r.font_family)) {
+    if (!r.math && r.font_family && r.font_family !== defaults.fontFamily && isSafeCssValue(r.font_family)) {
       const resolved = resolveFontFamily(r.font_family);
       if (isSafeCssValue(resolved)) span.style.fontFamily = resolved;
       span.dataset.fontFamily = r.font_family;
       styled = true;
     }
     // Kept on the span so a formula run survives an edit of the text around it.
+    // Not editable: typing inside it would change the formula's source, and the
+    // formula editor (not yet here) is the way to change it. Text typed next to
+    // it lands outside the span.
     if (r.math) {
       span.dataset.math = "1";
+      span.contentEditable = "false";
       styled = true;
     }
 
@@ -182,7 +187,14 @@ export function domToRichText(
     }
     if (el.dataset.fontFamily && isSafeCssValue(el.dataset.fontFamily))
       next.fontFamily = el.dataset.fontFamily;
-    if (el.dataset.math) next.math = true;
+    if (el.dataset.math) {
+      // A formula is read whole, from its own text, so no split of the source
+      // by the browser can turn one formula into two runs.
+      next.math = true;
+      const source = (el.textContent ?? "").replace(/​/g, "");
+      push(source, { ...next, bold: false, italic: false, underline: false, strikethrough: false, fontFamily: undefined });
+      return;
+    }
 
     const isBlock = !isRoot && BLOCK_TAGS.has(tag);
     if (isBlock && out.length > 0) {

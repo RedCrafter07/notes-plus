@@ -2,7 +2,7 @@ import type { Block, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds } from "#lib/util/canvasBounds.ts";
 import { assertNever, blockVisibleIn, rotatedCorners } from "../blocks";
 import { REVEAL_DASH, REVEAL_FILL, REVEAL_LINE, tapeLook, type TapeBlock, type TapeMode } from "../tape";
-import { layoutRichText, textFont } from "../text";
+import { layoutRichText, TEXT_BASELINE, textFont, type RichSegment } from "../text";
 import { FULL_IMAGES, imagesFor, type ImageLike, type ImageSet } from "./images";
 import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
@@ -119,6 +119,34 @@ function drawMathTexts(ctx: CanvasRenderingContext2D, shape: MathShape, color: s
   }
 }
 
+/**
+ * A formula inside a text line, on the line's baseline at `x`. While it
+ * typesets it is a faint box the size of its estimate; the editor repaints
+ * when the shape arrives (see text.ts: a provisional layout is not cached).
+ */
+function drawInlineMath(ctx: CanvasRenderingContext2D, seg: RichSegment, x: number, baseY: number, ink: InkColor) {
+  const m = seg.math;
+  if (!m) return;
+  if (!m.shape) {
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = ink(seg.color);
+    ctx.fillRect(x, baseY - m.ascent, seg.width, m.ascent + m.descent);
+    ctx.restore();
+    return;
+  }
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(m.scale, m.scale);
+  const paths = shapePaths(m.shape);
+  m.shape.parts.forEach((part, i) => {
+    ctx.fillStyle = ink(part.color ?? seg.color);
+    ctx.fill(paths[i]);
+  });
+  drawMathTexts(ctx, m.shape, seg.color, ink);
+  ctx.restore();
+}
+
 /** A failed formula: a dashed box with its source in the error colour, clipped to the box. */
 function drawMathError(ctx: CanvasRenderingContext2D, b: Extract<Block, { type: "Math" }>, ink: InkColor) {
   const { x, y, width, height } = b;
@@ -173,9 +201,9 @@ export function drawBlock(
       return;
     }
     case "Text": {
-      const { lines, height } = layoutRichText(b);
+      const { lines, height, width } = layoutRichText(b);
       if (b.rotation) {
-        const cx = b.x + b.width / 2;
+        const cx = b.x + width / 2;
         const cy = b.y + height / 2;
         ctx.save();
         ctx.translate(cx, cy);
@@ -185,7 +213,14 @@ export function drawBlock(
       ctx.textBaseline = "top";
       let lineY = b.y;
       for (const line of lines) {
+        // One baseline per line, shared by every segment: smaller text and formulas sit on the tallest font's baseline.
+        const baseY = lineY + line.baseline;
         for (const seg of line.segments) {
+          const sx = b.x + seg.x;
+          if (seg.math) {
+            drawInlineMath(ctx, seg, sx, baseY, ink);
+            continue;
+          }
           ctx.font = textFont(seg.fontSize, {
             bold: seg.bold,
             italic: seg.italic,
@@ -193,10 +228,7 @@ export function drawBlock(
           });
           const color = ink(seg.color);
           ctx.fillStyle = color;
-          // Align smaller segments to the baseline of the tallest font on the line.
-          const lead = (line.height - line.maxFontSize) / 2 + (line.maxFontSize - seg.fontSize) * 0.82;
-          const sx = b.x + seg.x;
-          const sy = lineY + lead;
+          const sy = baseY - TEXT_BASELINE * seg.fontSize;
           ctx.fillText(seg.text, sx, sy);
           if (seg.underline || seg.strikethrough) {
             ctx.strokeStyle = color;

@@ -205,6 +205,33 @@ path operators under a `cm`; a shape with text items, and a failed formula,
 take the raster picture that Text uses. The web build precaches the worker
 chunk: `service-worker.ts` imports it with `?worker&url`.
 
+### Inline formulas in text (`TextRun.math`)
+
+A text run with `math: true` is a formula: its `text` is the LaTeX source, and
+only `color` and `font_size` apply (`normalizeRuns` drops the rest). It never
+merges with a neighbour (`sameRunStyle`), is never trimmed (`trimRunsEnd`) and
+is never split: `layoutRichText` lays it out as one atomic piece, not split on
+spaces or newlines, sized by the shape's advance at the run's size.
+`INLINE_MATH_SCALE` (1) scales formulas against the text; tune it by eye.
+
+A formula still typesetting is an estimate (`estimateMathEm`, about 0.55 em per
+token) with 0.8 em above and 0.25 em below the baseline, drawn as a faint box. A
+failed one is its source in the mono font, as text that never wraps. A line
+keeps the text's height (1.35 em) and baseline (0.995 em) unless a formula is
+taller (`RichLine.baseline`); all of a line's segments sit on that baseline.
+`layout.width` widens only for a line with a formula. A layout with a pending
+formula is `provisional`: `richCache` does not keep it, and `blockBounds` does
+not keep the block's bounds, so both follow the shape when it arrives.
+
+Exports and page renders wait for these formulas too: `mathSourcesOfPage` lists
+the text runs with the Math blocks. A text block with a formula takes the raster
+path in vector PDF (at `layout.width`), as rich text does.
+
+The text editor shows a formula as a non-editable span (`richDom.ts`,
+`data-math`) and reads it back whole, so it survives an open and a close of the
+box unchanged. Changing a formula in the text box is not built yet (the formula
+editor and the atom with `​` guards are the next part).
+
 ### Editing a formula (`state/mathEditor.svelte.ts`, `MathEditor.svelte`)
 
 The Formula tool (`tools/mathHandlers.ts`) mirrors the text tool: a tap on a

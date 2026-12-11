@@ -105,11 +105,14 @@ export async function loadMath(blocks: readonly MathSource[]): Promise<void> {
   await Promise.all(waits);
 }
 
-/** The formulas on a page, as `loadMath` takes them. */
+/** The formulas on a page, as `loadMath` takes them: Math blocks, and formula runs inside text blocks. */
 export function mathSourcesOfPage(page: Page): MathSource[] {
   const sources: MathSource[] = [];
   for (const layer of page.layers)
-    for (const b of layer.blocks) if (b.type === "Math") sources.push({ latex: b.latex, inline: b.inline });
+    for (const b of layer.blocks) {
+      if (b.type === "Math") sources.push({ latex: b.latex, inline: b.inline });
+      else if (b.type === "Text") for (const r of b.runs ?? []) if (r.math && r.text) sources.push({ latex: r.text, inline: true });
+    }
   return sources;
 }
 

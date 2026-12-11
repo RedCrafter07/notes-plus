@@ -5,6 +5,8 @@
  */
 
 import type { TextAlign, TextRun } from "#lib/tauri/bindings.ts";
+import type { MathShape } from "./math/mathShape";
+import { getMathShape } from "./render/math";
 
 export interface FontOption {
   id: string;
@@ -67,6 +69,22 @@ export interface TextLayout {
   height: number;
 }
 
+/** Baseline of a line's text, as a share of the font size from the top of the tallest glyphs (`draw.ts`, `svg.ts`, `vectorPdf.ts`). */
+export const TEXT_BASELINE = 0.82;
+/** Scale of an inline formula against the text around it. 1 for now; tune by eye. */
+export const INLINE_MATH_SCALE = 1;
+
+/** A formula run laid out as one atom. `shape` is absent while it is still typesetting. */
+export interface MathSegment {
+  latex: string;
+  shape: MathShape | undefined;
+  /** Shape units (1/1000 em) to the block's units: the font size, times `INLINE_MATH_SCALE`. */
+  scale: number;
+  /** Layout box above and below the baseline, in the block's units. */
+  ascent: number;
+  descent: number;
+}
+
 export interface RichSegment {
   text: string;
   /** X offset from the block's left edge (alignment already applied). */
@@ -79,6 +97,9 @@ export interface RichSegment {
   color: string;
   fontSize: number;
   fontFamily: string;
+  /** A formula (`math`), or a formula that failed and is shown as its source. Never split or merged. */
+  atomic?: true;
+  math?: MathSegment;
 }
 
 export interface RichLine {
@@ -86,11 +107,17 @@ export interface RichLine {
   width: number;
   height: number;
   maxFontSize: number;
+  /** From the top of the line to the shared baseline. */
+  baseline: number;
 }
 
 export interface RichTextLayout {
   lines: RichLine[];
   height: number;
+  /** The block's width, or wider when a line with a formula is. */
+  width: number;
+  /** A formula is still typesetting, so the sizes are estimates. Not cached. */
+  provisional: boolean;
 }
 
 export interface RichTextSource {
@@ -143,6 +170,8 @@ export function runsToPlainText(runs: readonly TextRun[]): string {
 }
 
 function sameRunStyle(a: TextRun, b: TextRun): boolean {
+  // Two formulas side by side stay two: merging `\alpha` and `b` would read `\alphab`.
+  if (a.math || b.math) return false;
   return (
     !!a.bold === !!b.bold &&
     !!a.italic === !!b.italic &&
@@ -150,8 +179,7 @@ function sameRunStyle(a: TextRun, b: TextRun): boolean {
     !!a.strikethrough === !!b.strikethrough &&
     (a.color ?? null) === (b.color ?? null) &&
     (a.font_size ?? null) === (b.font_size ?? null) &&
-    (a.font_family ?? null) === (b.font_family ?? null) &&
-    !!a.math === !!b.math
+    (a.font_family ?? null) === (b.font_family ?? null)
   );
 }
 
@@ -170,19 +198,21 @@ export function normalizeRuns(
 
   for (const raw of runs) {
     if (!raw.text) continue;
-    const cleaned: TextRun = {
-      text: raw.text,
-      bold: !!raw.bold,
-      italic: !!raw.italic,
-      underline: !!raw.underline,
-      strikethrough: !!raw.strikethrough,
-      // A formula is its own run: it never merges with plain text.
-      math: !!raw.math,
-    };
+    // A formula keeps only its colour and size: the text styles and the family do not apply to it.
+    const cleaned: TextRun = raw.math
+      ? { text: raw.text, bold: false, italic: false, underline: false, strikethrough: false, math: true }
+      : {
+          text: raw.text,
+          bold: !!raw.bold,
+          italic: !!raw.italic,
+          underline: !!raw.underline,
+          strikethrough: !!raw.strikethrough,
+          math: false,
+        };
     if (raw.color && raw.color !== defaults.color) cleaned.color = raw.color;
     if (raw.font_size && Math.abs(raw.font_size - defaults.fontSize) > 0.01)
       cleaned.font_size = raw.font_size;
-    if (raw.font_family && raw.font_family !== defFamily)
+    if (!raw.math && raw.font_family && raw.font_family !== defFamily)
       cleaned.font_family = raw.font_family;
 
     const prev = merged[merged.length - 1];
@@ -287,6 +317,52 @@ interface ResolvedSpan {
   color: string;
   fontSize: number;
   fontFamily: string;
+  /** Not split on spaces and never wrapped inside: a formula, or a failed one's source. */
+  atomic?: true;
+  /** Width of an atomic span; text spans are measured as they are split. */
+  atomWidth?: number;
+  math?: MathSegment;
+}
+
+/** Baseline of a line with no formula, from its top: the text's own baseline in a line of `height`. */
+function baselineOf(height: number, maxFs: number): number {
+  return (height - maxFs) / 2 + maxFs * TEXT_BASELINE;
+}
+
+/**
+ * A formula run as one atomic span. Typeset: its shape's metrics. Still
+ * typesetting: estimates, so the line does not jump much when it arrives.
+ * Failed: its source in the mono font, as plain text that never wraps.
+ */
+function mathSpan(run: TextRun, block: RichTextSource, family: string): ResolvedSpan {
+  const fontSize = run.font_size || block.font_size;
+  const span: ResolvedSpan = {
+    text: run.text,
+    bold: false,
+    italic: false,
+    underline: false,
+    strikethrough: false,
+    color: run.color || block.color,
+    fontSize,
+    fontFamily: family,
+    atomic: true,
+  };
+  const state = getMathShape(run.text, true);
+  if (state.status === "failed") {
+    span.fontFamily = "mono";
+    span.atomWidth = measureRun(run.text, fontSize, false, false, "mono");
+  } else {
+    const scale = (fontSize / 1000) * INLINE_MATH_SCALE;
+    if (state.status === "ready") {
+      const { shape } = state;
+      span.atomWidth = shape.width * scale;
+      span.math = { latex: run.text, shape, scale, ascent: shape.ascent * scale, descent: shape.descent * scale };
+    } else {
+      span.atomWidth = estimateMathEm(run.text) * fontSize;
+      span.math = { latex: run.text, shape: undefined, scale, ascent: 0.8 * fontSize, descent: 0.25 * fontSize };
+    }
+  }
+  return span;
 }
 
 /**
@@ -302,6 +378,7 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
   if (!runs || runs.length === 0) {
     const plain = layoutText(block.text, block.width, block.font_size, family);
     const lh = block.font_size * TEXT_LINE_HEIGHT;
+    const baseline = baselineOf(lh, block.font_size);
     const lines: RichLine[] = plain.lines.map((line) => {
       const w = line ? measureRun(line, block.font_size, false, false, family) : 0;
       const offset =
@@ -330,18 +407,23 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
         width: w,
         height: lh,
         maxFontSize: block.font_size,
+        baseline,
       };
     });
-    return { lines, height: plain.height };
+    return { lines, height: plain.height, width: block.width, provisional: false };
   }
 
   const key = `${family}|${align}|${block.font_size}|${block.width}|${block.color}|${JSON.stringify(runs)}`;
   const hit = richCache.get(key);
   if (hit) return hit;
 
-  // Split runs into paragraphs on explicit newlines.
+  // Split runs into paragraphs on explicit newlines. A formula is never split.
   const paragraphs: ResolvedSpan[][] = [[]];
   for (const r of runs) {
+    if (r.math) {
+      if (r.text) paragraphs[paragraphs.length - 1].push(mathSpan(r, block, family));
+      continue;
+    }
     const base = {
       bold: !!r.bold,
       italic: !!r.italic,
@@ -367,9 +449,10 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
     let wrapped = false;
 
     const flushLine = () => {
-      // Trim trailing whitespace on wrapped/finished lines.
+      // Trim trailing whitespace on wrapped/finished lines. An atom is never trimmed.
       while (segs.length > 0) {
         const last = segs[segs.length - 1];
+        if (last.atomic) break;
         const trimmed = last.text.trimEnd();
         if (trimmed === last.text) break;
         if (trimmed === "") {
@@ -391,6 +474,17 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
       }
       const lineW = Math.max(0, curX);
       const maxFs = segs.reduce((m, s) => Math.max(m, s.fontSize), block.font_size);
+      // Without a formula the line is exactly the text's line: height 1.35 em,
+      // baseline where the text is drawn. A formula can only make it taller.
+      let height = maxFs * TEXT_LINE_HEIGHT;
+      let baseline = baselineOf(height, maxFs);
+      const atoms = segs.filter((s) => s.math);
+      if (atoms.length > 0) {
+        const above = Math.max(baseline, ...atoms.map((s) => s.math!.ascent));
+        const below = Math.max(height - baseline, ...atoms.map((s) => s.math!.descent));
+        baseline = above;
+        height = above + below;
+      }
       const offset =
         align === "center"
           ? Math.max(0, (block.width - lineW) / 2)
@@ -403,8 +497,9 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
       lines.push({
         segments: segs,
         width: lineW,
-        height: maxFs * TEXT_LINE_HEIGHT,
+        height,
         maxFontSize: maxFs,
+        baseline,
       });
       segs = [];
       curX = 0;
@@ -415,6 +510,8 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
       const prev = segs[segs.length - 1];
       if (
         prev &&
+        !prev.atomic &&
+        !span.atomic &&
         prev.bold === span.bold &&
         prev.italic === span.italic &&
         prev.underline === span.underline &&
@@ -437,6 +534,8 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
           color: span.color,
           fontSize: span.fontSize,
           fontFamily: span.fontFamily,
+          ...(span.atomic ? { atomic: true as const } : {}),
+          ...(span.math ? { math: span.math } : {}),
         });
       }
       curX += w;
@@ -456,10 +555,14 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
     }
     const tokens: Token[] = [];
     for (const span of para) {
-      for (const part of span.text.split(/(\s+)/)) {
+      // An atom is one piece that counts as non-space, so "(", "$x$" and ")," wrap together.
+      const parts = span.atomic ? [span.text] : span.text.split(/(\s+)/);
+      for (const part of parts) {
         if (!part) continue;
-        const space = isSpace(part);
-        const pw = measureRun(part, span.fontSize, span.bold, span.italic, span.fontFamily);
+        const space = !span.atomic && isSpace(part);
+        const pw = span.atomic
+          ? (span.atomWidth ?? 0)
+          : measureRun(part, span.fontSize, span.bold, span.italic, span.fontFamily);
         const last = tokens[tokens.length - 1];
         if (last && last.space === space) {
           last.pieces.push({ text: part, span, width: pw });
@@ -486,7 +589,13 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
         continue;
       }
       // Single word wider than the box: break by characters across its styled pieces.
+      // An atom is never broken: it starts a line if it does not fit the current one.
       for (const p of token.pieces) {
+        if (p.span.atomic) {
+          if (curX + p.width > block.width && segs.length > 0) flushLine();
+          appendSeg(p.text, p.span, p.width);
+          continue;
+        }
         let chunk = "";
         let chunkW = 0;
         for (const ch of p.text) {
@@ -512,9 +621,26 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
     lines.length > 0
       ? lines.reduce((sum, l) => sum + l.height, 0)
       : block.font_size * TEXT_LINE_HEIGHT;
+  // A line wider than the box (a formula that does not fit) widens the block's bounds.
+  // Plain lines are left alone, so a narrow box keeps its width as before.
+  let width = block.width;
+  for (const l of lines) if (l.segments.some((s) => s.math)) width = Math.max(width, l.width);
+  const provisional = lines.some((l) => l.segments.some((s) => s.math && !s.math.shape));
 
-  const layout: RichTextLayout = { lines, height };
+  const layout: RichTextLayout = { lines, height, width, provisional };
+  // A provisional layout is estimated until its formulas arrive, so it is not kept.
+  if (provisional) return layout;
   if (richCache.size > CACHE_LIMIT) richCache.clear();
   richCache.set(key, layout);
   return layout;
+}
+
+/**
+ * Width of a formula that is still typesetting, in em: about 0.55 em per
+ * token, each command counted once, braces and scripts ignored.
+ */
+export function estimateMathEm(latex: string): number {
+  const commands = latex.match(/\\[a-zA-Z]+/g)?.length ?? 0;
+  const rest = latex.replace(/\\[a-zA-Z]+/g, " ").replace(/[\s{}^_]/g, "").length;
+  return Math.min(24, Math.max(0.6, (commands + rest) * 0.55));
 }

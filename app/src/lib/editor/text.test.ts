@@ -1,5 +1,9 @@
-import { describe, expect, test } from "vitest";
-import { layoutRichText, layoutText, normalizeRuns, resolveFontFamily, textFont } from "./text";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { TextRun } from "#lib/tauri/bindings.ts";
+import { layoutRichText, layoutText, normalizeRuns, resolveFontFamily, TEXT_LINE_HEIGHT, textFont } from "./text";
+import { getMathShape } from "./render/math";
+import { installFakeMath, SQUARE, uninstallFakeMath, type FakeMathWorker } from "./render/mathFixtures";
+import type { MathShape } from "./math/mathShape";
 
 // Without a DOM, layoutText estimates every character as 0.55 * fontSize.
 // With fontSize 10 that is 5.5 units per character.
@@ -144,5 +148,137 @@ describe("rich text & fonts", () => {
     expect(layout.lines[1].segments.map((s) => s.text).join("")).toBe("cdef");
     expect(layout.lines[1].segments).toHaveLength(2);
     expect(layout.lines[1].segments[1].bold).toBe(true);
+  });
+});
+
+describe("text lines without formulas", () => {
+  test("keep the text's height (1.35 em) and baseline (0.995 em)", () => {
+    const plain = layoutRichText({ text: "abc\ndef", width: 100, font_size: 10, color: "#000" });
+    expect(plain.lines.map((l) => l.height)).toEqual([10 * TEXT_LINE_HEIGHT, 10 * TEXT_LINE_HEIGHT]);
+    expect(plain.lines[0].baseline).toBeCloseTo(9.95, 10);
+    expect(plain.width).toBe(100);
+    expect(plain.provisional).toBe(false);
+
+    const rich = layoutRichText({
+      text: "abc",
+      width: 100,
+      font_size: 10,
+      color: "#000",
+      runs: [{ text: "abc", bold: true, italic: false, underline: false, strikethrough: false, math: false }],
+    });
+    expect(rich.lines[0].height).toBe(10 * TEXT_LINE_HEIGHT);
+    expect(rich.lines[0].baseline).toBeCloseTo(9.95, 10);
+  });
+
+  test("a narrow box keeps its width when nothing in it is a formula", () => {
+    const layout = layoutRichText({ text: "abcdefgh", width: 5, font_size: 10, color: "#000" });
+    expect(layout.width).toBe(5);
+  });
+});
+
+describe("inline formulas", () => {
+  let worker: FakeMathWorker;
+  beforeEach(() => {
+    worker = installFakeMath();
+  });
+  afterEach(() => uninstallFakeMath());
+
+  const style = { bold: false, italic: false, underline: false, strikethrough: false };
+  const words = (text: string): TextRun => ({ text, ...style, math: false });
+  const formula = (text: string, extra: Partial<TextRun> = {}): TextRun => ({ text, ...style, math: true, ...extra });
+  const block = (runs: TextRun[], width = 100) => ({
+    text: runs.map((r) => r.text).join(""),
+    width,
+    font_size: 10,
+    color: "#000",
+    runs,
+  });
+  /** Typesets `latex` on the fake worker, as the real one does on its first request. */
+  function typeset(latex: string, shape: MathShape = SQUARE) {
+    getMathShape(latex, true);
+    worker.answer(latex, { shape });
+  }
+
+  test("a formula is one piece, even when its source has spaces", () => {
+    const layout = layoutRichText(block([formula("\\frac{a}{b} + c")]));
+    expect(layout.lines).toHaveLength(1);
+    expect(layout.lines[0].segments).toHaveLength(1);
+    expect(layout.lines[0].segments[0].math?.latex).toBe("\\frac{a}{b} + c");
+    expect(layout.provisional).toBe(true);
+  });
+
+  test("punctuation after a formula wraps with it", () => {
+    // "abcd " = 27.5 units fits in 30; the formula (10) and "()," (11) would need 48.
+    typeset("x");
+    const layout = layoutRichText(block([words("abcd "), formula("x"), words("),")], 30));
+    expect(layout.lines.map((l) => l.segments.map((s) => s.text).join(""))).toEqual(["abcd", "x),"]);
+    expect(layout.lines[1].segments[0].math?.latex).toBe("x");
+  });
+
+  test("a tall formula makes its line taller and moves the baseline down", () => {
+    const tall: MathShape = { ...SQUARE, ascent: 2000, descent: 500 };
+    typeset("x", tall);
+    const line = layoutRichText(block([formula("x")])).lines[0];
+    // Font 10: the formula is 20 above and 5 below; the text needs 9.95 above and 3.55 below.
+    expect(line.baseline).toBeCloseTo(20, 10);
+    expect(line.height).toBeCloseTo(25, 10);
+  });
+
+  test("a formula's width is its shape's advance at the run's size", () => {
+    typeset("x");
+    const layout = layoutRichText(block([formula("x", { font_size: 20 })]));
+    expect(layout.lines[0].segments[0].width).toBeCloseTo(SQUARE.width * (20 / 1000), 10);
+  });
+
+  test("a formula wider than the box is placed whole and widens the layout", () => {
+    typeset("x");
+    const layout = layoutRichText(block([formula("x")], 5));
+    expect(layout.lines).toHaveLength(1);
+    expect(layout.width).toBeCloseTo(10, 10);
+  });
+
+  test("a pending formula gives a provisional layout that is not kept", () => {
+    const pending = block([words("a "), formula("\\alpha")]);
+    expect(layoutRichText(pending).provisional).toBe(true);
+    typeset("\\alpha");
+    const settled = layoutRichText(pending);
+    expect(settled.provisional).toBe(false);
+    expect(settled.lines[0].segments.at(-1)?.math?.shape).toBeDefined();
+  });
+
+  test("a failed formula shows its source in the mono font, as one piece that never wraps", () => {
+    getMathShape("\\bad {x y}", true);
+    worker.answer("\\bad {x y}", { error: "Undefined control sequence" });
+    const layout = layoutRichText(block([words("ab "), formula("\\bad {x y}")], 20));
+    const last = layout.lines.at(-1)!.segments;
+    expect(last).toHaveLength(1);
+    expect(last[0].text).toBe("\\bad {x y}");
+    expect(last[0].fontFamily).toBe("mono");
+    expect(last[0].math).toBeUndefined();
+    expect(layout.provisional).toBe(false);
+  });
+});
+
+describe("formula runs", () => {
+  const defaults = { color: "#000", fontSize: 16, fontFamily: "sans" };
+
+  test("two adjacent formulas stay two, even with the same source", () => {
+    const style = { bold: false, italic: false, underline: false, strikethrough: false };
+    const runs = normalizeRuns(
+      [
+        { text: "\\alpha", ...style, math: true },
+        { text: "\\alpha", ...style, math: true },
+      ],
+      defaults,
+    );
+    expect(runs?.map((r) => r.text)).toEqual(["\\alpha", "\\alpha"]);
+  });
+
+  test("a formula keeps its colour and size, and drops the text styles and family", () => {
+    const runs = normalizeRuns(
+      [{ text: "x", bold: true, italic: true, underline: true, strikethrough: true, math: true, color: "#f00", font_size: 20, font_family: "serif" }],
+      defaults,
+    );
+    expect(runs).toEqual([{ text: "x", bold: false, italic: false, underline: false, strikethrough: false, math: true, color: "#f00", font_size: 20 }]);
   });
 });
