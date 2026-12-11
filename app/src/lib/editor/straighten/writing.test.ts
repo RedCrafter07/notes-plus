@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { StrokeBlock } from "../blocks";
+import { mapPoint, type Similarity, type StrokeBlock } from "../blocks";
 import { cursiveWord, gauss, ink, moved, mulberry32, rectangle, segment, turned, writingLine } from "./fixtures";
-import { planWriting, type WritingLine } from "./writing";
+import { planWriting, writingTransforms, type WritingLine } from "./writing";
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const toDeg = (r: number) => (r * 180) / Math.PI;
@@ -129,5 +129,93 @@ describe("planWriting: diagrams", () => {
     }
     strokes.push(ink(Array.from({ length: 101 }, (_, i) => ({ x: i * 1.9, y: 190 - 0.0045 * (i * 1.9) ** 2 }))));
     expect(planWriting(strokes).lines).toHaveLength(0);
+  });
+});
+
+/** The strokes moved by `map`, keeping their ids, as a commit would (with new ids). */
+const apply = (strokes: readonly StrokeBlock[], map: ReadonlyMap<string, Similarity>): StrokeBlock[] =>
+  strokes.map((s) => {
+    const t = map.get(s.id);
+    return t ? { ...s, points: s.points.map((p) => ({ ...p, ...mapPoint(t, p) })) } : s;
+  });
+
+/** The fitted offset of the word holding stroke `id` in `strokes`, re-analysed. */
+function offsetOf(strokes: readonly StrokeBlock[], id: string): number {
+  for (const line of planWriting(strokes).lines) {
+    const w = line.words.findIndex((ids) => ids.includes(id));
+    if (w !== -1) return line.wordOffsets[w];
+  }
+  throw new Error("word not found");
+}
+
+describe("writingTransforms", () => {
+  it("turns writing that runs down to the right back by its angle", () => {
+    const { strokes } = writingLine({ angle: deg(3), noise: 0.4, seed: 5 });
+    const plan = planWriting(strokes);
+    const line = plan.lines[0];
+    expect(line.angle).toBeGreaterThan(0);
+    const map = writingTransforms(plan, 1, false);
+    expect(map.size).toBe(strokes.length);
+    for (const t of map.values()) expect(t.angle).toBeCloseTo(-line.angle, 12);
+    const again = planWriting(apply(strokes, map)).lines;
+    expect(again).toHaveLength(1);
+    expect(Math.abs(toDeg(again[0].angle))).toBeLessThanOrEqual(0.1);
+  });
+
+  it("changes nothing at strength 0, and goes half way at 0.5", () => {
+    const { strokes } = writingLine({ angle: deg(3), noise: 0.4, seed: 5 });
+    const plan = planWriting(strokes);
+    expect(writingTransforms(plan, 0, true).size).toBe(0);
+    const half = planWriting(apply(strokes, writingTransforms(plan, 0.5, false))).lines;
+    expect(Math.abs(toDeg(half[0].angle) - 1.5)).toBeLessThanOrEqual(0.15);
+  });
+
+  it("turns an underline with its line, rigidly and never shifted", () => {
+    const tilt = deg(3);
+    const f = writingLine({ angle: tilt, noise: 0.4, seed: 6 });
+    const underline = ink(segment(turned({ x: 0, y: 0.5 * H }, tilt), turned({ x: 150, y: 0.5 * H }, tilt), 75));
+    const plan = planWriting([...f.strokes, underline]);
+    expect(plan.lines).toHaveLength(1);
+    expect(plan.lines[0].riders).toEqual([underline.id]);
+    const map = writingTransforms(plan, 1, true);
+    const t = map.get(underline.id)!;
+    expect(t.angle).toBe(map.get(f.strokes[0].id)!.angle);
+    expect(t.to).toEqual(t.from);
+    const moved = apply([underline], map)[0].points;
+    for (let i = 1; i < moved.length; i++) {
+      const before = Math.hypot(underline.points[i].x - underline.points[i - 1].x, underline.points[i].y - underline.points[i - 1].y);
+      const after = Math.hypot(moved[i].x - moved[i - 1].x, moved[i].y - moved[i - 1].y);
+      expect(Math.abs(after - before)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it("keeps each dot on its i", () => {
+    const f = writingLine({ angle: deg(3), noise: 0.4, dots: 0.3, seed: 13 });
+    expect(f.dots.length).toBeGreaterThan(0);
+    const map = writingTransforms(planWriting(f.strokes), 1, true);
+    const byId = new Map(f.strokes.map((s) => [s.id, s]));
+    for (const { dot, stem } of f.dots) {
+      const d = byId.get(dot)!.points[0];
+      const s = byId.get(stem)!.points[0];
+      // One transform for both: the vector only turns with the line.
+      const t = map.get(dot)!;
+      expect(map.get(stem)).toEqual(t);
+      const d2 = mapPoint(t, d);
+      const s2 = mapPoint(t, s);
+      const turned = { x: (d.x - s.x) * Math.cos(t.angle) - (d.y - s.y) * Math.sin(t.angle), y: (d.x - s.x) * Math.sin(t.angle) + (d.y - s.y) * Math.cos(t.angle) };
+      expect(Math.abs(d2.x - s2.x - turned.x)).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs(d2.y - s2.y - turned.y)).toBeLessThanOrEqual(1e-9);
+    }
+  });
+
+  it("moves a word drawn above the line on to it", () => {
+    const f = writingLine({ angle: deg(2), noise: 0.4, shift: { word: 1, dy: -0.3 * H }, seed: 17 });
+    const id = f.words[1][0];
+    const plan = planWriting(f.strokes);
+    const before = offsetOf(f.strokes, id);
+    expect(Math.abs(before + 3)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(offsetOf(apply(f.strokes, writingTransforms(plan, 1, true)), id))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(Math.abs(offsetOf(apply(f.strokes, writingTransforms(plan, 0.5, true)), id)) - 1.5)).toBeLessThanOrEqual(0.3);
+    expect(Math.abs(offsetOf(apply(f.strokes, writingTransforms(plan, 1, false)), id) - before)).toBeLessThanOrEqual(0.2);
   });
 });

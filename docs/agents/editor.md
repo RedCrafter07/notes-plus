@@ -209,6 +209,14 @@ underline or highlight rides its line. A diagram (boxes, a table, arrows,
 axes) has no body ink, so no line. With lines found, Level turns by their
 median tilt, weighted by body strokes.
 
+`writingTransforms(plan, strength, snap)` turns each line about its pivot
+by `strength` of its tilt and, with `snap`, moves each word across the line
+by `strength` of its offset from the fitted baseline: one rigid
+`Similarity` per word, so letters never change shape, dots stay on their
+i and descenders are never pulled up on their own. Riders turn and never
+shift. At strength 0 the map is empty. It is pure; nothing in the UI calls
+it yet.
+
 ## Formulas (`editor/math/`, `render/math.ts`)
 
 LaTeX becomes a vector shape off the main thread. `math/typeset.ts` runs

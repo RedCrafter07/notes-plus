@@ -1,10 +1,10 @@
 import type { Point2D } from "#lib/util/canvasBounds.ts";
-import type { StrokeBlock } from "../blocks";
+import type { Similarity, StrokeBlock } from "../blocks";
 import { median, nearestAxis, percentile, sharpestAngle, theilSen } from "./robust";
 
 /*
  * Finding lines of handwriting in a selection, so each can be levelled and
- * its words moved on to it (`writingTransforms`, next).
+ * its words moved on to it (`writingTransforms`).
  *
  * The selection is deskewed first by the sharpness of its projection
  * profile (the classic document-deskew method: robust to ascenders and
@@ -578,4 +578,33 @@ function attachAsRider(k: Ink, lines: Fitted[], h: number) {
     if (!best || d < best.d) best = { f, d };
   }
   best?.f.riders.push(k.id);
+}
+
+/**
+ * The rigid transform of every stroke the plan moves, at `strength` (0..1):
+ * each line turns about its pivot towards its axis, and with `snap` each
+ * word also moves across the line on to the fitted baseline. Words move
+ * whole, so letters never change shape and dots stay on their i; riders
+ * turn with their line but never shift. Strokes not in the map stay, and
+ * at strength 0 the map is empty.
+ */
+export function writingTransforms(plan: WritingPlan, strength: number, snap: boolean): Map<string, Similarity> {
+  const out = new Map<string, Similarity>();
+  for (const line of plan.lines) {
+    const angle = strength * (line.target - line.angle);
+    // Across the line as it lies after the turn (the axis's normal at full strength).
+    const after = line.angle + angle;
+    const normal = { x: -Math.sin(after), y: Math.cos(after) };
+    const put = (id: string, shift: number) => {
+      if (Math.abs(angle) < 1e-12 && Math.abs(shift) < 1e-12) return;
+      const to = { x: line.pivot.x + shift * normal.x, y: line.pivot.y + shift * normal.y };
+      out.set(id, { from: line.pivot, to, scale: 1, angle });
+    };
+    line.words.forEach((ids, w) => {
+      const shift = snap ? -strength * line.wordOffsets[w] : 0;
+      for (const id of ids) put(id, shift);
+    });
+    for (const id of line.riders) put(id, 0);
+  }
+  return out;
 }
