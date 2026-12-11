@@ -188,7 +188,7 @@
 {#if popover && (d || inline)}
   <div
     data-ui="true"
-    class="{inline ? 'fixed' : 'absolute'} z-10 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
+    class="{inline ? 'fixed' : 'absolute'} z-30 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
     style="left: {popover.left}px; top: {popover.top}px; width: {popover.width}px; max-height: {popover.maxHeight}px;"
   >
     {#if inline && inlineShape}
