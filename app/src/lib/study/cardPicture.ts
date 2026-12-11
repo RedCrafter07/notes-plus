@@ -18,6 +18,12 @@ export const CARD_PIXELS = 1200;
 
 const pictures = new WeakMap<Page, Map<string, Promise<string | null>>>();
 
+/** A card picture's size in pixels: `CARD_PIXELS` across, its height to the area's ratio. */
+export function pictureSize(area: { width: number; height: number }): { width: number; height: number } {
+  const width = CARD_PIXELS;
+  return { width, height: Math.max(1, Math.round((width * area.height) / area.width)) };
+}
+
 /**
  * How each tape draws on one side. The card's own tapes are covered on the
  * front and revealed on the back; every other tape stays covered ("hide all,
@@ -41,8 +47,7 @@ export function cardPicture(card: DeckCard, side: CardSide, assets: Assets): Pro
   let picture = perPage.get(key);
   if (!picture) {
     const area = cardArea(card.page, card.tape);
-    const width = CARD_PIXELS;
-    const height = Math.max(1, Math.round((width * area.height) / area.width));
+    const { width, height } = pictureSize(area);
     picture = renderArea(card.page, assets, area, { width, height, tapes: cardLook(card.cardId, side) })
       .then((canvas) => (canvas ? encodeCanvas(canvas) : null))
       .catch(() => null);

@@ -53,6 +53,22 @@ describe("tapeFromDrag", () => {
     expect(t).not.toHaveProperty("rotation");
   });
 
+  test("a box needs both sides at least the minimum length", () => {
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 60, y: 0 }, { shape: "box", width: 40, color: "#fff" })).toBeUndefined();
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 60, y: TAPE_MIN_LENGTH - 1 }, { shape: "box", width: 40, color: "#fff" })).toBeUndefined();
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 60, y: TAPE_MIN_LENGTH }, { shape: "box", width: 40, color: "#fff" })).toMatchObject({
+      width: 60,
+      height: TAPE_MIN_LENGTH,
+    });
+  });
+
+  test("a drag no longer than the tap distance makes nothing, even past the minimum length", () => {
+    const opts = { shape: "strip" as const, width: 10, color: "#fff" };
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 20, y: 0 }, opts, 24)).toBeUndefined();
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 24, y: 0 }, opts, 24)).toBeUndefined();
+    expect(tapeFromDrag({ x: 0, y: 0 }, { x: 25, y: 0 }, opts, 24)).toMatchObject({ width: 25 });
+  });
+
   test("every tape gets its own id and card id", () => {
     const a = tapeFromDrag({ x: 0, y: 0 }, { x: 50, y: 0 }, { shape: "strip", width: 10, color: "#fff" })!;
     const b = tapeFromDrag({ x: 0, y: 0 }, { x: 50, y: 0 }, { shape: "strip", width: 10, color: "#fff" })!;
@@ -154,35 +170,56 @@ describe("tapeGesture", () => {
   const opts = { shape: "strip" as const, width: 40, color: "#89b4fa" };
   const page = pageWith(layer("a", [tape({ id: "hit", card_id: "hit-card", x: 0, y: 0, width: 100, height: 40 })]));
   const TOL = 12;
+  const TAP = 12;
 
   test("a drag of the minimum length or more creates a tape", () => {
-    const g = tapeGesture(page, { x: 200, y: 200 }, { x: 260, y: 200 }, opts, TOL);
+    const g = tapeGesture(page, { x: 200, y: 200 }, { x: 260, y: 200 }, opts, TOL, TAP);
     expect(g?.kind).toBe("create");
     expect(g && g.kind === "create" && g.tape).toMatchObject({ x: 200, y: 180, width: 60, height: 40, color: "#89b4fa" });
   });
 
   test("a long drag that starts on a tape still makes a new one", () => {
-    const g = tapeGesture(page, { x: 10, y: 10 }, { x: 90, y: 10 }, opts, TOL);
+    const g = tapeGesture(page, { x: 10, y: 10 }, { x: 90, y: 10 }, opts, TOL, TAP);
     expect(g?.kind).toBe("create");
   });
 
   test("a tap on a tape toggles that tape, and a short drag from it does too", () => {
-    const g = tapeGesture(page, { x: 50, y: 20 }, { x: 53, y: 21 }, opts, TOL);
+    const g = tapeGesture(page, { x: 50, y: 20 }, { x: 53, y: 21 }, opts, TOL, TAP);
     expect(g).toMatchObject({ kind: "toggle", tape: { card_id: "hit-card" } });
   });
 
   test("a tap within the tolerance of a tape toggles it, one outside does nothing", () => {
-    expect(tapeGesture(page, { x: 110, y: 20 }, { x: 110, y: 20 }, opts, TOL)?.kind).toBe("toggle");
-    expect(tapeGesture(page, { x: 130, y: 20 }, { x: 130, y: 20 }, opts, TOL)).toBeUndefined();
+    expect(tapeGesture(page, { x: 110, y: 20 }, { x: 110, y: 20 }, opts, TOL, TAP)?.kind).toBe("toggle");
+    expect(tapeGesture(page, { x: 130, y: 20 }, { x: 130, y: 20 }, opts, TOL, TAP)).toBeUndefined();
   });
 
   test("a tap on empty page makes nothing", () => {
-    expect(tapeGesture(page, { x: 500, y: 500 }, { x: 501, y: 500 }, opts, TOL)).toBeUndefined();
+    expect(tapeGesture(page, { x: 500, y: 500 }, { x: 501, y: 500 }, opts, TOL, TAP)).toBeUndefined();
+  });
+
+  test("a slide of 3 screen px at 25 % zoom is a tap: it toggles the tape under it", () => {
+    const zoom = 0.25;
+    const at = { x: 50, y: 20 };
+    const slid = { x: 50 + 3 / zoom, y: 20 };
+    const g = tapeGesture(page, at, slid, opts, 12 / zoom, 12 / zoom);
+    expect(g).toMatchObject({ kind: "toggle", tape: { card_id: "hit-card" } });
+  });
+
+  test("a slide of 3 screen px at 25 % zoom on empty paper makes no tape", () => {
+    const zoom = 0.25;
+    const from = { x: 500, y: 500 };
+    expect(tapeGesture(page, from, { x: 500 + 3 / zoom, y: 500 }, opts, 12 / zoom, 12 / zoom)).toBeUndefined();
+  });
+
+  test("a drag past the tap distance that makes no tape does nothing, even on a tape", () => {
+    // A box 60 wide and 0 high: its side is too thin to be a tape, and the drag is not a tap.
+    const box = { ...opts, shape: "box" as const };
+    expect(tapeGesture(page, { x: 50, y: 20 }, { x: 110, y: 20 }, box, TOL, TAP)).toBeUndefined();
   });
 
   test("a tape on a hidden layer cannot be tapped", () => {
     const hidden = pageWith(layer("a", [tape({ x: 0, y: 0, width: 100, height: 40 })], false));
-    expect(tapeGesture(hidden, { x: 50, y: 20 }, { x: 50, y: 20 }, opts, TOL)).toBeUndefined();
+    expect(tapeGesture(hidden, { x: 50, y: 20 }, { x: 50, y: 20 }, opts, TOL, TAP)).toBeUndefined();
   });
 });
 

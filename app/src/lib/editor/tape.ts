@@ -70,21 +70,25 @@ function makeTape(
 export type TapeShape = "strip" | "box";
 
 /**
- * The tape for a drag from `from` to `to`, or `undefined` for a drag shorter
- * than `TAPE_MIN_LENGTH`. A `strip` is `width` thick along the drag, flat
- * within `FLAT_SNAP`; a `box` is the rectangle between the two corners.
+ * The tape for a drag from `from` to `to`, or `undefined` for a drag that is
+ * a tap: at most `tapMove` content units (the screen tap distance at this
+ * zoom), or shorter than `TAPE_MIN_LENGTH`. A `strip` is `width` thick along
+ * the drag, flat within `FLAT_SNAP`; a `box` is the rectangle between the two
+ * corners, and both its sides must be `TAPE_MIN_LENGTH` or more.
  */
 export function tapeFromDrag(
   from: Point2D,
   to: Point2D,
   { shape, width, color }: { shape: TapeShape; width: number; color: string },
+  tapMove = 0,
 ): TapeBlock | undefined {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const length = Math.hypot(dx, dy);
-  if (length < TAPE_MIN_LENGTH) return undefined;
+  if (length < TAPE_MIN_LENGTH || length <= tapMove) return undefined;
 
   if (shape === "box") {
+    if (Math.abs(dx) < TAPE_MIN_LENGTH || Math.abs(dy) < TAPE_MIN_LENGTH) return undefined;
     return makeTape(
       Math.min(from.x, to.x),
       Math.min(from.y, to.y),
@@ -147,9 +151,11 @@ export function tapeAt(page: Pick<Page, "layers">, p: Point2D, tolerance: number
 }
 
 /**
- * What a tape-tool gesture from `from` to `to` does: a drag of
- * `TAPE_MIN_LENGTH` or more makes a tape; a shorter one is a tap, which
- * toggles the reveal of the tape under `from` and otherwise does nothing.
+ * What a tape-tool gesture from `from` to `to` does. A drag further than
+ * `tapMove` content units (the tap distance in screen px at this zoom) that
+ * makes a tape creates it; any other drag is a tap, which toggles the reveal
+ * of the tape under `from` and otherwise does nothing. A drag that is too
+ * short or too thin for a tape, such as a box with a 0 side, makes nothing.
  * `tolerance` is how far from a tape a tap still hits it (content units).
  */
 export function tapeGesture(
@@ -158,9 +164,11 @@ export function tapeGesture(
   to: Point2D,
   opts: { shape: TapeShape; width: number; color: string },
   tolerance: number,
+  tapMove: number,
 ): { kind: "create"; tape: TapeBlock } | { kind: "toggle"; tape: TapeBlock } | undefined {
-  const tape = tapeFromDrag(from, to, opts);
+  const tape = tapeFromDrag(from, to, opts, tapMove);
   if (tape) return { kind: "create", tape };
+  if (Math.hypot(to.x - from.x, to.y - from.y) > tapMove) return undefined;
   const hit = tapeAt(page, from, tolerance);
   return hit ? { kind: "toggle", tape: hit } : undefined;
 }

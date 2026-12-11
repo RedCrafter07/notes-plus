@@ -157,14 +157,15 @@
   {:else if !card || !area}
     <p class="text-sm text-content-2">All caught up.{nextText ? ` Next card is due ${nextText}.` : ""}</p>
   {:else}
+    <!-- The card takes the dialog's spare height (at most 55vh), so the grading buttons stay in view. -->
     <button
       type="button"
-      class="w-full rounded-xl bg-base-3 p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="flex-1 min-h-0 max-h-[55vh] w-full rounded-xl bg-base-3 p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       onclick={show}
       disabled={shown}
       aria-label={shown ? "Card answer" : "Show answer"}
     >
-      <div class="relative mx-auto w-full max-h-[55vh] overflow-hidden" style="aspect-ratio: {area.width} / {area.height};">
+      <div class="flex h-full w-full items-center justify-center [container-type:size]">
         <CardImage {card} side={shown ? "back" : "front"} />
       </div>
     </button>

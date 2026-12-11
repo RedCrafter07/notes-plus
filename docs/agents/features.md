@@ -117,8 +117,13 @@ everything again.
 
 - **Tools.** The tape tool (`tools/tapeHandlers.ts`) drags a strip or a box
   in one of the four `TAPE_COLORS` (`editor/tape.ts`); each one is one undo
-  step. "Cover with tape" in the lasso menu covers a selection. In any tool, a
-  quick one-finger tap with touch drawing off toggles a tape too.
+  step. A drag of at most `REVEAL_TAP_MOVE` (12) screen px is a tap, measured
+  at the zoom: it toggles the tape under the press, and on empty paper makes
+  nothing. A box needs both sides of at least `TAPE_MIN_LENGTH` (8 units).
+  The preview and the lift use the same rule (`tapeFromDrag`, `tapeGesture`).
+  "Cover with tape" in the lasso menu covers a selection. In any tool, a
+  quick one-finger tap with touch drawing off toggles a tape too; in scroll
+  mode it first makes the page it lands on current, as the pen does.
 - **Study mode** (`TOOLS.study`, `tools/studyHandlers.ts`, transient and
   hidden from the tool list). A tap toggles a tape and a drag pans the view;
   nothing is drawn. The options bar has Reveal all, Hide all and Review cards.
@@ -131,9 +136,12 @@ everything again.
   drops a card to box 1; Got it moves it up one box. Progress is kept in this
   copy of the file only: `share.ts` and `embedNote.ts` clear it. Review
   (`study/StudyReview.svelte`, `study/grading.ts`) covers this page, this
-  section or the notebook. Grading is disabled, with the reason shown, in a
-  linked mirror and for a view-only guest, since their progress would not be
-  saved.
+  section or the notebook. The card picture keeps its own ratio and is
+  centred in the space the dialog leaves (at most 55vh): its container is a
+  size container and `CardImage` sizes the picture in its `cqw`/`cqh`, so a
+  short window shrinks the picture and the grading buttons stay on screen.
+  Grading is disabled, with the reason shown, in a linked mirror and for a
+  view-only guest, since their progress would not be saved.
 - **Presenter.** The audience window draws the presenter's revealed tapes
   (the `tapes` message in `present/protocol.ts`).
 - **Exports.** "Keep tape over content" (off by default) draws covered tape

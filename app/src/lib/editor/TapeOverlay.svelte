@@ -1,6 +1,7 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { REVEAL_TAP_MOVE } from "#lib/study/reveal.ts";
   import { tapeView } from "#lib/study/tapeView.svelte.ts";
   import { plainPage } from "./plain.svelte";
   import { REVEAL_DASH, REVEAL_FILL, REVEAL_LINE, pageTapes, tapeCorners, tapeFromDrag, type TapeBlock } from "./tape";
@@ -23,11 +24,13 @@
   const draft = $derived.by(() => {
     const d = canvasManager.tapeDraft;
     if (!d) return undefined;
-    return tapeFromDrag(d.from, d.to, {
-      shape: canvasManager.tapeShape,
-      width: canvasManager.size,
-      color: canvasManager.color,
-    });
+    // The same tap distance as the tool's lift, so the preview is a tape only when lift would make one.
+    return tapeFromDrag(
+      d.from,
+      d.to,
+      { shape: canvasManager.tapeShape, width: canvasManager.size, color: canvasManager.color },
+      REVEAL_TAP_MOVE / contentManager.zoom,
+    );
   });
 
   const points = (t: TapeBlock) => tapeCorners(t).map((p) => `${p.x},${p.y}`).join(" ");

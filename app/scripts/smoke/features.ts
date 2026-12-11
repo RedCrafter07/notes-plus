@@ -204,6 +204,7 @@ const openTabs: number[] = [];
 const RUN = Date.now().toString(36);
 const TITLE_A = `Smoke features A ${RUN}`;
 const TITLE_B = `Smoke features B ${RUN}`;
+const TITLE_C = `Smoke features C ${RUN}`;
 
 try {
   // ---- 1. Dashboard is the portable library only ----
@@ -242,6 +243,9 @@ try {
   await clickAt(await tapeCentre(), "the tape");
   await settle();
   report.check("study mode: tap reveals the tape", (await isRevealed()) === true);
+  // The first tape of a fresh tab must also draw as revealed: a faint fill (0.15), not covered (1).
+  const overlayFills = () => s<string[]>(`[...document.querySelectorAll("polygon[fill-opacity]")].map((p) => p.getAttribute("fill-opacity"))`);
+  report.check("study mode: the first tape draws revealed", (await overlayFills())[0] === "0.15", JSON.stringify(await overlayFills()));
   await clickAt(await tapeCentre(), "the tape");
   await settle();
   report.check("study mode: second tap covers it again", (await isRevealed()) === false);
@@ -279,6 +283,60 @@ try {
     skip("one-finger tap reveals the tape", `pointerdown types were ${JSON.stringify(pointerTypes)}`);
   }
   await s(`(F.canvas.tool = "pen")`);
+  await settle();
+
+  stage("card review picture");
+  // ---- 2b. Review: a steep strip's card is tall; its picture keeps its ratio and the buttons stay on screen ----
+  openTabs.push(await newSavedNote(TITLE_C));
+  await s(`(F.tabs.tab.external = false)`);
+  await sleep(500);
+  await s(`(F.canvas.tool = "tape")`);
+  await draw([[0.3, 0.12], [0.5, 0.9]]);
+  await settle();
+  await s(`(F.canvas.tool = "study")`);
+  await settle();
+  await clickSel(`[title="Review the flashcards made from this notebook's tape"]`, "Review cards");
+  await until(() => s<boolean>(`!!document.querySelector('img[alt^="Card,"]')`), 8000, "the card picture")
+    .then(() => report.check("review shows the card picture", true))
+    .catch(() => report.check("review shows the card picture", false));
+  await sleep(600);
+  // The picture's own ratio (its rect) against the PNG's natural ratio, within 1 %.
+  const pictureRatio = () =>
+    s<{ shown: number; natural: number } | null>(`(() => {
+      const img = document.querySelector('img[alt^="Card,"]');
+      if (!img || !img.complete || !img.naturalWidth) return null;
+      const r = img.getBoundingClientRect();
+      return { shown: r.width / r.height, natural: img.naturalWidth / img.naturalHeight };
+    })()`);
+  const ratioOk = (r: { shown: number; natural: number } | null) => !!r && Math.abs(r.shown / r.natural - 1) < 0.01;
+  const frontRatio = await pictureRatio();
+  report.check("review: the covered card keeps its ratio (1 %)", ratioOk(frontRatio), JSON.stringify(frontRatio));
+  await clickSel(`[aria-label="Show answer"]`, "the card");
+  await sleep(600);
+  const backRatio = await pictureRatio();
+  report.check("review: the answer keeps its ratio (1 %)", ratioOk(backRatio), JSON.stringify(backRatio));
+  // A short window (600 px high): the grading buttons must still be on screen and take a click.
+  const { innerWidth: w, devicePixelRatio: dpr } = await s<{ innerWidth: number; devicePixelRatio: number }>(`({ innerWidth, devicePixelRatio })`);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: w, height: 600, deviceScaleFactor: dpr, mobile: false });
+  await sleep(800);
+  const shortRatio = await pictureRatio();
+  report.check("review at 600 px: the picture keeps its ratio (1 %)", ratioOk(shortRatio), JSON.stringify(shortRatio));
+  const gotIt = await s<{ onScreen: boolean; reachable: boolean; bottom: number; height: number }>(`(() => {
+    const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Got it");
+    if (!b) return { onScreen: false, reachable: false, bottom: 0, height: innerHeight };
+    const r = b.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { onScreen: r.bottom <= innerHeight && r.top >= 0, reachable: !!el && (el === b || b.contains(el)), bottom: Math.round(r.bottom), height: innerHeight };
+  })()`);
+  report.check("review at 600 px: Got it is on screen and clickable", gotIt.onScreen && gotIt.reachable, JSON.stringify(gotIt));
+  await shot("review-short-window");
+  await page.send("Emulation.clearDeviceMetricsOverride");
+  await sleep(500);
+  await key("Escape", "Escape", 27);
+  await settle();
+  await s(`(F.canvas.tool = "pen")`);
+  // Back to note A: the stages below work on it.
+  await s(`F.notes.switchTab(${openTabs[0]})`);
   await settle();
 
   stage("formula tool");

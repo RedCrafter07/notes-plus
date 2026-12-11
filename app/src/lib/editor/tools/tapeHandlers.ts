@@ -2,6 +2,7 @@ import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { REVEAL_TAP_MOVE } from "#lib/study/reveal.ts";
 import { tapeView } from "#lib/study/tapeView.svelte.ts";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { plainPage } from "../plain.svelte";
@@ -18,8 +19,12 @@ import type { ToolHandler, ToolHandlers } from "./types";
 /** Where the press landed, while a gesture is in progress. */
 let press: Point2D | undefined;
 
-/** A tap hits a tape within 12 screen pixels of it. */
-const tapTolerance = () => 12 / contentManager.zoom;
+/*
+ * A drag no further than REVEAL_TAP_MOVE screen px is a tap (the same rule as
+ * study mode and a finger's tap), and a tap hits a tape that close to it. Both
+ * are content units at this zoom.
+ */
+const tapDistance = () => REVEAL_TAP_MOVE / contentManager.zoom;
 
 const down: ToolHandler = (p, e) => {
   if (e.button !== 0 && !canvasManager.heldTool) return;
@@ -41,7 +46,8 @@ const up: ToolHandler = (p) => {
     from,
     { x: p.x, y: p.y },
     { shape: canvasManager.tapeShape, width: canvasManager.size, color: canvasManager.color },
-    tapTolerance(),
+    tapDistance(),
+    tapDistance(),
   );
   if (!gesture) return;
 

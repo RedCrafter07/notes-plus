@@ -237,12 +237,18 @@ export function canvasController(
     ) {
       const at = tap.origin.get(e.pointerId);
       if (at) {
-        toggleRevealAt(
-          tabManager.tab,
-          plainPage(contentManager.page),
-          pageAt(at),
-          REVEAL_TAP_MOVE / contentManager.zoom,
-        );
+        // In scroll mode a tap on another page makes it current first, as a pen does (startInk).
+        const landed = canvasManager.pageAt(pageAt(at));
+        if (landed !== undefined && landed !== contentManager.currentPage) canvasManager.switchToPage(landed);
+        // A switch waits for a formula that is still typesetting: the tap is not for that page until it lands.
+        if (landed === undefined || landed === contentManager.currentPage) {
+          toggleRevealAt(
+            tabManager.tab,
+            plainPage(contentManager.page),
+            pageAt(at),
+            REVEAL_TAP_MOVE / contentManager.zoom,
+          );
+        }
       }
     }
     tap = undefined;
