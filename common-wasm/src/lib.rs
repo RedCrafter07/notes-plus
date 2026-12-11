@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, io::Cursor};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use common::{
     io::{
-        archive::{AssetBytes, Rnpf, RnpfError, is_valid_asset_id},
+        archive::{AssetBytes, Rnpf, RnpfError, is_cover_mime, is_valid_asset_id},
         index::{File, FileProblem, IndexError, normalize_folder as common_normalize_folder},
         legacy,
         links::{Backlink, backlinks as common_backlinks},
@@ -11,7 +11,9 @@ use common::{
         search::{NoteText, SearchHit, Searchable, search as common_search},
     },
     structs::{
-        data::{Meta, NoteData, normalize_tags as common_normalize_tags},
+        data::{
+            Meta, NoteCover, NoteData, is_valid_cover_color, normalize_tags as common_normalize_tags,
+        },
         defaults::Defaults,
     },
 };
@@ -57,6 +59,12 @@ struct MetaPatch {
     #[serde(default, deserialize_with = "deserialize_present_option")]
     folder: Option<Option<String>>,
     tags: Option<Vec<String>>,
+    /// Omitted = leave unchanged; `null` = no cover; an object = this cover.
+    #[serde(default, deserialize_with = "deserialize_present_option")]
+    cover: Option<Option<NoteCover>>,
+    /// The new cover picture, stored under the id `cover.image` names (the
+    /// caller picks a fresh one). Only with a cover that has an image.
+    cover_image: Option<AssetInput>,
 }
 
 fn deserialize_present_option<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -222,23 +230,55 @@ fn update_rnpf_meta_inner(bytes: &[u8], patch_json: &str) -> Result<Vec<u8>, Rnp
     if let Some(tags) = patch.tags {
         data.meta.tags = common_normalize_tags(tags);
     }
+    let mut assets = BTreeMap::new();
+    if let Some(cover) = patch.cover {
+        data.meta.cover = cover.filter(|c| c.color.is_some() || c.image.is_some());
+    }
+    let cover = data.meta.cover.as_ref();
+    if cover
+        .and_then(|c| c.color.as_deref())
+        .is_some_and(|c| !is_valid_cover_color(c))
+    {
+        return Err(bad_patch("the cover colour is not a palette key"));
+    }
+    if let Some(input) = patch.cover_image {
+        // A picture nothing would use, or under an id the patch does not name,
+        // would be dropped by the write: refuse it instead.
+        let Some(id) = data.meta.cover_asset().filter(|id| is_valid_asset_id(id)) else {
+            return Err(bad_patch("a cover picture needs a cover image id"));
+        };
+        if !is_cover_mime(&input.mime) {
+            return Err(bad_patch("the cover picture is not a JPEG, PNG, WebP or GIF image"));
+        }
+        let bytes = BASE64
+            .decode(&input.base64)
+            .map_err(|_| RnpfError::InvalidAsset)?;
+        assets.insert(id.to_string(), AssetBytes { mime: input.mime, bytes });
+    }
 
+    // The write takes the cover picture from `assets` or the source and
+    // refuses one in neither (`MissingAsset`) or over `MAX_COVER_BYTES`.
     let cursor = match source.as_ref() {
         Some(src) => Rnpf::write_to_writer_with_source(
             Cursor::new(Vec::new()),
             &data,
             preview.as_deref(),
-            &BTreeMap::new(),
+            &assets,
             src,
         )?,
         None => Rnpf::write_to_writer(
             Cursor::new(Vec::new()),
             &data,
             preview.as_deref(),
-            &BTreeMap::new(),
+            &assets,
         )?,
     };
     Ok(cursor.into_inner())
+}
+
+/// A meta patch the note would not keep.
+fn bad_patch(reason: &str) -> RnpfError {
+    <serde_json::Error as serde::de::Error>::custom(reason).into()
 }
 
 #[derive(Serialize)]
@@ -657,6 +697,51 @@ mod tests {
         let listed = inspect_rnpf_meta_inner(&bytes).unwrap();
         assert_eq!(listed.meta.title, "Lecture");
         assert!(listed.preview.is_some());
+    }
+
+    #[test]
+    fn a_meta_patch_sets_replaces_and_clears_the_cover() {
+        let note = NoteData::default();
+        let bytes =
+            write_rnpf_inner(&serde_json::to_string(&note).unwrap(), Some("data:image/png;base64,aGk="), "{}", None)
+                .unwrap();
+        let assets_of = |bytes: &[u8]| -> Vec<String> {
+            Rnpf::from_reader(Cursor::new(bytes)).unwrap().asset_index().unwrap().into_keys().collect()
+        };
+
+        let patch = r#"{"cover":{"color":"mauve","image":"c1"},"cover_image":{"mime":"image/jpeg","base64":"b25l"}}"#;
+        let set = update_rnpf_meta_inner(&bytes, patch).unwrap();
+        let listed = inspect_rnpf_meta_inner(&set).unwrap();
+        assert_eq!(listed.meta.cover.as_ref().and_then(|c| c.color.as_deref()), Some("mauve"));
+        assert_eq!(listed.cover_image.as_deref(), Some("data:image/jpeg;base64,b25l"));
+        assert!(listed.preview.is_some(), "the preview is kept");
+        assert_eq!(assets_of(&set), ["c1"]);
+
+        // A rename keeps the cover and its picture.
+        let renamed = update_rnpf_meta_inner(&set, r#"{"title":"Renamed"}"#).unwrap();
+        assert_eq!(assets_of(&renamed), ["c1"]);
+
+        let replaced = update_rnpf_meta_inner(
+            &renamed,
+            r#"{"cover":{"image":"c2"},"cover_image":{"mime":"image/png","base64":"dHdv"}}"#,
+        )
+        .unwrap();
+        assert_eq!(assets_of(&replaced), ["c2"], "the old picture is dropped");
+
+        let cleared = update_rnpf_meta_inner(&replaced, r#"{"cover":null}"#).unwrap();
+        assert_eq!(inspect_rnpf_meta_inner(&cleared).unwrap().meta.cover, None);
+        assert!(assets_of(&cleared).is_empty());
+
+        // Refused: a picture with no id to go under, an id the note lacks, a
+        // colour that is not a key, an SVG.
+        for bad in [
+            r#"{"cover_image":{"mime":"image/jpeg","base64":"b25l"}}"#,
+            r#"{"cover":{"image":"absent"}}"#,
+            r##"{"cover":{"color":"#fff"}}"##,
+            r#"{"cover":{"image":"c3"},"cover_image":{"mime":"image/svg+xml","base64":"b25l"}}"#,
+        ] {
+            assert!(update_rnpf_meta_inner(&bytes, bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

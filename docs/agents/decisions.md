@@ -51,3 +51,8 @@ could not be rotated (format v9). Still open:
      no page uses it, whole saves of that note fail (`assets.rs`).
 6. **A pre-v11 note close to 256 MiB of pages opens but cannot be saved**,
    because migrating it makes its pages a little bigger.
+7. **Setting a closed notebook's cover picture rewrites the whole note**
+   (`update_meta_with_assets`): pages are read and written again, which is
+   slow on a very large note. The author accepted this for an action that
+   happens a few times per notebook. A raw-copy variant (every entry except
+   `meta`, `assets/index` and the dropped picture) can replace it if needed.

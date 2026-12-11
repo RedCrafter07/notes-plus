@@ -52,6 +52,25 @@ from there instead, or the tab's next save would undo the change. Folders
 exist only as `Meta.folder` of the notes in them, so renaming a folder rewrites
 every note below it (`rename_folder`).
 
+A notebook's **cover** (`Meta.cover`: a palette key and/or a picture; see
+`file-format.md`) is metadata like its title: no undo entry. On a notebook
+that is not open, `set_note_cover(path, color, picture)` sets it, where
+`picture` is a `CoverPicture` (`Keep`, `Remove`, or `Replace { data_url }`
+with an already cropped and encoded raster within `MAX_COVER_BYTES`). It
+refuses a colour that is not a palette key (1 to 32 letters a to z), a
+picture that is not a JPEG, PNG, WebP or GIF data URL, and one over the cap,
+and stores a new picture under a fresh id through
+`Rnpf::update_meta_with_assets`. That writer copies the note raw with only
+`meta` changed when nothing is added and the picture stays (a colour change,
+and every rename, move or tag change through `update_meta`); otherwise it
+writes the whole note from itself plus the new picture, which drops the old
+one and keeps the preview. A meta change that would name a picture the note
+does not hold fails with `MissingAsset` and leaves the note as it was. The
+web build does the same with `update_rnpf_meta`, whose patch takes `cover`
+(omitted, `null` or a cover) and `cover_image` (`{ mime, base64 }`, stored
+under the patch's `cover.image`, which the caller picks); `setNoteCover` in
+`platform/web.ts` builds it.
+
 ## File problems
 
 `get_notebooks` returns the folder tree **and** `problems`: files that could

@@ -39,6 +39,7 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             search_notes,
             note_backlinks,
             set_note_tags,
+            set_note_cover,
             close_asset_session,
             get_settings,
             set_settings,

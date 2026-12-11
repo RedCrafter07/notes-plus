@@ -703,6 +703,57 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
     unlisten();
   });
 
+  it("sets, keeps and removes a closed notebook's cover", async () => {
+    const wasm = await loadTestWasm();
+    const store = new MemoryBlobStore();
+    const errors: string[] = [];
+    const backend = createWebBackend({
+      store,
+      assets: new WebAssetManager(makeFakeUrls().api),
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const unlisten = await backend.events.dialogEvent((d) => errors.push(d.message));
+    const note = await backend.commands.newNote();
+    const path = (await backend.commands.saveNoteToStorage(crypto.randomUUID(), note, null))!;
+    const coverOf = async () => {
+      const bytes = (await store.getNote(path))!;
+      const listed = JSON.parse(wasm.inspect_rnpf_meta(bytes)) as {
+        meta: { cover?: { color?: string | null; image?: string | null } | null };
+        cover_image?: string | null;
+      };
+      return { cover: listed.meta.cover ?? null, image: listed.cover_image ?? null };
+    };
+
+    const jpeg = "data:image/jpeg;base64,anBlZw==";
+    expect(
+      await backend.commands.setNoteCover(path, "mauve", { kind: "Replace", data_url: jpeg }),
+    ).toBe(true);
+    const set = await coverOf();
+    expect(set.cover?.color).toBe("mauve");
+    expect(set.image).toBe(jpeg);
+
+    // A colour change keeps the picture.
+    expect(await backend.commands.setNoteCover(path, "teal", { kind: "Keep" })).toBe(true);
+    const kept = await coverOf();
+    expect(kept.cover).toEqual({ color: "teal", image: set.cover?.image });
+    expect(kept.image).toBe(jpeg);
+
+    expect(await backend.commands.setNoteCover(path, null, { kind: "Remove" })).toBe(true);
+    expect(await coverOf()).toEqual({ cover: null, image: null });
+    expect(errors).toEqual([]);
+
+    // A picture the format would not keep is refused, and the note stays.
+    const before = await store.getNote(path);
+    const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+    expect(await backend.commands.setNoteCover(path, null, { kind: "Replace", data_url: svg })).toBe(
+      false,
+    );
+    expect(errors).toHaveLength(1);
+    expect(await store.getNote(path)).toEqual(before);
+    unlisten();
+  });
+
   it("saves a note when the recent list cannot be written", async () => {
     const wasm = await loadTestWasm();
     const store = new MemoryBlobStore();

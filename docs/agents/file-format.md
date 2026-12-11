@@ -179,8 +179,9 @@ Every write that replaces a note or a version file goes through
 `io::atomic::atomic_replace`: the finished temp file (same directory) is
 synced, renamed over the target (retried briefly on Windows sharing
 conflicts), and removed on failure, leaving the target as it was.
-`Rnpf::create_from_data` is the one whole-note writer (`write_copy`, saves, the
-alpha.3 upgrade and `update_meta` on files before v11 go through it;
+`Rnpf::create_from_data` is the one whole-note writer (`write_copy`, saves and the
+alpha.3 upgrade go through it; `update_meta_with_assets` writes whole through the
+same `write_archive` on files before v11 and when the cover picture changes;
 `create_from_data_revised` is the same writer and returns the revision it wrote); version
 copies and `restore_version` call the helper themselves. A backup copied before
 a note is replaced is synced first. With no `preview`, a save over the note's own
@@ -198,7 +199,8 @@ attachments are the ones its manifest lists, and its text comes from the old
 The attachments kept are the union over all pages of the new order plus the
 cover picture of the save's `meta`, so an unchanged page's attachment is never
 dropped, and the new manifest has a fresh revision. `update_meta` on a v11 file copies every entry raw except `meta`, which
-keeps the revision and the pages; older files are rewritten whole. A revision
+keeps the revision and the pages; older files are rewritten whole, and so is a
+change of the cover picture (`update_meta_with_assets`, see `library.md`). A revision
 names one state of the pages: each full write makes a new one, and a copy or
 `update_meta` keeps the one it has. `save_pages_with` takes a hook that runs
 once the new file is complete and before it replaces the note; a `NeedsFull`

@@ -1,5 +1,6 @@
 import type {
   Backlink,
+  CoverPicture,
   Defaults,
   DialogData,
   DroppedFile,
@@ -53,6 +54,8 @@ interface ParsedNotePayload {
 interface NoteMetaPayload {
   meta: Meta;
   preview: string | null;
+  /** The cover picture as a data URL, if it reads within the cap. */
+  cover_image?: string | null;
 }
 
 interface InspectedNotePayload extends NoteMetaPayload {
@@ -687,6 +690,42 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     }
   }
 
+  // The web twin of `set_note_cover`: `update_rnpf_meta` writes the whole note,
+  // with a new picture under a fresh id and the old one dropped.
+  async function setCover(
+    path: string,
+    color: string | null,
+    picture: CoverPicture,
+  ): Promise<boolean> {
+    const what = "change the cover";
+    const store = await requireReadyStore(what);
+    if (!store) return false;
+    try {
+      const bytes = await store.getNote(path);
+      if (!bytes) return false;
+      const wasm = await getWasm();
+      let image: string | null = null;
+      let coverImage: { mime: string; base64: string } | undefined;
+      if (picture.kind === "Keep") {
+        const inspected = JSON.parse(wasm.inspect_rnpf_meta(bytes)) as NoteMetaPayload;
+        image = inspected.meta.cover?.image ?? null;
+      } else if (picture.kind === "Replace") {
+        const parts = /^data:([^;,]+);base64,(.*)$/s.exec(picture.data_url);
+        if (!parts) throw new Error("The picture is not a data URL.");
+        image = crypto.randomUUID();
+        coverImage = { mime: parts[1], base64: parts[2] };
+      }
+      const cover = color || image ? { color, image } : null;
+      const patch = JSON.stringify({ cover, cover_image: coverImage });
+      await store.putNote(path, wasm.update_rnpf_meta(bytes, patch));
+      return true;
+    } catch (err) {
+      handleStoreError(err);
+      emitError(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  }
+
   const webCommands = {
     // Lifecycle & desktop-only plumbing (safe no-ops on web).
     ready: async () => {},
@@ -941,6 +980,9 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
 
     setNoteTags: (path: string, tags: string[]) =>
       patchMeta(path, { tags }, "change the tags"),
+
+    setNoteCover: (path: string, color: string | null, picture: CoverPicture) =>
+      setCover(path, color, picture),
 
     duplicateNote: async (path: string): Promise<string | null> => {
       const store = await requireReadyStore("duplicate the note");

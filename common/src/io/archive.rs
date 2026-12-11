@@ -109,6 +109,11 @@ pub const MAX_COVER_BYTES: u64 = 1024 * 1024;
 /// The mime types a cover picture is shown for: rasters a webview draws.
 const COVER_MIMES: [&str; 4] = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
+/// Whether a cover picture of this mime type is shown (and may be set).
+pub fn is_cover_mime(mime: &str) -> bool {
+    COVER_MIMES.contains(&mime)
+}
+
 /// How much of a note's pages a read or a write may count, all pages together
 /// (see `MAX_PAGES_TOTAL_BYTES`). Tests pass smaller ones.
 #[derive(Debug, Clone, Copy)]
@@ -370,34 +375,72 @@ impl Rnpf {
     /// Rewrites a note with changed metadata (title, folder), keeping its
     /// content, assets and preview. Uses the same atomic temp-file write as a
     /// save. `edited_at` is left alone: renaming or moving a note doesn't make
-    /// it "recently edited".
-    ///
-    /// From v11 only `meta` changes, so the other entries are copied raw and
-    /// the revision stays: pages are not read, parsed or recompressed. Older
-    /// files are read and written whole, which upgrades them.
+    /// it "recently edited". See `update_meta_with_assets`.
     pub fn update_meta(path: &Path, change: impl FnOnce(&mut Meta)) -> Result<(), RnpfError> {
+        Self::update_meta_with_assets(path, change, &BTreeMap::new())
+    }
+
+    /// `update_meta` that may also change which attachment meta refers to (the
+    /// cover picture). `added` holds new attachments by id.
+    ///
+    /// From v11, a change that adds nothing and keeps the cover picture only
+    /// changes `meta`: the other entries are copied raw and the revision stays,
+    /// so pages are not read, parsed or recompressed. Otherwise, and for older
+    /// files (which this upgrades), the note is written whole from itself and
+    /// `added`, which drops a cover picture no longer used and keeps the
+    /// preview. A cover picture in neither fails with `MissingAsset` and leaves
+    /// the note as it was, so meta never names a picture the file lacks.
+    pub fn update_meta_with_assets(
+        path: &Path,
+        change: impl FnOnce(&mut Meta),
+        added: &BTreeMap<String, AssetBytes>,
+    ) -> Result<(), RnpfError> {
         // Scoped so the file is closed before it is replaced (Windows refuses
         // to replace a file that is still open).
         let archive = Self::new(path)?;
-        if archive.version != CURRENT_VERSION {
-            let mut data = archive.build_data()?;
-            let preview = archive.get_preview();
-            drop(archive);
-            change(&mut data.meta);
-            data.meta.normalize_folder();
-            return Self::create_from_data(path, &data, preview.as_deref(), AssetSources::archive(path));
-        }
-
         let mut meta = archive.get_meta()?;
+        let cover_before = meta.cover_asset().map(str::to_string);
         change(&mut meta);
         meta.normalize_folder();
+        let raw = archive.version == CURRENT_VERSION
+            && added.is_empty()
+            && meta.cover_asset() == cover_before.as_deref();
+
         let tmp_path = tmp_path_for(path);
-        let copied = archive.copy_with_meta(&tmp_path, &meta);
+        let written = if raw {
+            archive.copy_with_meta(&tmp_path, &meta)
+        } else {
+            archive.rewrite_with_meta(&tmp_path, meta, added)
+        };
         drop(archive);
-        if let Err(e) = copied.and_then(|()| atomic_replace(&tmp_path, path).map_err(RnpfError::from)) {
+        if let Err(e) = written.and_then(|()| atomic_replace(&tmp_path, path).map_err(RnpfError::from)) {
             let _ = std::fs::remove_file(&tmp_path);
             return Err(e);
         }
+        Ok(())
+    }
+
+    /// Writes this note whole to a new file at `tmp_path`, with `meta` in place
+    /// of its own: pages, state and preview from the note, attachments from
+    /// `added` or the note. The caller replaces the note with it and removes
+    /// `tmp_path` on error.
+    fn rewrite_with_meta(
+        &self,
+        tmp_path: &Path,
+        meta: Meta,
+        added: &BTreeMap<String, AssetBytes>,
+    ) -> Result<(), RnpfError> {
+        let data = NoteData { meta, ..self.build_data()? };
+        let file = File::options().write(true).create_new(true).open(tmp_path)?;
+        Self::write_archive(
+            file,
+            &data,
+            None,
+            |id, zip, options| write_loose_bytes(added, id, zip, options),
+            Some(self),
+            true,
+            PAGE_LIMITS,
+        )?;
         Ok(())
     }
 
@@ -696,7 +739,7 @@ impl<R: Read + Seek> Rnpf<R> {
             return None;
         }
         let index = self.asset_index().ok()?;
-        let mime = index.get(id).filter(|m| COVER_MIMES.contains(&m.as_str()))?;
+        let mime = index.get(id).filter(|m| is_cover_mime(m))?;
         let bytes = self.read_entry(&format!("assets/{id}"), MAX_COVER_BYTES).ok()?;
         Some(format!("data:{mime};base64,{}", BASE64.encode(&bytes)))
     }
@@ -2688,6 +2731,125 @@ mod tests {
             assert_eq!(archive.cover_image(&cover(image)), None, "{image}");
         }
         assert_eq!(archive.cover_image(&NoteData::default().meta), None, "no cover");
+    }
+
+    /// `added` holding one JPEG under `id`.
+    fn added(id: &str, bytes: &[u8]) -> BTreeMap<String, AssetBytes> {
+        BTreeMap::from([(id.into(), AssetBytes { mime: "image/jpeg".into(), bytes: bytes.to_vec() })])
+    }
+
+    fn set_cover(m: &mut Meta, color: Option<&str>, image: Option<&str>) {
+        m.cover = Some(crate::structs::data::NoteCover {
+            color: color.map(String::from),
+            image: image.map(String::from),
+        });
+    }
+
+    fn asset_ids(archive: &Rnpf) -> Vec<String> {
+        archive.asset_index().unwrap().into_keys().collect()
+    }
+
+    #[test]
+    fn setting_a_cover_picture_rewrites_the_note_and_keeps_everything_else() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = three_page_files(&dir);
+        let note = three_page_note();
+        Rnpf::create_from_data(&path, &note, Some("data:image/png;base64,aGk="), AssetSources { files: &files, archive: None })
+            .unwrap();
+        let before = Rnpf::new(&path).unwrap();
+        // The state as a save writes it: normalised, as on open.
+        let (text, state, revision) =
+            (before.get_text().unwrap(), before.build_data().unwrap().state, before.revision().unwrap());
+        drop(before);
+
+        Rnpf::update_meta_with_assets(&path, |m| set_cover(m, Some("teal"), Some("c1")), &added("c1", b"one"))
+            .unwrap();
+        let archive = Rnpf::new(&path).unwrap();
+        let data = archive.build_data().unwrap();
+        assert_eq!(to_json(&data.content), to_json(&note.content), "pages");
+        assert_eq!(to_json(&archive.get_text().unwrap()), to_json(&text), "text");
+        assert_eq!(to_json(&archive.get_state().unwrap()), to_json(&state), "state");
+        assert_eq!(archive.get_preview().as_deref(), Some("data:image/png;base64,aGk="), "preview");
+        assert_eq!(asset_ids(&archive), ["a", "b", "c1", "pdf"]);
+        assert_eq!(archive.asset("c1").unwrap().as_deref(), Some(&b"one"[..]));
+        assert_eq!(archive.asset_index().unwrap()["c1"], "image/jpeg");
+        assert_eq!(data.meta.cover_asset(), Some("c1"));
+        assert_eq!(data.meta.title, note.meta.title);
+        assert_ne!(archive.revision().unwrap(), revision, "a whole write is a new revision");
+        drop(archive);
+
+        // A colour change keeping the picture only changes meta.
+        let revision = Rnpf::new(&path).unwrap().revision().unwrap();
+        let entries = raw_entries(&path);
+        Rnpf::update_meta(&path, |m| set_cover(m, Some("pink"), Some("c1"))).unwrap();
+        let after = raw_entries(&path);
+        for (name, bytes) in &entries {
+            if name != "meta" {
+                assert_eq!(&after[name], bytes, "{name} is copied as it is");
+            }
+        }
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.revision().unwrap(), revision);
+        assert_eq!(archive.get_meta().unwrap().cover.unwrap().color.as_deref(), Some("pink"));
+        drop(archive);
+
+        // Replace drops the old picture, Remove drops the new one.
+        Rnpf::update_meta_with_assets(&path, |m| set_cover(m, Some("pink"), Some("c2")), &added("c2", b"two"))
+            .unwrap();
+        assert_eq!(asset_ids(&Rnpf::new(&path).unwrap()), ["a", "b", "c2", "pdf"]);
+        Rnpf::update_meta(&path, |m| set_cover(m, Some("pink"), None)).unwrap();
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(asset_ids(&archive), ["a", "b", "pdf"]);
+        assert_eq!(archive.get_meta().unwrap().cover_asset(), None);
+        assert_eq!(to_json(&archive.get_data().unwrap()), to_json(&note.content));
+    }
+
+    #[test]
+    fn a_meta_change_naming_a_picture_the_note_lacks_leaves_the_note_alone() {
+        let dir = TempDir::new();
+        let path = dir.0.join("note.rnpf");
+        let files = three_page_files(&dir);
+        Rnpf::create_from_data(&path, &three_page_note(), None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let err = Rnpf::update_meta(&path, |m| set_cover(m, None, Some("absent"))).unwrap_err();
+        assert!(matches!(&err, RnpfError::MissingAsset(id) if id == "absent"), "{err}");
+        // `added` under another id does not help.
+        let err = Rnpf::update_meta_with_assets(&path, |m| set_cover(m, None, Some("absent")), &added("other", b"x"))
+            .unwrap_err();
+        assert!(matches!(&err, RnpfError::MissingAsset(id) if id == "absent"), "{err}");
+        // Nor does a picture over the cap.
+        let big = vec![0u8; MAX_COVER_BYTES as usize + 1];
+        let err = Rnpf::update_meta_with_assets(&path, |m| set_cover(m, None, Some("big")), &added("big", &big))
+            .unwrap_err();
+        assert!(matches!(err, RnpfError::CoverTooLarge), "{err}");
+
+        assert_eq!(std::fs::read(&path).unwrap(), before, "the note is byte for byte as it was");
+        let leftovers = std::fs::read_dir(&dir.0)
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0, "no temp file left behind");
+    }
+
+    #[test]
+    fn a_cover_picture_can_be_set_on_an_older_file() {
+        let dir = TempDir::new();
+        let path = dir.0.join("old.rnpf");
+        let note = three_page_note();
+        let assets: [(&str, &[u8]); 3] = [("a", b"png-a"), ("b", b"png-b"), ("pdf", b"%PDF")];
+        std::fs::write(&path, v10_archive(&note, &assets)).unwrap();
+
+        Rnpf::update_meta_with_assets(&path, |m| set_cover(m, Some("blue"), Some("c1")), &added("c1", b"one"))
+            .unwrap();
+
+        let archive = Rnpf::new(&path).unwrap();
+        assert_eq!(archive.version, 11, "the rewrite upgrades it");
+        assert_eq!(to_json(&archive.get_data().unwrap()), to_json(&note.content));
+        assert_eq!(asset_ids(&archive), ["a", "b", "c1", "pdf"]);
+        assert_eq!(archive.get_meta().unwrap().cover_asset(), Some("c1"));
     }
 
     /// Entries of an archive held in memory, stored, by name.
