@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { TextRun } from "#lib/tauri/bindings.ts";
-import { layoutRichText, layoutText, normalizeRuns, resolveFontFamily, TEXT_LINE_HEIGHT, textFont } from "./text";
+import { hitMathRun, layoutRichText, layoutText, normalizeRuns, resolveFontFamily, TEXT_LINE_HEIGHT, textFont } from "./text";
 import { getMathShape } from "./render/math";
 import { installFakeMath, SQUARE, uninstallFakeMath, type FakeMathWorker } from "./render/mathFixtures";
 import type { MathShape } from "./math/mathShape";
@@ -256,6 +256,66 @@ describe("inline formulas", () => {
     expect(last[0].fontFamily).toBe("mono");
     expect(last[0].math).toBeUndefined();
     expect(layout.provisional).toBe(false);
+  });
+
+  describe("hitMathRun", () => {
+    type Placed = Parameters<typeof hitMathRun>[0];
+    const placed = (runs: TextRun[], extra: Partial<Placed> = {}): Placed => ({ ...block(runs), x: 0, y: 0, ...extra });
+
+    /** The canvas point at the middle of the segment whose text is `latex`, on its baseline. */
+    function centreOf(b: Placed, latex: string) {
+      const layout = layoutRichText(b);
+      let top = 0;
+      for (const line of layout.lines) {
+        const seg = line.segments.find((s) => s.text === latex);
+        if (seg) return { x: b.x + seg.x + seg.width / 2, y: b.y + top + line.baseline };
+        top += line.height;
+      }
+      throw new Error(`no segment for ${latex}`);
+    }
+
+    test("finds the formula under a point, by its index among the block's formulas", () => {
+      typeset("x");
+      typeset("y");
+      const b = placed([words("ab "), formula("x"), words(" "), formula("y")], { x: 10, y: 20, width: 200 } as Partial<Placed>);
+      expect(hitMathRun(b, centreOf(b, "x"))).toBe(0);
+      expect(hitMathRun(b, centreOf(b, "y"))).toBe(1);
+      // On the text "ab", and outside the block.
+      expect(hitMathRun(b, { x: 11, y: 21 })).toBeUndefined();
+      expect(hitMathRun(b, { x: 500, y: 20 })).toBeUndefined();
+    });
+
+    test("a pending formula is boxed by its estimate around the baseline", () => {
+      const b = placed([formula("\\alpha")]);
+      expect(hitMathRun(b, centreOf(b, "\\alpha"))).toBe(0);
+    });
+
+    test("a failed formula is boxed by its whole line, since its source is shown", () => {
+      getMathShape("\\bad {x y}", true);
+      worker.answer("\\bad {x y}", { error: "Undefined control sequence" });
+      const b = placed([formula("\\bad {x y}")]);
+      const { height } = layoutRichText(b);
+      expect(hitMathRun(b, { x: 1, y: 0.5 })).toBe(0);
+      expect(hitMathRun(b, { x: 1, y: height - 0.5 })).toBe(0);
+    });
+
+    test("a formula whose source is empty once cleaned takes no index, as it takes no atom", () => {
+      typeset("x");
+      const b = placed([formula("​"), formula("x")]);
+      expect(hitMathRun(b, centreOf(b, "x"))).toBe(0);
+    });
+
+    test("a rotated block is hit in its own frame, turning about its centre", () => {
+      typeset("x");
+      const b = placed([formula("x")], { rotation: Math.PI / 2 } as Partial<Placed>);
+      const unrotated = centreOf({ ...b, rotation: 0 }, "x");
+      const { width, height } = layoutRichText(b);
+      const c = { x: width / 2, y: height / 2 };
+      // A quarter turn about the centre: (dx, dy) becomes (-dy, dx).
+      const onCanvas = { x: c.x - (unrotated.y - c.y), y: c.y + (unrotated.x - c.x) };
+      expect(hitMathRun(b, onCanvas)).toBe(0);
+      expect(hitMathRun(b, unrotated)).toBeUndefined();
+    });
   });
 });
 

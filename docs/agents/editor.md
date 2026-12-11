@@ -252,8 +252,28 @@ popover closes. Anywhere else, the formula is stored and the box closes.
 `textEditor.commit` stores an open formula first, through the bridge's
 `settleInline`, so every route that closes a box does so too.
 
-Not built yet: typing `$…$`, copy and paste conversion, and tapping a formula on
-the canvas (the next part).
+Typing a closing `$` after `$…$` makes the formula (`math/dollarMath.ts`, Pandoc's
+rule). The first unescaped `$` after an opener that is followed by a non-space
+closes it when it follows a non-space and is not followed by a digit; otherwise
+the opener is text, so prices ("$5 and $10") stay text. `\$` is content, `$$`
+never delimits, and a formula stays on one line and at most 2000 characters.
+`findDollarMath(before, next)` answers for the caret (the match that ends there),
+and the box converts with one insertHTML, so a single Ctrl+Z gives back the
+literal text. Paste uses `splitDollarMath` on the same scanner: formulas become
+atoms and the rest is escaped text, in one insertHTML. Text with no formula is
+pasted as plain text, as before.
+
+Copy and cut of a selection that holds a formula write `text/plain` with each
+formula as `$latex$` (`runsToDollarText`, so Markdown and Obsidian read it) and
+the selection's HTML. Cut is an `execCommand("delete")`, so undo takes it back.
+
+A tap on a formula on the canvas, with the text tool, opens the box and that
+formula's popover. `hitMathRun` (`text.ts`) returns the formula's index among
+the block's formulas. Layout and the box count the same formulas: a formula
+whose source is empty once cleaned takes no index in either. The box reads the
+index from `TextDraft.mathOrdinal` once it is hydrated, and opens the popover
+inside `untrack`. Shared with `hitTest`: `blockLocalPoint`, which maps a canvas
+point into a rotated block's own frame.
 
 ### Editing a formula (`state/mathEditor.svelte.ts`, `MathEditor.svelte`)
 

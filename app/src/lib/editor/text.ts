@@ -6,6 +6,7 @@
 
 import type { TextAlign, TextRun } from "#lib/tauri/bindings.ts";
 import type { MathShape } from "./math/mathShape";
+import { cleanInlineLatex } from "./math/inlineMath";
 import { getMathShape } from "./render/math";
 
 export interface FontOption {
@@ -99,6 +100,8 @@ export interface RichSegment {
   fontFamily: string;
   /** A formula (`math`), or a formula that failed and is shown as its source. Never split or merged. */
   atomic?: true;
+  /** Index of the formula among the block's formulas (`hitMathRun`). Set for a failed one too. */
+  ordinal?: number;
   math?: MathSegment;
 }
 
@@ -319,6 +322,8 @@ interface ResolvedSpan {
   fontFamily: string;
   /** Not split on spaces and never wrapped inside: a formula, or a failed one's source. */
   atomic?: true;
+  /** Index of the formula among the block's formulas, on an atomic span from a formula run. */
+  ordinal?: number;
   /** Width of an atomic span; text spans are measured as they are split. */
   atomWidth?: number;
   math?: MathSegment;
@@ -334,7 +339,7 @@ function baselineOf(height: number, maxFs: number): number {
  * typesetting: estimates, so the line does not jump much when it arrives.
  * Failed: its source in the mono font, as plain text that never wraps.
  */
-function mathSpan(run: TextRun, block: RichTextSource, family: string): ResolvedSpan {
+function mathSpan(run: TextRun, block: RichTextSource, family: string, ordinal: number): ResolvedSpan {
   const fontSize = run.font_size || block.font_size;
   const span: ResolvedSpan = {
     text: run.text,
@@ -346,6 +351,7 @@ function mathSpan(run: TextRun, block: RichTextSource, family: string): Resolved
     fontSize,
     fontFamily: family,
     atomic: true,
+    ordinal,
   };
   const state = getMathShape(run.text, true);
   if (state.status === "failed") {
@@ -419,9 +425,12 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
 
   // Split runs into paragraphs on explicit newlines. A formula is never split.
   const paragraphs: ResolvedSpan[][] = [[]];
+  let formulas = 0;
   for (const r of runs) {
     if (r.math) {
-      if (r.text) paragraphs[paragraphs.length - 1].push(mathSpan(r, block, family));
+      // Skipped exactly when the box skips it (richDom.ts), so the ordinals match its atoms.
+      const latex = cleanInlineLatex(r.text);
+      if (latex) paragraphs[paragraphs.length - 1].push(mathSpan({ ...r, text: latex }, block, family, formulas++));
       continue;
     }
     const base = {
@@ -535,6 +544,7 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
           fontSize: span.fontSize,
           fontFamily: span.fontFamily,
           ...(span.atomic ? { atomic: true as const } : {}),
+          ...(span.ordinal !== undefined ? { ordinal: span.ordinal } : {}),
           ...(span.math ? { math: span.math } : {}),
         });
       }
@@ -633,6 +643,52 @@ export function layoutRichText(block: RichTextSource): RichTextLayout {
   if (richCache.size > CACHE_LIMIT) richCache.clear();
   richCache.set(key, layout);
   return layout;
+}
+
+/**
+ * A canvas point in a text block's own frame, relative to its top-left corner.
+ * A rotated block turns about its centre, which `width` and `height` locate.
+ */
+export function blockLocalPoint(
+  b: { x: number; y: number; rotation?: number | null },
+  p: { x: number; y: number },
+  width: number,
+  height: number,
+): { x: number; y: number } {
+  if (!b.rotation) return { x: p.x - b.x, y: p.y - b.y };
+  const cx = b.x + width / 2;
+  const cy = b.y + height / 2;
+  const c = Math.cos(-b.rotation);
+  const s = Math.sin(-b.rotation);
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  return { x: cx + dx * c - dy * s - b.x, y: cy + dx * s + dy * c - b.y };
+}
+
+/**
+ * The formula under `p`, as its index among the block's formulas, or undefined.
+ * A typeset or pending formula is boxed by its shape or estimate around the
+ * baseline; a failed one, which has no shape, by its whole line.
+ */
+export function hitMathRun(
+  block: RichTextSource & { x: number; y: number; rotation?: number | null },
+  p: { x: number; y: number },
+): number | undefined {
+  const layout = layoutRichText(block);
+  const local = blockLocalPoint(block, p, layout.width, layout.height);
+  let top = 0;
+  for (const line of layout.lines) {
+    const baseY = top + line.baseline;
+    for (const seg of line.segments) {
+      if (seg.ordinal === undefined) continue;
+      const [y0, y1] = seg.math
+        ? [baseY - seg.math.ascent, baseY + seg.math.descent]
+        : [top, top + line.height];
+      if (local.x >= seg.x && local.x <= seg.x + seg.width && local.y >= y0 && local.y <= y1) return seg.ordinal;
+    }
+    top += line.height;
+  }
+  return undefined;
 }
 
 /**

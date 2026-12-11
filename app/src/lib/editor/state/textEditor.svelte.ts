@@ -3,7 +3,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Point, TextAlign, TextRun } from "#lib/tauri/bindings.ts";
 import type { TextBlock } from "../blocks";
 import { textBlockFromEdit } from "../textBlock";
-import { layoutRichText, normalizeRuns } from "../text";
+import { blockLocalPoint, layoutRichText, normalizeRuns } from "../text";
 import { requestRedraw } from "../render/scheduler";
 
 export type InlineFormat = "bold" | "italic" | "underline" | "strikethrough";
@@ -22,6 +22,8 @@ export interface TextDraft {
   text: string;
   runs?: TextRun[];
   rotation?: number;
+  /** A formula to open its popover on once the box is filled, then cleared. */
+  mathOrdinal?: number;
 }
 
 export interface RichEditorBridge {
@@ -151,28 +153,19 @@ class TextEditor {
         const b = l.blocks[i];
         if (b.type !== "Text") continue;
         const { height, width } = layoutRichText(b);
-        let px = p.x;
-        let py = p.y;
-        if (b.rotation) {
-          const cx = b.x + width / 2;
-          const cy = b.y + height / 2;
-          const c = Math.cos(-b.rotation);
-          const s = Math.sin(-b.rotation);
-          const dx = p.x - cx;
-          const dy = p.y - cy;
-          px = cx + dx * c - dy * s;
-          py = cy + dx * s + dy * c;
-        }
-        if (px >= b.x && px <= b.x + width && py >= b.y && py <= b.y + height)
+        const local = blockLocalPoint(b, p, width, height);
+        if (local.x >= 0 && local.x <= width && local.y >= 0 && local.y <= height)
           return { layerId: l.id, block: b };
       }
     }
   }
 
-  edit(layerId: string, block: TextBlock) {
+  /** `mathOrdinal` opens the formula at that index once the box is filled (a tap on a formula). */
+  edit(layerId: string, block: TextBlock, opts: { mathOrdinal?: number } = {}) {
     this.draft = {
       layerId,
       original: block,
+      mathOrdinal: opts.mathOrdinal,
       x: block.x,
       y: block.y,
       width: block.width,

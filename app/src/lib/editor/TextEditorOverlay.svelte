@@ -10,6 +10,7 @@
   import { mathEpoch } from "./render/mathEpoch.svelte";
   import { cleanInlineLatex, decideInlineApply } from "./math/inlineMath";
   import { ATOM_SELECTOR, createMathAtom, guardAtom, markSelectedAtoms, rehydrateAtoms, renderAtom } from "./math/mathAtom";
+  import { findDollarMath, runsToDollarText, splitDollarMath } from "./math/dollarMath";
   import { getMathShape } from "./render/math";
 
   let el = $state<HTMLDivElement>();
@@ -109,29 +110,41 @@
       return true;
     }
 
-    el.focus();
-    const sel = window.getSelection();
-    const select = (range: Range) => {
-      sel?.removeAllRanges();
-      sel?.addRange(range);
-    };
-
     if (decision.kind === "remove") {
+      el.focus();
       const range = document.createRange();
       range.selectNode(existing!);
-      select(range);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
       if (!document.execCommand("delete", false)) existing!.remove();
       syncFromDom();
       if (!forced) restoreBox(restore);
       return true;
     }
 
+    const inserted = putAtom(el, target, latex);
+    syncFromDom();
+    if (forced) return true;
+    restoreBox(caretAfter(inserted));
+    return true;
+  }
+
+  /**
+   * Puts a formula atom in place of `target` (the caret, the selection or the atom
+   * being replaced) by insertHTML, so the box's own undo stack records it. Its
+   * picture is drawn from its shape, which is ready or pending.
+   */
+  function putAtom(root: HTMLElement, target: Range, latex: string): HTMLElement {
+    root.focus();
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(target);
     const atom = createMathAtom(latex);
     // A marker finds the atom again after insertHTML, which may move or re-parse it.
     atom.dataset.rnNew = "";
-    select(target);
     let inserted = document.execCommand("insertHTML", false, atom.outerHTML)
-      ? el.querySelector<HTMLElement>("[data-rn-new]")
+      ? root.querySelector<HTMLElement>("[data-rn-new]")
       : null;
     if (!inserted) {
       target.deleteContents();
@@ -141,10 +154,103 @@
     inserted.removeAttribute("data-rn-new");
     renderAtom(inserted, (c) => canvasManager.inkShown(c));
     guardAtom(inserted);
+    return inserted;
+  }
+
+  /**
+   * A closing `$` typed after `$…$` turns that text into a formula. It is one
+   * insertHTML, so a single Ctrl+Z gives back the literal text. Prices and
+   * unmatched `$` stay text (dollarMath.ts).
+   */
+  function convertTypedDollar() {
+    const sel = window.getSelection();
+    if (!el || !sel || sel.rangeCount === 0 || !sel.isCollapsed) return;
+    const node = sel.anchorNode;
+    if (!node || node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return;
+    const text = node.textContent ?? "";
+    const caret = sel.anchorOffset;
+    const match = findDollarMath(text.slice(0, caret), text.slice(caret));
+    if (!match) return;
+    // A source that is only zero-width spaces is not a formula; the text stays.
+    const latex = cleanInlineLatex(match.latex);
+    if (!latex) return;
+    const target = document.createRange();
+    target.setStart(node, match.start);
+    target.setEnd(node, caret);
+    const atom = putAtom(el, target, latex);
     syncFromDom();
-    if (forced) return true;
-    restoreBox(caretAfter(inserted));
-    return true;
+    restoreBox(caretAfter(atom));
+  }
+
+  function onInput(e: Event) {
+    const input = e as InputEvent;
+    if (input.inputType === "insertText" && input.data === "$" && !input.isComposing) convertTypedDollar();
+    syncFromDom();
+  }
+
+  /**
+   * Pasted text: each `$…$` becomes a formula atom, and the rest goes in as
+   * escaped text, in one insertHTML. Text with no formula is inserted as plain
+   * text, as it always was.
+   */
+  function pasteText(plain: string) {
+    if (!el || !plain) return;
+    const pieces = splitDollarMath(plain);
+    if (!pieces.some((p) => p.kind === "math")) {
+      document.execCommand("insertText", false, plain);
+      return;
+    }
+    el.focus();
+    const holder = document.createElement("div");
+    for (const p of pieces) {
+      const latex = p.kind === "math" ? cleanInlineLatex(p.latex) : "";
+      if (p.kind === "math" && latex) {
+        const atom = createMathAtom(latex);
+        atom.dataset.rnNew = "";
+        holder.append(atom);
+        continue;
+      }
+      // Text, a `$` left as text, and line breaks as <br>, which the box reads back as "\n".
+      const text = p.kind === "math" ? `$${p.latex}$` : p.text;
+      text.replace(/\r\n?/g, "\n")
+        .split("\n")
+        .forEach((line, i) => {
+          if (i > 0) holder.append(document.createElement("br"));
+          holder.append(document.createTextNode(line));
+        });
+    }
+    if (!document.execCommand("insertHTML", false, holder.innerHTML)) {
+      document.execCommand("insertText", false, plain);
+      return;
+    }
+    for (const atom of el.querySelectorAll<HTMLElement>("[data-rn-new]")) {
+      atom.removeAttribute("data-rn-new");
+      renderAtom(atom, (c) => canvasManager.inkShown(c));
+      guardAtom(atom);
+    }
+  }
+
+  /**
+   * Copies a selection that holds a formula: plain text with each formula as
+   * `$latex$` (Markdown and Obsidian read it), and the HTML of the selection.
+   * Returns the selection, or undefined when it has no formula, which the
+   * browser copies as usual.
+   */
+  function copyFormulas(e: ClipboardEvent): Range | undefined {
+    const range = hasNonCollapsedSelection();
+    const draft = textEditor.draft;
+    if (!range || !draft || !range.cloneContents().querySelector(ATOM_SELECTOR)) return undefined;
+    const holder = document.createElement("div");
+    holder.append(range.cloneContents());
+    const { text, runs } = domToRichText(holder, {
+      color: draft.color,
+      fontSize: draft.fontSize,
+      fontFamily: draft.fontFamily,
+    });
+    e.clipboardData?.setData("text/plain", runs ? runsToDollarText(runs) : text);
+    e.clipboardData?.setData("text/html", holder.innerHTML);
+    e.preventDefault();
+    return range;
   }
 
   /** Formula at the caret, or replacing the selection, from the Formula button or Alt+=. */
@@ -322,6 +428,15 @@
       sel.addRange(range);
     }
     textEditor.activeStyle = querySelectionStyle(el);
+    // A tap on a formula on the canvas opens its popover, now that its atom is in the box.
+    // It is read and cleared untracked, so the popover's state is not a dependency here.
+    untrack(() => {
+      const ordinal = d.mathOrdinal;
+      d.mathOrdinal = undefined;
+      if (ordinal === undefined) return;
+      const atom = el!.querySelectorAll<HTMLElement>(ATOM_SELECTOR)[ordinal];
+      if (atom) editAtom(atom);
+    });
   });
 
   // Keep inline font-size spans scaled with zoom while editing.
@@ -400,13 +515,20 @@
       style:text-align={d.align}
       style:white-space="pre-wrap"
       style:overflow-wrap="anywhere"
-      oninput={syncFromDom}
+      oninput={onInput}
       onpointerdown={(e) => (pressAt = { x: e.clientX, y: e.clientY })}
       onclick={onBoxClick}
       onpaste={(e) => {
         e.preventDefault();
-        const plain = e.clipboardData?.getData("text/plain") ?? "";
-        if (plain) document.execCommand("insertText", false, plain);
+        pasteText(e.clipboardData?.getData("text/plain") ?? "");
+        syncFromDom();
+      }}
+      oncopy={(e) => copyFormulas(e)}
+      oncut={(e) => {
+        const range = copyFormulas(e);
+        if (!range) return;
+        // Cut as an edit, so the box's own undo stack takes it back.
+        if (!document.execCommand("delete")) range.deleteContents();
         syncFromDom();
       }}
       onblur={() => {

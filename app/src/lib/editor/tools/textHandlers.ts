@@ -1,5 +1,6 @@
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+import { hitMathRun } from "#lib/editor/text.ts";
 import type { ToolHandler, ToolHandlers } from "./types";
 
 /**
@@ -16,7 +17,8 @@ const down: ToolHandler = (p, e) => {
   }
 
   const hit = textEditor.hitTest(p);
-  if (hit) textEditor.edit(hit.layerId, hit.block);
+  // A tap on a formula opens the box with that formula's popover; elsewhere in the box, the text.
+  if (hit) textEditor.edit(hit.layerId, hit.block, { mathOrdinal: hitMathRun(hit.block, p) });
   else textEditor.create(p, canvasManager.sizes.text, canvasManager.color);
 };
 
