@@ -1,7 +1,9 @@
 <script lang="ts">
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import {
+    IconAngle,
     IconArrowsDiagonal,
+    IconBaseline,
     IconBandage,
     IconCopy,
     IconClipboard,
@@ -51,6 +53,7 @@
   import { LINK_PAGE_PICKER } from "#lib/components/LinkPicker.svelte";
   import { followLink } from "#lib/util/notes.svelte.ts";
   import { linkMenuOffer } from "./links";
+  import { LEVEL_MIN_TURN } from "./straighten/level";
 
 
   let height = $state(0);
@@ -122,14 +125,14 @@
 
   function openColor() {
     colorOpen = !colorOpen;
-    widthOpen = arrangeOpen = moveOpen = fillOpen = false;
+    widthOpen = arrangeOpen = moveOpen = fillOpen = straightenOpen = false;
   }
 
   // Fill of the closed shapes in the selection (fills.ts).
   let fillOpen = $state(false);
   function openFill() {
     fillOpen = !fillOpen;
-    widthOpen = arrangeOpen = moveOpen = colorOpen = false;
+    widthOpen = arrangeOpen = moveOpen = colorOpen = straightenOpen = false;
   }
   $effect(() => {
     if (!fillOpen) untrack(() => lassoManager.endRecolor());
@@ -176,7 +179,7 @@
 
   function openWidth() {
     widthOpen = !widthOpen;
-    arrangeOpen = moveOpen = colorOpen = fillOpen = false;
+    arrangeOpen = moveOpen = colorOpen = fillOpen = straightenOpen = false;
   }
 
   // Drawing order within the layer (see arrange.ts).
@@ -209,7 +212,7 @@
   ];
   function openArrange() {
     arrangeOpen = !arrangeOpen;
-    widthOpen = moveOpen = colorOpen = fillOpen = false;
+    widthOpen = moveOpen = colorOpen = fillOpen = straightenOpen = false;
   }
 
   // Links from the selection (links.ts): "Link…" opens the page picker
@@ -226,11 +229,33 @@
   const here = $derived(contentManager.currentPage);
   function openMove() {
     moveOpen = !moveOpen;
-    widthOpen = arrangeOpen = colorOpen = fillOpen = false;
+    widthOpen = arrangeOpen = colorOpen = fillOpen = straightenOpen = false;
   }
   function moveTo(to: number | "new") {
     moveOpen = false;
     lassoManager.moveSelectionToPage(to);
+  }
+
+  /*
+   * Straighten: Level turns the whole selection on to the nearest page axis
+   * in one tap (one undo step, `lassoManager.levelSelection`). Offered for
+   * ink, which may be tilted, and for blocks that have a rotation.
+   */
+  let straightenOpen = $state(false);
+  const canStraighten = $derived(
+    !viewOnly &&
+      (hasInk ||
+        Object.values(lassoManager.selection ?? {}).some((e) =>
+          e.some(({ block }) => block.type !== "Stroke" && !!block.rotation),
+        )),
+  );
+  /** Measured only while the popover is open (`levelTurn` is derived). */
+  const level = $derived(straightenOpen ? lassoManager.levelTurn : null);
+  const levelDegrees = $derived(level ? Math.abs((level.turn * 180) / Math.PI) : 0);
+  const levelReady = $derived(!!level && Math.abs(level.turn) >= LEVEL_MIN_TURN);
+  function openStraighten() {
+    straightenOpen = !straightenOpen;
+    widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = false;
   }
 
   function changeWidth(v: number) {
@@ -272,7 +297,7 @@
 
   // Close the popovers with the selection.
   $effect(() => {
-    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = false;
+    if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = straightenOpen = false;
   });
 </script>
 
@@ -419,6 +444,21 @@
         title="Line width"
       >
         <IconLineHeight />
+      </button>
+    {/if}
+    {#if canStraighten}
+      <button
+        class={[
+          "cursor-pointer p-2 rounded-lg active:scale-90 transition-all",
+          straightenOpen ? "bg-primary text-base-1" : "hover:bg-overlay/30",
+        ]}
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={openStraighten}
+        aria-label="Straighten"
+        aria-expanded={straightenOpen}
+        title="Straighten: level the selection"
+      >
+        <IconBaseline />
       </button>
     {/if}
     {@render sep()}
@@ -714,6 +754,37 @@
             <span>{a.label}</span>
           </button>
         {/each}
+      </div>
+    {/if}
+    {#if straightenOpen && canStraighten}
+      <div
+        class="absolute w-72 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-3 overflow-y-auto"
+        style:top="{popoverTop}px"
+        style:left="{popoverLeft}px"
+        style:max-height="{maxPopover}px"
+        bind:clientHeight={popoverHeight}
+        bind:clientWidth={popoverWidth}
+        role="group"
+        aria-label="Straighten"
+        onpointerdown={(e) => e.stopPropagation()}
+      >
+        <!-- One undo step; the popover stays open on the levelled selection. -->
+        <button
+          class="h-11 px-3 rounded-xl flex items-center gap-3 text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          disabled={!levelReady}
+          onclick={() => lassoManager.levelSelection()}
+          title={levelReady
+            ? `Turn the selection ${levelDegrees.toFixed(1)}° so it lines up with the page`
+            : level
+              ? "Already level"
+              : "No clear direction to level by"}
+        >
+          <IconAngle size={20} />
+          <span>Level</span>
+          {#if levelReady}
+            <span class="ml-auto tabular-nums text-content-3">{levelDegrees.toFixed(1)}°</span>
+          {/if}
+        </button>
       </div>
     {/if}
     {#if widthOpen && hasInk}

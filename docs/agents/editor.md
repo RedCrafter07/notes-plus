@@ -115,7 +115,7 @@ a unit; the eraser thins it out with `simplifyLine` (Douglas-Peucker, width
 included) before cutting, because its pieces are stored and would otherwise
 multiply the points of every stroke they touch.
 
-Raw ink is stored as its centre line before it is rotated
+Raw ink is stored as its centre line before Level rotates it
 (`editor/straighten/bake.ts`: `bakeForRotation`, which calls `bakeStroke`,
 `simplifyLine(centerLine(...))` with `smoothed: true` and a new id, as the
 eraser stores its pieces).
@@ -158,6 +158,28 @@ cut pages does the same for their tapes. Shares and embeds start with no
 `state.cards`. The lasso's type filter (`lassoFilter.ts`, the toolbar chips)
 treats a saved filter of exactly Stroke, Text and Image as all types, since
 it predates tape and formulas.
+
+## Straightening (`editor/straighten/`)
+
+Pure functions (no runes), tested with vitest; `lassoManager` only applies
+them. `robust.ts` holds the deterministic statistics: `median`,
+`percentile`, a Theil–Sen line fit, projection-profile deskew
+(`sharpestAngle`) and `nearestAxis`, which turns a tie at 45° back to 0.
+
+**Level** (`level.ts`, the lasso menu's Straighten popover): one tap turns
+the selection about the centre of its changeable blocks so its main
+direction lines up with the nearest multiple of 90°, as one undo step
+"Level". `levelTurn` takes the direction from the first of: exactly one
+block with a frame (text, image, formula, tape: its own rotation), the
+edges of the ink (segments of each stroke's simplified centre line, angles
+folded modulo 90° voting by length in 1° bins; null below 35 % agreement, so
+a circle, a scribble or dots have no direction), or the tilt several framed
+blocks share. `levelBlock` bakes raw ink first (see Rendering) and stores a
+frame that lands on an axis exactly on it. Below `LEVEL_MIN_TURN` (0.05°)
+the button says "Already level". Blocks on locked or hidden layers (a
+selection by id can hold them) are measured out and left as they are, with
+a warning toast. `lassoManager.levelTurn` is `$derived`, so the menu reads
+it only while the popover is open and does not measure again per render.
 
 ## Formulas (`editor/math/`, `render/math.ts`)
 

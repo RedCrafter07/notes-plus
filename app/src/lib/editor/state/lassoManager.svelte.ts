@@ -42,6 +42,7 @@ import {
 } from "../links";
 import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
+import { LEVEL_MIN_TURN, levelBlock, levelTurn as measureLevel } from "../straighten/level";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -414,6 +415,61 @@ export class LassoManager {
     tabManager.transact(crop ? "Crop image" : "Reset crop", () => {
       this.mapSelection((b) => (b.type === "Image" ? applyImageCrop(b, crop) : b));
     });
+  }
+
+  /**
+   * The selected blocks that may change now: those on layers that are not
+   * locked or hidden. A selection can hold others, because undo, "Select
+   * ink" and arrange select by id, and a layer can be locked while a
+   * selection is up. `frozen` names the first such layer, for the toast.
+   */
+  get #changeable(): { blocks: Block[]; frozen?: { name: string; locked: boolean } } {
+    const blocks: Block[] = [];
+    let frozen: { name: string; locked: boolean } | undefined;
+    for (const [layerId, entries] of Object.entries(this.selection ?? {})) {
+      const layer = contentManager.layers.find((l) => l.id === layerId);
+      if (layer && !layer.locked && layer.visible) blocks.push(...entries.map((e) => e.block));
+      else if (layer) frozen ??= { name: layer.name, locked: layer.locked };
+    }
+    return { blocks, frozen };
+  }
+
+  /**
+   * The turn that levels the selection (`straighten/level.ts`), measured on
+   * the blocks that may change, or null when nothing gives a direction.
+   * Derived, so the menu and Quick Open do not measure it again on every
+   * render.
+   */
+  levelTurn = $derived.by(() => measureLevel(this.#changeable.blocks, null));
+
+  /**
+   * Turns the selection about its centre so it lines up with the nearest
+   * page axis: one undo step, "Level". Raw ink is stored as its centre line
+   * first (`bake.ts`). Blocks on locked or hidden layers stay as they are,
+   * with a warning.
+   */
+  levelSelection() {
+    const t = this.levelTurn;
+    if (!this.selection || !t || Math.abs(t.turn) < LEVEL_MIN_TURN) return;
+    const { blocks, frozen } = this.#changeable;
+    let extent: ContentBounds | null = null;
+    for (const b of blocks) {
+      const r = blockBounds(b);
+      if (r) extent = extent ? unionBounds(extent, r) : r;
+    }
+    if (!extent) return;
+    const c = { x: extent.min.x + extent.width / 2, y: extent.min.y + extent.height / 2 };
+    const sim: Similarity = { from: c, to: c, scale: 1, angle: t.turn };
+    const change = new Set(blocks.map((b) => b.id));
+    tabManager.transact("Level", () => {
+      this.mapSelection((block) => (change.has(block.id) ? levelBlock(block, sim) : block));
+    });
+    if (frozen) {
+      popupManager.add({
+        type: "warning",
+        message: `"${frozen.name}" is ${frozen.locked ? "locked" : "hidden"}, so its ink was left as it is.`,
+      });
+    }
   }
 
   /** Mirrors the selection horizontally ("x") or vertically ("y") around its centre. */
