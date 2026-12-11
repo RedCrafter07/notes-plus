@@ -126,7 +126,7 @@ everything again.
   mode it first makes the page it lands on current, as the pen does.
 - **Study mode** (`TOOLS.study`, `tools/studyHandlers.ts`, transient and
   hidden from the tool list). A tap toggles a tape and a drag pans the view;
-  nothing is drawn. The options bar has Reveal all, Hide all and Review cards.
+  nothing is drawn. The options bar has five icon buttons (each with a tooltip): Reveal all, Hide all, remove tape from the page or the notebook, and Review cards.
   Reveal and hide change no blocks, so they add no history entry. View-only
   guests may use it.
 - **Removing tape** (`study/removeTape.ts`, `study/RemoveNotebookTape.svelte`).

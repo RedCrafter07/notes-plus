@@ -9,6 +9,9 @@
     IconTrash,
     IconTrashX,
     IconEraser,
+    IconEye,
+    IconEyeOff,
+    IconSchool,
     IconScissors,
     IconLassoPolygon,
     IconSquareDashed,
@@ -179,9 +182,6 @@
   const btn = `${btnBase} ${btnIdle}`;
   const btnOn = (active: boolean) =>
     `${btnBase} ${active ? "bg-primary text-base-1" : btnIdle}`;
-  /** A secondary text button (STYLE.md), for actions with words rather than an icon. */
-  const textBtn =
-    "h-10 px-3 shrink-0 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   // A view-only guest cannot change the note, so the study bar offers no removal.
   const editable = $derived(!collabManager.isViewOnlyTab(tabManager.tab));
 
@@ -742,18 +742,20 @@
         {#if canvasManager.tool === "study"}
           <!-- Whole notebook, not just this page: study mode reveals and covers tape in every page. -->
           <button
-            class={textBtn}
+            class={btn}
             onclick={revealAllNotebookTape}
+            aria-label="Reveal all tape"
             title="Reveal every tape in this notebook"
           >
-            Reveal all
+            <IconEye size={20} />
           </button>
           <button
-            class={textBtn}
+            class={btn}
             onclick={hideAllNotebookTape}
+            aria-label="Hide all tape"
             title="Cover every tape in this notebook again"
           >
-            Hide all
+            <IconEyeOff size={20} />
           </button>
           {#if editable}
             <button
@@ -774,11 +776,12 @@
             </button>
           {/if}
           <button
-            class={textBtn}
+            class={btn}
             onclick={openCardReview}
+            aria-label="Review cards…"
             title="Review the flashcards made from this notebook's tape"
           >
-            Review cards…
+            <IconSchool size={20} />
           </button>
         {/if}
 
