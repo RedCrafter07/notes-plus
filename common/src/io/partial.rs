@@ -1647,6 +1647,8 @@ mod tests {
         assert_eq!(dir.temp_files(), 0, "and removes the new file");
     }
 
+    // Windows only: it holds the file open with `share_mode`, which other systems lack.
+    #[cfg(windows)]
     #[test]
     fn a_save_that_cannot_replace_the_note_keeps_it_and_removes_the_temp_file() {
         use std::os::windows::fs::OpenOptionsExt;
