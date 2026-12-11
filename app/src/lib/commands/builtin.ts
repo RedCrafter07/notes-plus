@@ -15,6 +15,7 @@ import {
   IconLayoutRows,
   IconMathFunction,
   IconMoon,
+  IconNotebook,
   IconPencil,
   IconPlus,
   IconPresentation,
@@ -22,6 +23,7 @@ import {
   IconSchool,
   IconSettings,
   IconStar,
+  IconUsers,
   IconEraser,
   IconEye,
   IconEyeOff,
@@ -50,12 +52,13 @@ import { palette } from "#lib/palette/palette.svelte.ts";
 import { presenter } from "#lib/present/presenter.svelte.ts";
 import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
+import { editorComponents } from "#lib/state/editorComponents.svelte.ts";
 import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { capabilities, commands as backend } from "#lib/platform/index.ts";
-import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+import { COLLAB_OVERLAY, collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { cycleTab, newNote, openNotes, reopenClosedTab, switchTab } from "#lib/util/notes.svelte.ts";
 import { commandRegistry, type CommandDef } from "./registry.svelte.ts";
 
@@ -203,6 +206,32 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       shortcut: "Ctrl+E",
       when: "editor",
       run: () => goto(resolve("/export/[id]", { id: contentManager.id })),
+    },
+    // Bar buttons with no other route, or that may move into More actions:
+    // Quick Open must reach them as well.
+    {
+      id: "editor.pages-layers",
+      label: () => (editorComponents.rightBarOpen ? "Hide pages and layers" : "Show pages and layers"),
+      icon: IconNotebook,
+      when: "editor",
+      enabled: () => tabManager.activeTab !== -1,
+      run: () => editorComponents.toggleRightBar(),
+    },
+    {
+      id: "editor.notebook-settings",
+      label: "Notebook settings…",
+      icon: IconSettings,
+      when: "editor",
+      enabled: () => tabManager.activeTab !== -1,
+      run: () => overlayManager.setOpen("notebook-settings"),
+    },
+    {
+      id: "editor.collaborate",
+      label: "Collaborate and share…",
+      icon: IconUsers,
+      when: "editor",
+      enabled: () => capabilities.collab && tabManager.activeTab !== -1,
+      run: () => overlayManager.setOpen(COLLAB_OVERLAY),
     },
     ...(capabilities.presenter
       ? [
