@@ -23,7 +23,7 @@
 
   // As tall as the tab bar's other buttons, so the bar reads as one row.
   const btn =
-    "w-9 sm:w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all";
+    "w-9 sm:w-11 h-full grid place-items-center rounded-xl text-content-2 hover:text-content-1 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   // The icons are smaller than the tab bar's own: these glyphs fill their box
   // and look heavy at the same size.
 </script>

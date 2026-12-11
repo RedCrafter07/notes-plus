@@ -313,7 +313,7 @@
   {#if hasTabs}
   <button
     class={[
-      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2",
+      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
       {
         "bg-overlay/5 hover:bg-overlay/30 border-content-1/10":
           tabManager.activeTab !== -1,
@@ -331,7 +331,7 @@
     <IconHome size={BAR_ICON} />
   </button>
   <button
-    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     onclick={() => palette.toggle()}
     aria-label="Quick open"
     title="Quick open: pages, notebooks, commands (Ctrl+K)"
@@ -366,7 +366,7 @@
         onpointerdown={(e) => onTabPointerDown(tab, e)}
       >
         <button
-          class="flex-1 flex items-center w-full h-full min-w-0"
+          class="flex-1 flex items-center w-full h-full min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
           onpointerdown={(e) => {
             if (e.button !== 1) return;
             e.preventDefault();
@@ -393,7 +393,7 @@
         {#if active && tab.unsaved}
           <button
             data-no-tear
-            class="w-9 h-9 -my-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-success hover:bg-overlay/30 transition-all"
+            class="w-9 h-9 -my-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-success hover:bg-overlay/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label="Save"
             title="Save (Ctrl+S)"
             onclick={async () => {
@@ -405,7 +405,7 @@
         {/if}
         <button
           data-no-tear
-          class="w-9 h-9 -my-1 -mr-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-destructive hover:bg-overlay/30 transition-all"
+          class="w-9 h-9 -my-1 -mr-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-destructive hover:bg-overlay/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           title="Close {tab.note.meta.title}"
           aria-label="Close {tab.note.meta.title}"
           onclick={() => {
@@ -419,7 +419,7 @@
   </div>
   {#if hasActiveTab}
   <button
-    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10"
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     onclick={() => {
       editorComponents.toggleRightBar();
     }}
@@ -435,7 +435,7 @@
   {#if inBar("present")}
   <button
     class={[
-      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
+      "aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
       presenter.active
         ? "bg-destructive/20 text-destructive border-destructive/50 hover:bg-destructive/30"
         : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
@@ -454,7 +454,7 @@
     {#if inBar("collab")}
     <button
       class={[
-        "relative aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2",
+        "relative aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         collabManager.active
           ? "bg-primary/20 text-primary border-primary/50 hover:bg-primary/30"
           : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
@@ -476,7 +476,7 @@
     {#if inBar("bell")}
     <button
       class={[
-        "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0",
+        "relative aspect-square h-full transition-all cursor-pointer flex items-center justify-center rounded-xl active:scale-90 border-2 shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         popupManager.centerOpen
           ? "bg-primary/15 text-primary border-primary/40"
           : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
