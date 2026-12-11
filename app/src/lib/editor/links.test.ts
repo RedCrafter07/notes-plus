@@ -19,6 +19,7 @@ import {
   linkGroups,
   linkLabel,
   linkMenuOffer,
+  linkTitle,
   linkTargetFor,
   mergeBacklinks,
   newBlockLink,
@@ -295,6 +296,40 @@ describe("linkLabel", () => {
   });
 });
 
+describe("linkTitle", () => {
+  const ctx: LinkCtx = {
+    noteId: "me",
+    tabs: [
+      { index: 0, noteId: "me", title: "Chem" },
+      { index: 2, noteId: "open", path: "C:\\notes\\open.rnpf", title: "  " },
+    ],
+    files: [{ id: "lib", path: "C:\\notes\\lib.rnpf", edited_at: "2026-11-01T10:00:00Z", title: "Physics" }],
+  };
+
+  it("is the current title of the note it leads to", () => {
+    expect(linkTitle(link("a", { label: "Old name" }), ctx)).toBe("Chem");
+    expect(linkTitle(link("b", { note: "lib", label: "Old name" }), ctx)).toBe("Physics");
+  });
+
+  it("keeps the page part of the label when the link names a page", () => {
+    expect(linkTitle(link("a", { page: "p3", label: "Old name · Page 3" }), ctx)).toBe("Chem · Page 3");
+    expect(linkTitle(link("a", { label: "Old name · Page 3" }), ctx)).toBe("Chem");
+  });
+
+  it("says Untitled for a note with no title now", () => {
+    expect(linkTitle(link("c", { note: "open", label: "Was" }), ctx)).toBe("Untitled");
+  });
+
+  it("falls back to the stored label when the target is missing", () => {
+    expect(linkTitle(link("d", { note: "gone", page: "p1", label: "Lost · Page 2" }), ctx)).toBe("Lost · Page 2");
+  });
+
+  it("falls back to the stored label when the context gives no title", () => {
+    const bare: LinkCtx = { noteId: "me", tabs: [{ index: 0, noteId: "me" }], files: [] };
+    expect(linkTitle(link("e", { label: "Kept" }), bare)).toBe("Kept");
+  });
+});
+
 describe("noteBacklinks", () => {
   const meta = (id: string, title: string): Meta =>
     ({ id, title, folder: "Biology", created_at: "0", edited_at: "0", tags: [] }) as Meta;
@@ -395,6 +430,11 @@ describe("mergeBacklinks", () => {
       { noteId: "B", rows: [row("B", "second", null)] },
     ];
     expect(mergeBacklinks([], local).map((r) => r.page_id)).toEqual(["first"]);
+  });
+
+  it("drops the indexed rows of a copy that shares the open note's id, even with nothing open in it", () => {
+    const copy: Backlink = { ...row("A", "copyPage", null), path: "C:\\notes\\copy of A.rnpf" };
+    expect(mergeBacklinks([copy], [{ noteId: "A", rows: [] }], null)).toEqual([]);
   });
 
   it("keeps the order of the rows when no page is current", () => {

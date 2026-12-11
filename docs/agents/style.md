@@ -181,6 +181,12 @@ keyboard shortcut like `"Save (Ctrl+S)"` into a `<kbd>` badge.
 not the open one); notebook previews in a `bg-base-3` well with
 `aspect-[1/1.41]` or `aspect-[3/4]`.
 
+**Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
+`bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,
+with a 56 px thumbnail well (`bg-base-3`, `aspect-[1/1.41]`) and a title over a
+`text-xs text-content-3` line. A link whose target is gone reads in `text-warning`
+with `IconLinkOff`. Its ⋯ button is the visible form of the row's context menu.
+
 ## Interaction rules
 
 - **Pen and touch:** long press (about 350–500 ms) stands in for

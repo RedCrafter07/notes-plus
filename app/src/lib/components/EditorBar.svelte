@@ -37,6 +37,10 @@
   import { pdfImport } from "#lib/editor/import/pdfImport.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+  import LinksPanel from "./LinksPanel.svelte";
+
+  /** Where the sliding highlight of each segment sits (three equal segments). */
+  const SEGMENT_LEFT = { pages: "left-0", layers: "left-1/3", links: "left-2/3" } as const;
 
   const iconBtn =
     "w-10 h-10 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none";
@@ -144,17 +148,14 @@
       "w-0": !editorComponents.rightBarOpen,
     },
   ]}
-  aria-label="Pages and layers"
+  aria-label="Pages, layers and links"
 >
   <div class="w-full p-1 rounded-xl bg-base-2 shrink-0" role="tablist">
     <div class="w-full relative flex flex-row tracking-wide text-center font-semibold">
       <div
-        class={[
-          "rounded-lg bg-overlay/20 absolute h-full w-1/2 transition-all duration-100",
-          editorComponents.rightBarOption === "pages" ? "left-0" : "left-1/2",
-        ]}
+        class={["rounded-lg bg-overlay/20 absolute h-full w-1/3 transition-all duration-100", SEGMENT_LEFT[editorComponents.rightBarOption]]}
       ></div>
-      {#each [["pages", "Pages"], ["layers", "Layers"]] as const as [id, label] (id)}
+      {#each [["pages", "Pages"], ["layers", "Layers"], ["links", "Links"]] as const as [id, label] (id)}
         <button
           role="tab"
           aria-selected={editorComponents.rightBarOption === id}
@@ -324,6 +325,8 @@
           <IconFileTypePdf /> Import PDF
         </button>
       </div>
+    {:else if editorComponents.rightBarOption === "links"}
+      <LinksPanel />
     {:else}
       <p class="text-sm text-content-3 px-1 pb-2">
         New ink goes to the highlighted layer. Move Background or PDF layers up or down to change what sits on top.

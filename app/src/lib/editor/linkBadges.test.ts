@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ContentBounds } from "#lib/util/canvasBounds.ts";
-import { BADGE_SIZE, badgeBox, badgeMenu, badgeMode, onView, outlineBox } from "./linkBadges";
+import { BADGE_SIZE, badgeBox, badgeMenu, badgeMode, onView, outlineBox, panelMenu } from "./linkBadges";
 import { badgeAnchor } from "./links";
 
 const bounds: ContentBounds = {
@@ -93,5 +93,14 @@ describe("badgeMenu", () => {
   });
   it("offers only Open in a view-only tab", () => {
     expect(badgeMenu(true)).toEqual(["open"]);
+  });
+});
+
+describe("panelMenu", () => {
+  it("offers Select ink, Change link and Remove link, without Open", () => {
+    expect(panelMenu(false)).toEqual(["select", "change", "remove"]);
+  });
+  it("has no menu in a view-only tab", () => {
+    expect(panelMenu(true)).toEqual([]);
   });
 });

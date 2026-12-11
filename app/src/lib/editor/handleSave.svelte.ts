@@ -23,6 +23,9 @@ import { pageKeys, type SavedPages } from "./savedPages";
 /** The last preview of each tab, and what its first page was then. */
 const previews = new WeakMap<Tab, { key: unknown[]; image: Promise<string | null>; at: number }>();
 
+/** Counts the saves this window has made. The Links panel re-reads the index when it moves. */
+export const saveCount = $state({ value: 0 });
+
 /**
  * An autosave keeps a preview up to this old (ms) even if the first page
  * changed since: encoding one blocks the UI for a third of a second on a
@@ -130,6 +133,7 @@ export async function saveTab(tab: Tab, { silent = false, quick = false } = {}):
         tab.markSaved(token, saved);
         keepSaved(tab, note);
         linkedNotes.notifySaved(tab);
+        saveCount.value++;
         if (!silent)
           popupManager.add({ message: "Note saved successfully!", type: "success" });
       }
@@ -184,6 +188,7 @@ export async function handleSave(saveAs: boolean) {
         tab.markSaved(token, { path, pages: keys });
         keepSaved(tab, note);
         linkedNotes.notifySaved(tab);
+        saveCount.value++;
         return true;
       } else {
         // Revert ID, no saving since cancelled or error occurred

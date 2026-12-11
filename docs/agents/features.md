@@ -182,7 +182,31 @@ press or right click opens Open, Change link…, Select ink and Remove link
 (Open only in a view-only tab). Change link and Select ink select the group's
 ink with the lasso (`lassoManager.selectBlocks`). Hover or keyboard focus
 outlines the group. The buttons are not drawn in the presenter, thumbnails or
-exports, which do not mount the editor route. The Links panel is not built yet.
+exports, which do not mount the editor route. Their titles and menus come from
+`linkTitle` and `editor/linkActions.ts`, which the Links panel shares.
+
+The Links segment of the right bar (`components/LinksPanel.svelte`; its lists
+are in `editor/linksPanel.ts`, tested) has two lists. "Linked from" shows the
+backlinks to this note: rows to the open page first (`mergeBacklinks`), then
+rows to other pages or the whole notebook. A row from this note shows its
+`PageThumbnail`; a row from another notebook shows that file's library
+`preview` in a `bg-base-3` well. A tap opens the row's page with `openJotRef`.
+"On this page" lists the page's link groups with the target's current title
+(`linkTitle`, plus the page part of the label), or "Missing: {label}". A tap
+follows the link. The ⋯ menu offers Select ink, Change link… and Remove link,
+and nothing in a view-only tab.
+
+The index is asked only while the panel is open: when it opens, on a tab or
+window change, on window focus, and after each save in this window
+(`saveCount`, from `handleSave.svelte.ts`). A result that arrives after a newer
+refresh, or for another note, is dropped. Open tabs are counted from memory at
+each refresh, so an unsaved edit in another tab shows at its next refresh.
+Edits in other windows show after their autosave (1.5 s).
+
+A copy of a notebook file keeps the note id, so its links to itself are rows
+with the original's id. `mergeBacklinks` drops every indexed row whose source
+id is an open note's id, so they never show in that note's panel. No Rust
+change is needed for this.
 
 A link to this note has no `note`, so a duplicate, a saved or embedded copy
 of the note still points into the copy it lives in. A link to another note

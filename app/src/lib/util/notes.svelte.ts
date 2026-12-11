@@ -123,13 +123,13 @@ export async function openJotRef(ref: JotPageRef) {
   }
 }
 
-/** What the library and the open tabs hold now, for resolving a link. */
-function linkContext(): LinkCtx {
+/** What the library and the open tabs hold now, for resolving a link and naming its target. */
+export function linkContext(): LinkCtx {
   const cur = tabManager.tab;
   return {
     noteId: cur?.note.meta.id ?? "",
-    tabs: tabManager.tabs.map((t, index) => ({ index, noteId: t.note.meta.id, path: t.path })),
-    files: fsStore.store.allFiles.map((f) => ({ id: f.id ?? "", path: f.path, edited_at: f.edited_at })),
+    tabs: tabManager.tabs.map((t, index) => ({ index, noteId: t.note.meta.id, path: t.path, title: t.note.meta.title })),
+    files: fsStore.store.allFiles.map((f) => ({ id: f.id ?? "", path: f.path, edited_at: f.edited_at, title: f.title })),
   };
 }
 

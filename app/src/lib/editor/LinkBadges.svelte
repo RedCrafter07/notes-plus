@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { LINK_PAGE_PICKER } from "#lib/components/LinkPicker.svelte";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
-  import { contextMenu, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
-  import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+  import { contextMenu } from "#lib/state/contextMenu.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { followLink, removeLinkGroup } from "#lib/util/notes.svelte.ts";
-  import { IconExternalLink, IconLasso, IconLink, IconLinkOff } from "@tabler/icons-svelte";
+  import { followLink, linkContext } from "#lib/util/notes.svelte.ts";
+  import { IconLink } from "@tabler/icons-svelte";
   import { canvasManager } from "./state/canvasManager.svelte";
-  import { lassoManager } from "./state/lassoManager.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
   import { textEditor } from "./state/textEditor.svelte";
   import { plainPage } from "./plain.svelte";
-  import { linkGroups, type LinkGroup } from "./links";
-  import { badgeBox, badgeMenu, badgeMode, INK_COOLDOWN_MS, onView, outlineBox, type BadgeAction } from "./linkBadges";
+  import { linkGroups, linkTitle, type LinkGroup } from "./links";
+  import { badgeBox, badgeMenu, badgeMode, INK_COOLDOWN_MS, onView, outlineBox } from "./linkBadges";
+  import { linkGroupItems } from "./linkActions";
 
   /*
    * One button per link group, just outside the group's top-left corner, so a
@@ -61,29 +59,13 @@
     if (mode !== "active") active = undefined;
   });
 
-  /** Selects a group's ink with the lasso, so its menu can act on it. */
-  function selectGroup(g: LinkGroup) {
-    canvasManager.tool = "lasso";
-    lassoManager.selectBlocks(g.blocks.map((b) => b.blockId));
-  }
-
-  const ITEMS: Record<BadgeAction, (g: LinkGroup) => MenuItem> = {
-    open: (g) => ({ label: "Open", icon: IconExternalLink, onSelect: () => followLink(g.link) }),
-    change: (g) => ({
-      label: "Change link…",
-      icon: IconLink,
-      onSelect: () => {
-        selectGroup(g);
-        overlayManager.push(LINK_PAGE_PICKER);
-      },
-    }),
-    select: (g) => ({ label: "Select ink", icon: IconLasso, onSelect: () => selectGroup(g) }),
-    remove: (g) => ({ label: "Remove link", icon: IconLinkOff, onSelect: () => removeLinkGroup(g.id) }),
-  };
+  // The current titles of the targets, so a renamed note shows its new name.
+  const ctx = $derived(linkContext());
+  const titleOf = (g: LinkGroup) => linkTitle(g.link, ctx);
 
   const menuFor = (g: LinkGroup) => ({
-    items: badgeMenu(viewOnly).map((action) => ITEMS[action](g)),
-    title: g.link.label,
+    items: linkGroupItems(g, badgeMenu(viewOnly)),
+    title: titleOf(g),
   });
 </script>
 
@@ -119,8 +101,8 @@
           if (active === g.id) active = undefined;
         }}
         use:contextMenu={() => menuFor(g)}
-        aria-label="Open link: {g.link.label}"
-        title="Open link: {g.link.label}"
+        aria-label="Open link: {titleOf(g)}"
+        title="Open link: {titleOf(g)}"
       >
         <span
           class="w-7 h-7 grid place-items-center rounded-lg bg-base-1/80 backdrop-blur-md border border-content-1/10 shadow text-primary"

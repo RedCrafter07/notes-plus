@@ -28,7 +28,7 @@ Within each section, items are in suggested order.
 | **Phase 1 — Feel & Reliability** | ✅ | Eraser, async I/O, lasso perf, window drag, workspace persistence |
 | **Phase 2 — Ink Quality** | ✅ | Denoising, pressure, shapes, fills, dark paper, rotation, presets *(1 follow-up)* |
 | **Phase 3 — Pages & Organisation** | ✅ | Scroll/Endless pages, overview, sections, templates, clipboard, dashboard *(1 follow-up)* |
-| **Phase 4 — Finding Things** | 🚧 | Ctrl+K, search, tags done; handwriting OCR & note links remain |
+| **Phase 4 — Finding Things** | 🚧 | Ctrl+K, search, tags, note links done; handwriting OCR remains |
 | **Phase 5 — Classroom Superpowers** | 🚧 | Multi-window & presenter extras done; audio, zoom box, split view, study mode, rich text, handwriting-to-maths remain |
 | **Phase 6 — Your Notes Everywhere** | 🚧 | Version history, vector PDF, GoodNotes import done; safe sync & more importers remain |
 | **Plugin System** | 🚧 | Runtime, consent, registries & importer hook done; `PluginAPI` facade & UI extensions remain |
@@ -100,7 +100,7 @@ A phone is a different app more than a smaller tablet: mostly reading, quick not
   - `[Windows]` Built-in offline recogniser (`Windows.UI.Input.Inking`).
   - `[Android]` ML Kit Digital Ink Recognition (on-device after one-time model download).
   - `[Linux]` No system recogniser — evaluate a bundled ONNX model in Rust vs. read-only display of text recognised on other devices.
-- 📋 **Links between notes** `(M)` — Link a selection to another page or note; backlinks in the sidebar.
+- ✅ **Links between notes** — Link a selection of ink, text or images to a page or note; follow it from a button on the page or the lasso menu; the Links panel lists backlinks and the page's links.
 
 ### Phase 5 — Classroom Superpowers 🚧
 

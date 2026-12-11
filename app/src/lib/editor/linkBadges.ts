@@ -64,3 +64,12 @@ export type BadgeAction = "open" | "change" | "select" | "remove";
 export function badgeMenu(viewOnly: boolean): BadgeAction[] {
   return viewOnly ? ["open"] : ["open", "change", "select", "remove"];
 }
+
+/**
+ * The Links panel's ⋯ menu for a row. A tap on the row already follows the
+ * link, so "open" is left out; a view-only tab has nothing to change, so no
+ * menu at all.
+ */
+export function panelMenu(viewOnly: boolean): BadgeAction[] {
+  return viewOnly ? [] : ["select", "change", "remove"];
+}

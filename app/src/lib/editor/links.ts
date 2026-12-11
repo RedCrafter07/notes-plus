@@ -254,10 +254,10 @@ export function badgeAnchor(bounds: ContentBounds): Point2D {
 export interface LinkCtx {
   /** The note open in this tab. */
   noteId: string;
-  /** The tabs of this window, and the note each holds (saved or not). */
-  tabs: { index: number; noteId: string; path?: string }[];
-  /** The library's files, with their note ids. */
-  files: { id: string; path: string; edited_at: string }[];
+  /** The tabs of this window, and the note each holds (saved or not). `title` is its current title. */
+  tabs: { index: number; noteId: string; path?: string; title?: string }[];
+  /** The library's files, with their note ids and current titles. */
+  files: { id: string; path: string; edited_at: string; title?: string }[];
 }
 
 export type Resolved =
@@ -283,6 +283,24 @@ export function resolveLink(link: BlockLink, ctx: LinkCtx): Resolved {
     .filter((f) => f.id === note)
     .sort((a, b) => Number(fileName(b.path) === named) - Number(fileName(a.path) === named) || newestFirst(a.edited_at, b.edited_at))[0];
   return file ? { kind: "file", path: file.path, pageId } : { kind: "missing" };
+}
+
+/**
+ * What a link is called now: the current title of the note it leads to, with
+ * the page part of the stored label ("· Page 3") when it names a page. The
+ * stored label is the only name left for a missing target, and for a target
+ * the context gives no title for.
+ */
+export function linkTitle(link: BlockLink, ctx: LinkCtx): string {
+  const r = resolveLink(link, ctx);
+  let title: string | undefined;
+  if (r.kind === "here") title = ctx.tabs.find((t) => t.noteId === ctx.noteId)?.title;
+  else if (r.kind === "tab") title = ctx.tabs.find((t) => t.index === r.tab)?.title;
+  else if (r.kind === "file") title = ctx.files.find((f) => f.path === r.path)?.title;
+  if (title === undefined) return link.label;
+  const name = title.trim() || "Untitled";
+  const cut = link.page ? link.label.lastIndexOf(" · ") : -1;
+  return cut >= 0 ? name + link.label.slice(cut) : name;
 }
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? "";
