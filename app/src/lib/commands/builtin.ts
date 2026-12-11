@@ -22,6 +22,7 @@ import {
   IconSchool,
   IconSettings,
   IconStar,
+  IconEraser,
   IconEye,
   IconEyeOff,
   IconZoomInArea,
@@ -39,6 +40,7 @@ import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
+import { removeNotebookTape, removePageTape } from "#lib/study/removeTape.ts";
 import type { Tool } from "#lib/editor/tools/registry.ts";
 import {
   SETTINGS_JUMP_EVENT,
@@ -316,6 +318,23 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       icon: IconEyeOff,
       when: "editor",
       run: () => hideAllNotebookTape(),
+    },
+    {
+      id: "editor.remove-page-tape",
+      label: "Remove tape from this page",
+      icon: IconEraser,
+      when: "editor",
+      enabled: editable,
+      run: () => removePageTape(),
+    },
+    {
+      id: "editor.remove-notebook-tape",
+      // The ellipsis: it opens a confirm dialog before it removes anything.
+      label: "Remove tape from this notebook…",
+      icon: IconEraser,
+      when: "editor",
+      enabled: editable,
+      run: () => removeNotebookTape(),
     },
     {
       id: "editor.review-flashcards",

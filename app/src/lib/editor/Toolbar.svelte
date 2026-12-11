@@ -39,6 +39,8 @@
   import { live, toolbarItems } from "#lib/slots/slots.svelte.ts";
   import { TOOL_BUTTONS, toolDef, type Tool } from "./tools/registry";
   import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
+  import { removeNotebookTape, removePageTape } from "#lib/study/removeTape.ts";
+  import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import { formatSize } from "#lib/util/format.ts";
   import { insertImageFile, pickFiles } from "./import/image";
   import { isPdf, pdfImport } from "./import/pdfImport.svelte";
@@ -178,6 +180,8 @@
   /** A secondary text button (STYLE.md), for actions with words rather than an icon. */
   const textBtn =
     "h-10 px-3 shrink-0 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+  // A view-only guest cannot change the note, so the study bar offers no removal.
+  const editable = $derived(!collabManager.isViewOnlyTab(tabManager.tab));
 
   const def = $derived(toolDef(canvasManager.tool));
   /** The active tool's swatches (pen/text share one set, highlighter has its own). */
@@ -749,6 +753,22 @@
           >
             Hide all
           </button>
+          {#if editable}
+            <button
+              class={textBtn}
+              onclick={removePageTape}
+              title="Remove the tape on this page"
+            >
+              Remove page tape
+            </button>
+            <button
+              class={textBtn}
+              onclick={removeNotebookTape}
+              title="Remove every tape in this notebook…"
+            >
+              Remove notebook tape…
+            </button>
+          {/if}
           <button
             class={textBtn}
             onclick={openCardReview}

@@ -54,6 +54,13 @@ export const tapeView = {
     revealed.get(tab)?.clear();
   },
 
+  /** Drops the reveal of cards that no longer exist (their tape was removed). */
+  forget(tab: object, cardIds: Iterable<string>) {
+    const set = revealed.get(tab);
+    if (!set) return;
+    for (const id of cardIds) set.delete(id);
+  },
+
   /** The revealed card ids, in the order they were revealed. */
   revealedIds(tab: object | undefined): string[] {
     return tab ? [...(setFor(tab) ?? [])] : [];

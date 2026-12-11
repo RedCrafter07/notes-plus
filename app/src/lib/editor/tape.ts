@@ -1,4 +1,4 @@
-import type { Block, Page } from "#lib/tauri/bindings.ts";
+import type { Block, Layer, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds, Point2D } from "#lib/util/canvasBounds.ts";
 import { newId, normalizeRotation, rotatedCorners } from "./blocks";
 
@@ -183,6 +183,64 @@ export function tapeCardIds(pages: readonly Pick<Page, "layers">[]): Set<string>
     for (const layer of page.layers)
       for (const b of layer.blocks) if (b.type === "Tape") ids.add(b.card_id);
   return ids;
+}
+
+/** What removing tape takes out: the card ids of the removed tapes, and how many a lock kept. */
+export type TapeRemoval = { cardIds: string[]; kept: number };
+
+/**
+ * `layers` without their tapes, and what that removed. A locked layer keeps
+ * its tapes: the lock protects them. A hidden layer loses its tapes, since
+ * they are still in the note and "remove all tape" means all of it. A layer
+ * with no tape to remove is passed through as the same object.
+ */
+export function removeTapesFromLayers(layers: readonly Layer[]): TapeRemoval & { layers: Layer[] } {
+  const cardIds: string[] = [];
+  let kept = 0;
+  const out = layers.map((layer) => {
+    const tapes = layer.blocks.filter((b): b is TapeBlock => b.type === "Tape");
+    if (tapes.length === 0) return layer;
+    if (layer.locked) {
+      kept += tapes.length;
+      return layer;
+    }
+    cardIds.push(...tapes.map((t) => t.card_id));
+    return { ...layer, blocks: layer.blocks.filter((b) => b.type !== "Tape") };
+  });
+  return { layers: out, cardIds, kept };
+}
+
+/** `removeTapesFromLayers` over every page. A page with no tape to remove is the same object. */
+export function removeTapesFromPages(pages: readonly Page[]): TapeRemoval & { pages: Page[] } {
+  const cardIds: string[] = [];
+  let kept = 0;
+  const out = pages.map((page) => {
+    const r = removeTapesFromLayers(page.layers);
+    cardIds.push(...r.cardIds);
+    kept += r.kept;
+    return r.cardIds.length > 0 ? { ...page, layers: r.layers } : page;
+  });
+  return { pages: out, cardIds, kept };
+}
+
+/** "1 tape" or "3 tapes". */
+export function tapeCount(n: number): string {
+  return `${n} ${n === 1 ? "tape" : "tapes"}`;
+}
+
+/**
+ * The toast after a removal of `removed` tapes from `place` ("page" or
+ * "notebook"), noting the `kept` that a lock protected.
+ */
+export function removalMessage(removed: number, kept: number, place: "page" | "notebook"): string {
+  const where = place === "page" ? "this page" : "this notebook";
+  const sentences = [
+    removed > 0
+      ? `Removed ${tapeCount(removed)} from ${where}.`
+      : `There is no tape to remove ${place === "page" ? "on" : "in"} ${where}.`,
+  ];
+  if (kept > 0) sentences.push(`${tapeCount(kept)} on locked layers ${kept === 1 ? "was" : "were"} kept.`);
+  return sentences.join(" ");
 }
 
 /** The corners of a tape, clockwise from its top-left, in content units. */

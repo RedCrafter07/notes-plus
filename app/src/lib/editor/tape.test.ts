@@ -7,8 +7,12 @@ import {
   TAPE_MIN_LENGTH,
   coverTape,
   pageTapes,
+  removalMessage,
+  removeTapesFromLayers,
+  removeTapesFromPages,
   tapeAt,
   tapeCardIds,
+  tapeCount,
   tapeFromDrag,
   tapeGesture,
   tapeLook,
@@ -235,5 +239,97 @@ describe("tapeCardIds", () => {
   test("ignores blocks that are not tape", () => {
     const stroke = { type: "Stroke", id: "s", points: [], color: "#000", thickness: 1, opacity: 1 } as Block;
     expect(tapeCardIds([pageWith(layer("a", [stroke]))]).size).toBe(0);
+  });
+});
+
+describe("removeTapesFromLayers", () => {
+  const stroke = { type: "Stroke", id: "s", points: [], color: "#000", thickness: 1, opacity: 1 } as Block;
+  const locked = (l: Layer): Layer => ({ ...l, locked: true });
+
+  test("takes every tape off an unlocked layer and keeps the ink", () => {
+    const a = layer("a", [stroke, tape({ id: "t1", card_id: "c1" }), tape({ id: "t2", card_id: "c2" })]);
+    const r = removeTapesFromLayers([a]);
+    expect(r.layers[0].blocks).toEqual([stroke]);
+    expect(r.cardIds).toEqual(["c1", "c2"]);
+    expect(r.kept).toBe(0);
+  });
+
+  test("a locked layer keeps its tapes and they are counted as kept", () => {
+    const keep = tape({ id: "t1", card_id: "c1" });
+    const a = locked(layer("a", [keep, stroke]));
+    const b = layer("b", [tape({ id: "t2", card_id: "c2" })]);
+    const r = removeTapesFromLayers([a, b]);
+    expect(r.layers[0]).toBe(a);
+    expect(r.layers[1].blocks).toEqual([]);
+    expect(r.cardIds).toEqual(["c2"]);
+    expect(r.kept).toBe(1);
+  });
+
+  test("a hidden layer loses its tapes: they are still in the note", () => {
+    const hidden = layer("a", [tape({ card_id: "c1" })], false);
+    const r = removeTapesFromLayers([hidden]);
+    expect(r.layers[0].blocks).toEqual([]);
+    expect(r.cardIds).toEqual(["c1"]);
+  });
+
+  test("a layer with no tape comes back as the same object", () => {
+    const a = layer("a", [stroke]);
+    const r = removeTapesFromLayers([a]);
+    expect(r.layers[0]).toBe(a);
+    expect(r.cardIds).toEqual([]);
+  });
+
+  test("the input layers are not edited in place", () => {
+    const blocks = [tape({ card_id: "c1" }), stroke];
+    const a = layer("a", blocks);
+    removeTapesFromLayers([a]);
+    expect(a.blocks).toBe(blocks);
+    expect(blocks).toHaveLength(2);
+  });
+});
+
+describe("removeTapesFromPages", () => {
+  test("changes only the pages that had tape, and sums the counts", () => {
+    const page = (...layers: Layer[]) => ({ layers }) as Page;
+    const withTape = page(layer("a", [tape({ card_id: "c1" })]));
+    const plain = page(layer("b", []));
+    const lockedPage = page({ ...layer("c", [tape({ card_id: "c2" })]), locked: true });
+    const r = removeTapesFromPages([withTape, plain, lockedPage]);
+    expect(r.pages[0].layers[0].blocks).toEqual([]);
+    expect(r.pages[1]).toBe(plain);
+    expect(r.pages[2]).toBe(lockedPage);
+    expect(r.cardIds).toEqual(["c1"]);
+    expect(r.kept).toBe(1);
+  });
+
+  test("an empty notebook removes nothing", () => {
+    const r = removeTapesFromPages([]);
+    expect(r.pages).toEqual([]);
+    expect(r.cardIds).toEqual([]);
+    expect(r.kept).toBe(0);
+  });
+});
+
+describe("removalMessage and tapeCount", () => {
+  test("counts are singular for one and plural otherwise", () => {
+    expect(tapeCount(1)).toBe("1 tape");
+    expect(tapeCount(0)).toBe("0 tapes");
+    expect(tapeCount(3)).toBe("3 tapes");
+  });
+
+  test("says what went and what a lock kept", () => {
+    expect(removalMessage(3, 0, "page")).toBe("Removed 3 tapes from this page.");
+    expect(removalMessage(1, 3, "notebook")).toBe(
+      "Removed 1 tape from this notebook. 3 tapes on locked layers were kept.",
+    );
+    expect(removalMessage(2, 1, "page")).toBe("Removed 2 tapes from this page. 1 tape on locked layers was kept.");
+  });
+
+  test("with nothing removed, says so, and still names a kept lock", () => {
+    expect(removalMessage(0, 0, "page")).toBe("There is no tape to remove on this page.");
+    expect(removalMessage(0, 0, "notebook")).toBe("There is no tape to remove in this notebook.");
+    expect(removalMessage(0, 2, "page")).toBe(
+      "There is no tape to remove on this page. 2 tapes on locked layers were kept.",
+    );
   });
 });

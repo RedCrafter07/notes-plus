@@ -47,6 +47,14 @@ describe("tapeView", () => {
     expect(tapeView.revealedIds(tab)).toEqual([]);
   });
 
+  test("forget drops only the named cards, for removed tape", () => {
+    const tab = {};
+    tapeView.revealAll(tab, ["gone", "kept"]);
+    tapeView.forget(tab, ["gone", "never-revealed"]);
+    expect(tapeView.revealedIds(tab)).toEqual(["kept"]);
+    expect(() => tapeView.forget({}, ["x"])).not.toThrow();
+  });
+
   test("revealedIds lists the cards in the order they were opened", () => {
     const tab = {};
     tapeView.toggle(tab, "second");

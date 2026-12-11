@@ -129,6 +129,17 @@ everything again.
   nothing is drawn. The options bar has Reveal all, Hide all and Review cards.
   Reveal and hide change no blocks, so they add no history entry. View-only
   guests may use it.
+- **Removing tape** (`study/removeTape.ts`, `study/RemoveNotebookTape.svelte`).
+  Quick Open and the options bar (not for view-only tabs) offer "Remove tape
+  from this page" and "Remove tape from this notebook…". Each is one undo step
+  via `contentManager.restructure`. The notebook one asks first, with the count
+  in its question. The pure part (which tapes go, the new layers, the counts,
+  the toast) is `removeTapesFromLayers` and `removeTapesFromPages` in
+  `editor/tape.ts`. A tape on a locked layer stays and is counted in the toast;
+  a hidden, unlocked layer's tape goes, since the tape is still in the note. A
+  removed card's reveal is dropped (`tapeView.forget`). Its flashcard progress
+  in `state.cards` is left in the file: no code prunes progress when ink or a
+  page is deleted, so the removal does not either.
 - **Flashcards.** Every tape is a card. The prompt is the page area around the
   tape with it covered, the answer the same area revealed (`study/deck.ts`,
   `cardArea`). Scheduling is Leitner, 5 boxes at 1, 3, 7, 14 and 30 days
