@@ -151,7 +151,15 @@
       if (host) attach(host, true);
     };
 
-    const onFocusOut = () => hide(false);
+    // Deferred: removing a focused element fires this inside Svelte's own
+    // update, where state cannot be written. Skipped when focus moved on to
+    // another tooltip in the meantime.
+    const onFocusOut = () => {
+      const was = activeEl;
+      queueMicrotask(() => {
+        if (activeEl === was) hide(false);
+      });
+    };
     const onDismiss = () => hide(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") hide(false);
