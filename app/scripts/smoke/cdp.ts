@@ -22,6 +22,8 @@ export class Page {
   #pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   /** Console warnings and errors since `connect`, for checks like "no [history] warning". */
   readonly console: { type: string; text: string }[] = [];
+  /** Uncaught exceptions and browser log entries (CSP, network) since `connect`. */
+  readonly exceptions: string[] = [];
 
   private constructor(ws: WebSocket) {
     this.#ws = ws;
@@ -35,6 +37,12 @@ export class Page {
       } else if (msg.method === "Runtime.consoleAPICalled") {
         const text = msg.params.args.map((a: { value?: unknown; description?: string }) => a.value ?? a.description).join(" ");
         this.console.push({ type: msg.params.type, text });
+      } else if (msg.method === "Runtime.exceptionThrown") {
+        const d = msg.params.exceptionDetails;
+        this.exceptions.push(d.exception?.description ?? d.text);
+      } else if (msg.method === "Log.entryAdded") {
+        const { level, text, url } = msg.params.entry;
+        if (level === "error" || level === "warning") this.console.push({ type: level, text: `[log] ${text} ${url ?? ""}`.trim() });
       }
     });
   }
@@ -51,9 +59,49 @@ export class Page {
     });
     const page = new Page(ws);
     await page.send("Runtime.enable");
+    await page.send("Log.enable");
     // Attaching replays old messages; only what happens from here counts.
     page.console.length = 0;
+    page.exceptions.length = 0;
     return page;
+  }
+
+  /** A key press, with the fields Chromium needs for shortcuts (modifiers: Alt 1, Ctrl 2, Shift 8). */
+  async key(key: string, code: string, vk: number, modifiers = 0, text = "") {
+    const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers };
+    await this.send("Input.dispatchKeyEvent", { ...base, type: text ? "keyDown" : "rawKeyDown", text, unmodifiedText: text });
+    await this.send("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+  }
+
+  /** Types `text` as the IME would (no key codes), for `$` and other characters. */
+  insertText(text: string) {
+    return this.send("Input.insertText", { text });
+  }
+
+  /** Runs an editing command (`undo`, `redo`, `copy`, `cut`, `paste`) on the focused element. */
+  command(name: string) {
+    return this.send("Input.dispatchKeyEvent", { type: "keyDown", commands: [name] }).then(() =>
+      this.send("Input.dispatchKeyEvent", { type: "keyUp" }),
+    );
+  }
+
+  /** A one-finger touch tap at (x, y), CSS pixels: the pointerType is "touch". */
+  async touchTap(x: number, y: number, holdMs = 60) {
+    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
+    await new Promise((r) => setTimeout(r, holdMs));
+    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  /** A right click (context menu) at (x, y). */
+  async rightClick(x: number, y: number) {
+    await this.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", buttons: 2, clickCount: 1 });
+    await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", buttons: 0, clickCount: 1 });
+  }
+
+  /** A real click (press and release) at (x, y), CSS pixels. */
+  async click(x: number, y: number) {
+    await this.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
   }
 
   send(method: string, params: object = {}): Promise<any> {

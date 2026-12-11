@@ -81,6 +81,10 @@ alias = "l"
 description = "Smoke tests against the running dev app (start it with remote debugging, see docs/agents/tooling.md)"
 run = "cd app && bun scripts/smoke/zoomStrip.ts && bun scripts/smoke/editing.ts"
 
+[tasks.smoke-features]
+description = "Study tape, formulas and links against the portable dev app (refuses to run elsewhere; see docs/agents/tooling.md)"
+run = "cd app && bun scripts/smoke/features.ts"
+
 [tasks.check-win]
 description = "Check Rust code for Windows using cargo-xwin"
 run = "cargo xwin check --workspace --target x86_64-pc-windows-msvc"

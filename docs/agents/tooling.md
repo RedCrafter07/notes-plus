@@ -84,6 +84,16 @@ the page (`onPage`) and refused if they would start on a bar. `cdp.ts` is
 the small CDP client to build more on. They need the app running with
 remote debugging, so CI does not run them.
 
+**Feature smoke test** (`app/scripts/smoke/features.ts`, `mise run smoke-features`)
+covers study tape, formulas and links on one connection. It refuses to run
+unless the app is the portable build (`rednotes-plus.exe` under
+`temp/measure/target/debug`, with its WebView2 profile in that `data/`), so
+it never writes the real library. It saves its new notebooks into that
+portable `data/` folder and checks the real library's folder before and
+after. The first formula typeset makes Vite optimise its dependencies and
+reload the page once; run the script again in that case. Clipboard steps use
+synthetic `ClipboardEvent`s with a `DataTransfer`, not the system clipboard.
+
 **CI** (`.github/workflows/`): `ci.yml` runs clippy (`-D warnings`), the Rust
 and frontend tests and svelte-check on Windows and Ubuntu for every push to
 `main` and every PR. `release.yml` builds the installers on a `v*` tag and
