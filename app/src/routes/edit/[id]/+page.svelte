@@ -11,6 +11,7 @@
   import { canvasController } from "#lib/editor/canvasController.svelte.ts";
   import LassoMenu from "#lib/editor/LassoMenu.svelte";
   import LinkPicker from "#lib/components/LinkPicker.svelte";
+  import LinkBadges from "#lib/editor/LinkBadges.svelte";
   import Toolbar from "#lib/editor/Toolbar.svelte";
   import ViewControls from "#lib/editor/ViewControls.svelte";
   import Paper from "#lib/editor/Paper.svelte";
@@ -241,6 +242,7 @@
       />
     {/each}
   </svg>
+  <LinkBadges />
   <TextEditorOverlay />
   <MathEditor />
   <ToolCursor visible={cursorVisible && !collabManager.isViewOnlyTab(tabManager.tab)} x={cursorX} y={cursorY} />

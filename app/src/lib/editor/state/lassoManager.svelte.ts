@@ -209,6 +209,16 @@ export class LassoManager {
     });
   }
 
+  /**
+   * Selects the blocks with these ids, as a finished lasso does (the tool
+   * must already be the lasso). A link button uses it for "Select ink".
+   */
+  selectBlocks(ids: string[]) {
+    this.points = [];
+    this.selection = selectionFromIds(ids) ?? undefined;
+    this.isSelecting = !this.selection;
+  }
+
   deleteSelection() {
     tabManager.transact("Delete", () => {
       const ids = this.selectedIds;

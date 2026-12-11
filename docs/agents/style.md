@@ -156,6 +156,20 @@ closes. Grading goes through the same `markEdited` path as any note edit.
 or finger). It is the place for secondary and destructive actions; give a
 visible button (⋯) as well where an item has several.
 
+**Link button** (`editor/LinkBadges.svelte`): one per link group, just outside
+the group's top-left corner of ink, in the canvas element with `data-ui="true"`
+so the canvas ignores presses on it. The 36 px hit area (`w-9 h-9 grid
+place-items-center rounded-lg`) holds a 28 px chip (`w-7 h-7 rounded-lg bg-base-1/80
+backdrop-blur-md border border-content-1/10 shadow`) with `IconLink` at 16 px
+in `text-primary`. It keeps its size at any zoom; only its place follows the
+page (`linkBadges.ts`). A tap or press follows the link. A long press or right
+click opens the menu (`use:contextMenu`). While a pen or mouse draws, and for
+1.2 s after, the button is faded and `inert` (`opacity-30 pointer-events-none`),
+as the page rail is. It is hidden while the text or formula editor is open.
+Hover or keyboard focus (`:focus-visible`) draws a faint dashed outline of the
+group's bounds, which does not take input. Use this for a control that marks
+something on the page and must not take a stroke.
+
 **Tooltip**: `Tooltip.svelte` (mounted once in `AppShell.svelte`) intercepts
 native `title` attributes on mouse/pen hover and keyboard `:focus-visible`
 (ignored on touch), restoring `title` on leave. Styled as a floating pill

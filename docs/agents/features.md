@@ -174,7 +174,15 @@ share `link.id` and form one group. `editor/links.ts` (tested) has the pure
 parts: `linkGroups` reads the visible content layers and caches the linked
 blocks per `blocks` array, with the bounds read each time (a text box's
 bounds change when its font loads), and `resolveLink` decides where a link
-leads. The on-page badges and the Links panel are not built yet.
+leads. The on-page link buttons (`editor/LinkBadges.svelte`, mounted in the
+editor route) sit just outside each group's top-left corner at a constant
+screen size; `editor/linkBadges.ts` (tested) holds their placement, culling,
+inert and hidden modes and menu choices. A tap follows the link. A long
+press or right click opens Open, Change link…, Select ink and Remove link
+(Open only in a view-only tab). Change link and Select ink select the group's
+ink with the lasso (`lassoManager.selectBlocks`). Hover or keyboard focus
+outlines the group. The buttons are not drawn in the presenter, thumbnails or
+exports, which do not mount the editor route. The Links panel is not built yet.
 
 A link to this note has no `note`, so a duplicate, a saved or embedded copy
 of the note still points into the copy it lives in. A link to another note
