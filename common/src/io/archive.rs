@@ -663,10 +663,17 @@ impl<R: Read + Seek> Rnpf<R> {
     }
 
     /// What search sees of the note: the `text` entry, or for a file saved
-    /// before it existed, the same built from its data.
+    /// before it existed, the same built from its data. An entry written
+    /// before links were indexed is rebuilt from the data too, since it cannot
+    /// say what the note links to. If the data cannot be read, the old entry
+    /// is still used, so the note stays searchable.
     pub fn get_text(&self) -> Result<NoteText, RnpfError> {
-        match self.read_optional_data(TEXT, MAX_SMALL_ENTRY_BYTES)? {
-            Some(text) => Ok(text),
+        match self.read_optional_data::<NoteText>(TEXT, MAX_SMALL_ENTRY_BYTES)? {
+            Some(text) if text.pages.iter().all(|p| p.links.is_some()) => Ok(text),
+            Some(stale) => Ok(self
+                .get_data()
+                .map(|data| NoteText::from_content(&data))
+                .unwrap_or(stale)),
             None => Ok(NoteText::from_content(&self.get_data()?)),
         }
     }
@@ -1241,6 +1248,121 @@ mod tests {
         Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
         let text = Rnpf::new(&path).unwrap().get_text().unwrap();
         assert_eq!(text.pages[0].text, "Typed words\nPDF words");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn link_block(id: &str, link: Option<crate::structs::data::BlockLink>) -> Block {
+        use crate::structs::data::TextBlock;
+        Block::Text(TextBlock {
+            id: id.into(),
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            text: "words".into(),
+            font_size: 16.0,
+            color: "#000".into(),
+            rotation: None,
+            font_family: None,
+            align: None,
+            runs: None,
+            link,
+        })
+    }
+
+    fn link_to(note: Option<&str>, page: Option<&str>) -> crate::structs::data::BlockLink {
+        crate::structs::data::BlockLink {
+            id: "g".into(),
+            note: note.map(Into::into),
+            page: page.map(Into::into),
+            label: "Label".into(),
+        }
+    }
+
+    /// The text entry says where each page links, each target once. A link's
+    /// label is not searched.
+    #[test]
+    fn the_text_entry_lists_where_each_page_links() {
+        use crate::io::search::LinkRef;
+        let dir = std::env::temp_dir().join(format!("rnpf-links-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("n.rnpf");
+        let mut note = NoteData::default();
+        let blocks = &mut note.content.pages[0].layers.last_mut().unwrap().blocks;
+        blocks.push(link_block("t1", Some(link_to(Some("B"), None))));
+        blocks.push(link_block("t2", Some(link_to(Some("B"), None))));
+        blocks.push(link_block("t3", Some(link_to(None, Some("p9")))));
+        blocks.push(link_block("t4", None));
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let text = Rnpf::new(&path).unwrap().get_text().unwrap();
+        assert_eq!(
+            text.pages[0].links,
+            Some(vec![
+                LinkRef { note: Some("B".into()), page: None },
+                LinkRef { note: None, page: Some("p9".into()) },
+            ])
+        );
+        assert_eq!(text.pages[0].text, "words\nwords\nwords\nwords");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Copies the archive at `from` to `to`, with the entry `name` replaced by
+    /// `bytes` and the entries under `skip` left out.
+    fn rewrite_archive(from: &Path, to: &Path, name: &str, bytes: &[u8], skip: Option<&str>) {
+        let mut src = ZipArchive::new(File::open(from).unwrap()).unwrap();
+        let mut out = ZipWriter::new(File::create(to).unwrap());
+        for i in 0..src.len() {
+            let entry = src.by_index_raw(i).unwrap();
+            let entry_name = entry.name().unwrap().to_string();
+            if entry_name == name || skip.is_some_and(|s| entry_name.starts_with(s)) {
+                continue;
+            }
+            out.raw_copy_file(entry).unwrap();
+        }
+        out.start_file(name, SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut out, bytes).unwrap();
+        out.finish().unwrap();
+    }
+
+    /// A text entry from before links were indexed cannot say where the pages
+    /// link, so it is rebuilt from the pages. If the pages cannot be read, the
+    /// old entry still searches the note.
+    #[test]
+    fn an_old_text_entry_is_rebuilt_with_the_links_of_its_pages() {
+        use crate::io::search::{LinkRef, NoteText, PageText};
+        let dir = std::env::temp_dir().join(format!("rnpf-old-text-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("n.rnpf");
+        let mut note = NoteData::default();
+        let page_id = note.content.pages[0].id.clone();
+        note.content.pages[0].layers.last_mut().unwrap().blocks.push(link_block("t1", Some(link_to(Some("B"), None))));
+        Rnpf::create_from_data(&path, &note, None, AssetSources::NONE).unwrap();
+
+        let old = NoteText {
+            pages: vec![PageText {
+                id: page_id,
+                name: "Page 1".into(),
+                section: None,
+                text: "words".into(),
+                links: None,
+            }],
+        };
+        let old_bytes = serde_json::to_vec(&old).unwrap();
+        let rebuilt = dir.join("rebuilt.rnpf");
+        rewrite_archive(&path, &rebuilt, TEXT, &old_bytes, None);
+        let text = Rnpf::new(&rebuilt).unwrap().get_text().unwrap();
+        assert_eq!(
+            text.pages[0].links,
+            Some(vec![LinkRef { note: Some("B".into()), page: None }])
+        );
+        assert_eq!(text.pages[0].text, "words");
+
+        // The same note with its pages gone: the old entry is still searched.
+        let damaged = dir.join("damaged.rnpf");
+        rewrite_archive(&path, &damaged, TEXT, &old_bytes, Some("pages/"));
+        let text = Rnpf::new(&damaged).unwrap().get_text().unwrap();
+        assert_eq!(text.pages[0].text, "words");
+        assert_eq!(text.pages[0].links, None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

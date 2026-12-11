@@ -43,6 +43,7 @@ export const platform = {
     pluginsChanged: (cb) => events.pluginsChanged(getCurrentWebviewWindow()).listen(() => cb()),
     pluginInstalled: (cb) => events.pluginInstalled(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
     presentEnded: (cb) => events.presentEnded(getCurrentWebviewWindow()).listen(() => cb()),
+    goToPage: (cb) => events.goToPage(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
   },
 
   channel: {

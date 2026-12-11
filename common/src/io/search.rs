@@ -4,10 +4,22 @@
 //! only that (and `meta`), never the strokes; files from before it existed
 //! are read from their data instead.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::structs::data::{Block, Content, Meta, Page};
+
+/// Where a link on a page points, as `BlockLink` gives it. An absent `note`
+/// is the page's own note.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub struct LinkRef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
 
 /// What search sees of one page.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -20,6 +32,12 @@ pub struct PageText {
     /// text, one per line.
     #[serde(default)]
     pub text: String,
+    /// The targets of the page's links, each once, in the order they first
+    /// appear. `None` only in a text entry written before links were indexed:
+    /// such an entry cannot say what the page links to, so it is not trusted
+    /// (see `Rnpf::get_text` and the incremental save).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<LinkRef>>,
 }
 
 /// What search sees of one note: its pages, in order.
@@ -33,8 +51,19 @@ impl PageText {
     /// so the note's `text` entry is just these, in page order.
     pub fn from_page(page: &Page) -> Self {
         let mut lines: Vec<&str> = Vec::new();
+        let mut links: Vec<LinkRef> = Vec::new();
+        let mut seen: HashSet<LinkRef> = HashSet::new();
         for layer in &page.layers {
             for block in &layer.blocks {
+                if let Some(link) = block.link() {
+                    let target = LinkRef {
+                        note: link.note.clone(),
+                        page: link.page.clone(),
+                    };
+                    if seen.insert(target.clone()) {
+                        links.push(target);
+                    }
+                }
                 match block {
                     Block::Text(t) => lines.push(&t.text),
                     // A formula is searched by its source, so "frac" finds it.
@@ -51,6 +80,7 @@ impl PageText {
             name: page.name.clone(),
             section: page.section.as_ref().map(|s| s.name.clone()),
             text: lines.join("\n"),
+            links: Some(links),
         }
     }
 }
@@ -226,6 +256,7 @@ mod tests {
                     name: name.to_string(),
                     section: None,
                     text: text.to_string(),
+                    links: Some(Vec::new()),
                 })
                 .collect(),
         };
@@ -308,10 +339,66 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&NoteText::from_content(&content)).unwrap(),
             concat!(
-                r#"{"pages":[{"id":"p1","name":"Page 1","section":"Week","text":"First\nSecond\nPDF"},"#,
-                r#"{"id":"p2","name":"Page 2","text":""}]}"#
+                r#"{"pages":[{"id":"p1","name":"Page 1","section":"Week","text":"First\nSecond\nPDF","links":[]},"#,
+                r#"{"id":"p2","name":"Page 2","text":"","links":[]}]}"#
             )
         );
+    }
+
+    /// A page lists each link target once, in order of first appearance, across
+    /// all its layers. The link's label is not searched text.
+    #[test]
+    fn from_page_lists_each_link_target_once_in_order() {
+        use crate::structs::data::{BlockLink, Layer, TextBlock};
+        let link = |note: Option<&str>, page: Option<&str>| BlockLink {
+            id: "g".into(),
+            note: note.map(Into::into),
+            page: page.map(Into::into),
+            label: "Shown only when the target is gone".into(),
+        };
+        let text_block = |id: &str, link: Option<BlockLink>| {
+            Block::Text(TextBlock {
+                id: id.into(),
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                text: "typed".into(),
+                font_size: 12.0,
+                color: "#000000".into(),
+                rotation: None,
+                font_family: None,
+                align: None,
+                runs: None,
+                link,
+            })
+        };
+        let page = Page {
+            id: "p1".into(),
+            name: "Page 1".into(),
+            layers: vec![
+                Layer { blocks: vec![text_block("a", Some(link(None, Some("p2"))))], ..Layer::default() },
+                Layer {
+                    blocks: vec![
+                        text_block("b", Some(link(Some("other"), None))),
+                        text_block("c", Some(link(None, Some("p2")))),
+                        text_block("d", None),
+                    ],
+                    ..Layer::default()
+                },
+            ],
+            ..Page::default()
+        };
+
+        let got = PageText::from_page(&page);
+        assert_eq!(
+            got.links,
+            Some(vec![
+                LinkRef { note: None, page: Some("p2".into()) },
+                LinkRef { note: Some("other".into()), page: None },
+            ])
+        );
+        assert_eq!(got.text, "typed\ntyped\ntyped\ntyped");
+        assert!(!got.text.contains("Shown only"));
     }
 
     /// A formula's source is one search line, in block order among the text.

@@ -29,6 +29,14 @@ pub enum LinkLifecyclePayload {
     OwnerChanged { note_id: String, owner: String },
 }
 
+/// A file a window holds open. The owner compares its tab paths exactly, so
+/// `path` is the spelling the owner registered, whatever spelling a lookup used.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenFile {
+    pub label: String,
+    pub path: String,
+}
+
 #[derive(Clone, Debug)]
 struct NoteGroup {
     owner: String,
@@ -53,8 +61,8 @@ pub struct WindowRegistry {
 
 #[derive(Default)]
 struct RegistryInner {
-    /// File path -> window label holding that notebook open (the owner).
-    open_files: HashMap<String, String>,
+    /// Canonical file path -> the window holding that notebook open (the owner).
+    open_files: HashMap<String, OpenFile>,
     /// Label of the last focused non-audience window.
     last_focused: Option<String>,
     /// Paths to open once a newly created window calls `ready()`.
@@ -105,7 +113,11 @@ impl WindowRegistry {
         }
         let key = normalize_path(path);
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        s.open_files.insert(key, label.to_string());
+        let file = OpenFile {
+            label: label.to_string(),
+            path: path.to_string(),
+        };
+        s.open_files.insert(key, file);
     }
 
     pub fn unregister_file(&self, label: &str, path: &str) {
@@ -114,12 +126,12 @@ impl WindowRegistry {
         }
         let key = normalize_path(path);
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if s.open_files.get(&key).map(|l| l.as_str()) == Some(label) {
+        if s.open_files.get(&key).is_some_and(|f| f.label == label) {
             s.open_files.remove(&key);
         }
     }
 
-    pub fn owner_of(&self, path: &str) -> Option<String> {
+    pub fn owner_of(&self, path: &str) -> Option<OpenFile> {
         if path.is_empty() {
             return None;
         }
@@ -204,7 +216,11 @@ impl WindowRegistry {
                     group.owner = new_owner.clone();
                     if let Some(ref p) = path {
                         let key = normalize_path(p);
-                        s.open_files.insert(key, new_owner.clone());
+                        let file = OpenFile {
+                            label: new_owner.clone(),
+                            path: p.clone(),
+                        };
+                        s.open_files.insert(key, file);
                     }
                     events.push((
                         new_owner.clone(),
@@ -250,7 +266,7 @@ impl WindowRegistry {
     pub fn on_window_destroyed(&self, app: &AppHandle, label: &str) {
         let affected_notes: Vec<String> = {
             let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            s.open_files.retain(|_, v| v != label);
+            s.open_files.retain(|_, v| v.label != label);
             s.pending.remove(label);
             s.pending_linked.remove(label);
             if s.last_focused.as_deref() == Some(label) {
@@ -334,20 +350,53 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
     Ok(label)
 }
 
-/// Focuses the window currently holding `path` open, if it exists and is not `except_label`.
-pub fn focus_owner(app: &AppHandle, path: &str, except_label: Option<&str>) -> bool {
-    let Some(owner) = app.state::<WindowRegistry>().owner_of(path) else {
-        return false;
-    };
-    if except_label == Some(owner.as_str()) {
-        return false;
+/// Focuses the window currently holding `path` open, if it exists and is not
+/// `except_label`. Returns that window's file, as its owner registered it.
+pub fn focus_owner(app: &AppHandle, path: &str, except_label: Option<&str>) -> Option<OpenFile> {
+    let owner = app.state::<WindowRegistry>().owner_of(path)?;
+    if except_label == Some(owner.label.as_str()) {
+        return None;
     }
-    if let Some(win) = app.get_webview_window(&owner) {
+    if let Some(win) = app.get_webview_window(&owner.label) {
         let _ = win.unminimize();
         let _ = win.set_focus();
-        true
+        Some(owner)
     } else {
-        app.state::<WindowRegistry>().on_window_destroyed(app, &owner);
-        false
+        app.state::<WindowRegistry>().on_window_destroyed(app, &owner.label);
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file registered under one spelling is found under another, and the
+    /// owner's spelling comes back, so the owner's exact path match still works.
+    #[test]
+    fn a_lookup_by_another_spelling_returns_the_registered_one() {
+        let dir = std::env::temp_dir().join(format!("rn-windows-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.rnpf");
+        std::fs::write(&file, b"x").unwrap();
+        let registered = format!("{}/./note.rnpf", dir.to_string_lossy());
+        let lookup = file.to_string_lossy().into_owned();
+        assert_ne!(registered, lookup);
+
+        let reg = WindowRegistry::default();
+        reg.register_file("win-1", &registered);
+        assert_eq!(
+            reg.owner_of(&lookup),
+            Some(OpenFile { label: "win-1".into(), path: registered.clone() })
+        );
+        assert_eq!(reg.owner_of(&registered).map(|f| f.path), Some(registered.clone()));
+
+        // Only the owner can give the file up.
+        reg.unregister_file("win-2", &lookup);
+        assert!(reg.owner_of(&lookup).is_some());
+        reg.unregister_file("win-1", &lookup);
+        assert!(reg.owner_of(&lookup).is_none());
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

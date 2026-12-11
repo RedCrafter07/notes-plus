@@ -393,3 +393,18 @@ pub async fn search_notes(app: tauri::AppHandle, query: String) -> Vec<common::i
         .await
         .unwrap_or_default()
 }
+
+/// The pages of the other notes, and of this one, that link to the note
+/// `note_id`. At most 200; see `common::io::links`. Only saved notes count.
+#[tauri::command]
+#[specta::specta]
+pub async fn note_backlinks(app: tauri::AppHandle, note_id: String) -> Vec<common::io::links::Backlink> {
+    let Some(dir) = notebooks_dir(&app) else {
+        return vec![];
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::search::SearchCache>().backlinks(&dir, &note_id, 200)
+    })
+    .await
+    .unwrap_or_default()
+}

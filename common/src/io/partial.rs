@@ -359,7 +359,8 @@ fn read_text(old: &Rnpf) -> Result<Option<NoteText>, NeedsFull> {
 }
 
 /// The old `text` entry by page id, if it has one entry per page of the
-/// manifest, in the same order. Otherwise none of it is used.
+/// manifest, in the same order. Otherwise none of it is used. An entry from
+/// before links were indexed is left out too, so its page is parsed.
 fn aligned_text(text: Option<NoteText>, manifest: &Manifest) -> HashMap<String, PageText> {
     let Some(text) = text else {
         return HashMap::new();
@@ -373,7 +374,11 @@ fn aligned_text(text: Option<NoteText>, manifest: &Manifest) -> HashMap<String, 
     if !lines_up {
         return HashMap::new();
     }
-    text.pages.into_iter().map(|t| (t.id.clone(), t)).collect()
+    text.pages
+        .into_iter()
+        .filter(|t| t.links.is_some())
+        .map(|t| (t.id.clone(), t))
+        .collect()
 }
 
 /// An unchanged page's entry, read through the zip reader so its CRC is
@@ -1390,12 +1395,14 @@ mod tests {
                     name: "Page p0".into(),
                     section: None,
                     text: "from the text entry".into(),
+                    links: Some(Vec::new()),
                 },
                 PageText {
                     id: "p1".into(),
                     name: "Page p1".into(),
                     section: None,
                     text: "second".into(),
+                    links: Some(Vec::new()),
                 },
             ],
         };
@@ -1425,6 +1432,67 @@ mod tests {
             text.pages[2].text, "new",
             "a changed page's text is its content"
         );
+    }
+
+    /// A text entry from before links were indexed says nothing about its
+    /// pages' links. An unchanged page is then parsed again, so its link is
+    /// indexed in the new entry.
+    #[test]
+    fn an_old_text_entry_without_links_is_not_trusted_for_its_pages() {
+        let dir = TempDir::new();
+        let path = dir.path("note.rnpf");
+        let mut linked = text_block("t0", "from the page");
+        if let Block::Text(t) = &mut linked {
+            t.link = Some(BlockLink {
+                id: "g".into(),
+                note: None,
+                page: Some("p1".into()),
+                label: "Page two".into(),
+            });
+        }
+        let old_text = NoteText {
+            pages: vec![
+                PageText {
+                    id: "p0".into(),
+                    name: "Page p0".into(),
+                    section: None,
+                    text: "stale".into(),
+                    links: None,
+                },
+                PageText {
+                    id: "p1".into(),
+                    name: "Page p1".into(),
+                    section: None,
+                    text: "second".into(),
+                    links: Some(Vec::new()),
+                },
+            ],
+        };
+        v11_by_hand(
+            &path,
+            &[page("p0", vec![linked]), page("p1", vec![])],
+            Some(serde_json::to_vec(&old_text).unwrap()),
+            &[],
+        );
+
+        let outcome = Rnpf::save_pages(
+            &path,
+            &save(&["p0", "p1", "p2"], vec![page("p2", vec![])], "r0"),
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "{outcome:?}");
+
+        let text = Rnpf::new(&path).unwrap().get_text().unwrap();
+        assert_eq!(text.pages[0].text, "from the page");
+        assert_eq!(
+            text.pages[0].links,
+            Some(vec![crate::io::search::LinkRef {
+                note: None,
+                page: Some("p1".into()),
+            }])
+        );
+        assert_eq!(text.pages[1].links, Some(Vec::new()));
     }
 
     #[test]
@@ -1489,8 +1557,8 @@ mod tests {
         );
         let repeated = NoteText {
             pages: vec![
-                PageText { id: "p0".into(), name: "Page p0".into(), section: None, text: "stale".into() },
-                PageText { id: "p0".into(), name: "Page p0".into(), section: None, text: "stale again".into() },
+                PageText { id: "p0".into(), name: "Page p0".into(), section: None, text: "stale".into(), links: Some(Vec::new()) },
+                PageText { id: "p0".into(), name: "Page p0".into(), section: None, text: "stale again".into(), links: Some(Vec::new()) },
             ],
         };
         v11_by_hand(&path, &[p0.clone(), p1.clone()], Some(serde_json::to_vec(&repeated).unwrap()), &[]);

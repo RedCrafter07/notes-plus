@@ -1,7 +1,12 @@
 use std::path::PathBuf;
 use tauri::{Emitter, Manager};
+use tauri_specta::Event;
 
-use crate::{commands, windows};
+use crate::{
+    commands, events,
+    structs::{AppError, ResultExt},
+    windows,
+};
 
 /// Closes the calling window; exits the app if it was the last editor window.
 #[tauri::command]
@@ -74,7 +79,7 @@ pub async fn open_in_new_window(
 ) -> bool {
     if let Some(ref p) = path
         && !p.is_empty()
-        && windows::focus_owner(&app, p, Some(window.label()))
+        && windows::focus_owner(&app, p, Some(window.label())).is_some()
     {
         return true;
     }
@@ -138,12 +143,29 @@ pub fn unregister_open_file(app: tauri::AppHandle, window: tauri::WebviewWindow,
 }
 
 /// If `path` is open in another window, focuses that window and returns `true`.
+/// With a `page_id`, that window also shows the page (a followed link). The
+/// owner is the window that registered the file, which it does only once its
+/// listeners are attached, so the event cannot reach a window still starting.
 #[tauri::command]
 #[specta::specta]
 pub fn focus_file_window(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     path: String,
+    page_id: Option<String>,
 ) -> bool {
-    windows::focus_owner(&app, &path, Some(window.label()))
+    let Some(owner) = windows::focus_owner(&app, &path, Some(window.label())) else {
+        return false;
+    };
+    if let Some(page_id) = page_id {
+        // The owner matches its tab by the path it registered, so send that spelling.
+        events::GoToPage {
+            path: owner.path,
+            page_id,
+        }
+        .emit_to(&app, owner.label.as_str())
+        .map_err(AppError::from)
+        .unwrap_or_display(());
+    }
+    true
 }

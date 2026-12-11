@@ -69,10 +69,33 @@ export async function openAtPage(path: string, page?: number | null) {
   const open = tabManager.tabs.findIndex((t) => t.path === path);
   if (open !== -1) switchTab(open);
   else {
-    if (await commands.focusFileWindow(path)) return;
+    if (await commands.focusFileWindow(path, null)) return;
     openNotes(await commands.openNotes([path]));
   }
   if (page != null && tabManager.tab?.path === path) contentManager.currentPage = page;
+}
+
+/**
+ * Makes the page with id `pageId` current in the active tab. False if the note
+ * has no such page (it was deleted, or the note is another one).
+ */
+function showPageById(pageId: string): boolean {
+  const index = (tabManager.tab?.note.content.pages ?? []).findIndex((p) => p.id === pageId);
+  if (index === -1) return false;
+  contentManager.currentPage = index;
+  return true;
+}
+
+/**
+ * Shows page `pageId` of the notebook open at `path` in this window. Another
+ * window sends this when a link to that page is followed; a window that does
+ * not have the file open ignores it.
+ */
+export function goToPage(path: string, pageId: string) {
+  const open = tabManager.tabs.findIndex((t) => t.path === path);
+  if (open === -1) return;
+  switchTab(open);
+  showPageById(pageId);
 }
 
 /** Opens the notebook referenced by a jot note and jumps to its `page_id` (falling back to `page_number`). */
@@ -83,18 +106,14 @@ export async function openJotRef(ref: JotPageRef) {
   if (open !== -1) {
     switchTab(open);
   } else if (ref.path) {
-    if (await commands.focusFileWindow(ref.path)) return;
+    if (await commands.focusFileWindow(ref.path, ref.page_id)) return;
     openNotes(await commands.openNotes([ref.path]));
   } else {
     return;
   }
-  const tab = tabManager.tab;
-  if (!tab) return;
-  const pages = tab.note.content.pages;
-  const byId = pages.findIndex((p) => p.id === ref.page_id);
-  if (byId !== -1) {
-    contentManager.currentPage = byId;
-  } else if (pages.length > 0) {
+  if (showPageById(ref.page_id)) return;
+  const pages = tabManager.tab?.note.content.pages ?? [];
+  if (pages.length > 0) {
     contentManager.currentPage = Math.max(0, Math.min(pages.length - 1, ref.page_number - 1));
   }
 }

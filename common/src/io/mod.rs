@@ -3,6 +3,7 @@ pub mod atomic;
 pub mod index;
 pub mod ink;
 pub mod legacy;
+pub mod links;
 pub mod manifest;
 pub mod migrate;
 pub mod organize_index;

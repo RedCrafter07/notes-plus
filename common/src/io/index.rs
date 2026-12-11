@@ -27,6 +27,9 @@ pub enum IndexError {
 #[serde_as]
 #[derive(specta::Type, Clone, Debug, Deserialize, Serialize)]
 pub struct File {
+    /// The note's `Meta.id`, which links point at; empty if the note has none.
+    #[serde(default)]
+    pub id: String,
     pub title: String,
     pub folder: Option<String>,
     pub path: String,
@@ -188,6 +191,7 @@ pub fn index_file(path: &Path) -> Result<File, IndexError> {
     };
 
     Ok(File {
+        id: meta.id,
         path: path_str,
         title: meta.title,
         folder: meta.folder,
@@ -245,6 +249,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("lecture.rnpf");
         let mut note = crate::structs::data::NoteData::default();
+        note.meta.id = "lecture-id".into();
         note.meta.title = "Lecture".into();
         note.content.pages[0].background_text = Some("words on the page".into());
         let png = "data:image/png;base64,aGk=";
@@ -252,6 +257,7 @@ mod tests {
         Rnpf::create_from_data(&path, &note, Some(png), no_assets).unwrap();
 
         let file = index_file(&path).unwrap();
+        assert_eq!(file.id, "lecture-id");
         assert_eq!(file.title, "Lecture");
         assert_eq!(file.preview.as_deref(), Some(png));
         let text = Rnpf::new(&path).unwrap().get_text().unwrap();
@@ -276,6 +282,15 @@ mod tests {
         assert!(matches!(err, RnpfError::DamagedPages(_)), "{err}");
 
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A `File` handed in without an id still loads.
+    #[test]
+    fn a_file_stored_without_an_id_still_loads() {
+        let stored = r#"{"title":"Old","folder":null,"path":"/n/old.rnpf","created_at":"1","edited_at":"2","preview":null,"tags":[]}"#;
+        let file: File = serde_json::from_str(stored).unwrap();
+        assert_eq!(file.id, "");
+        assert_eq!(file.title, "Old");
     }
 
     #[test]

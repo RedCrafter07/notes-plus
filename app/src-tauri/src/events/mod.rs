@@ -13,6 +13,14 @@ pub struct Open(pub OpenData);
 #[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]
 pub struct SettingsUpdate(pub Settings);
 
+/// Another window followed a link to a page of `path`, which this window has
+/// open: show that page. Sent only to the window that has the file open.
+#[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]
+pub struct GoToPage {
+    pub path: String,
+    pub page_id: String,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]
 pub struct DialogEvent(pub DialogData);
 

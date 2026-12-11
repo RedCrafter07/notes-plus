@@ -65,7 +65,7 @@ pub async fn open_notes_dialog(app: tauri::AppHandle, window: tauri::WebviewWind
                     continue;
                 }
                 let p_str = p.to_string_lossy();
-                if crate::windows::focus_owner(&app, &p_str, Some(&label)) {
+                if crate::windows::focus_owner(&app, &p_str, Some(&label)).is_some() {
                     continue;
                 }
                 notes.push(PathBuf::from(p));
@@ -129,7 +129,7 @@ pub fn open_and_emit_to(app: &AppHandle, target_label: &str, paths: &[PathBuf]) 
         let mut to_open = Vec::new();
         for p in paths {
             let p_str = p.to_string_lossy();
-            if crate::windows::focus_owner(&app, &p_str, Some(&target)) {
+            if crate::windows::focus_owner(&app, &p_str, Some(&target)).is_some() {
                 continue;
             }
             to_open.push(p);

@@ -45,7 +45,7 @@ export const opening = new SvelteSet<string>();
 export async function openNotebook(file: File, opts?: { promptExternal?: boolean }) {
   // A second tap while a big note loads would open it twice.
   if (opening.has(file.path)) return;
-  if (await commands.focusFileWindow(file.path)) return;
+  if (await commands.focusFileWindow(file.path, null)) return;
   opening.add(file.path);
   try {
     const { openNotes } = await import("#lib/util/notes.svelte.ts");

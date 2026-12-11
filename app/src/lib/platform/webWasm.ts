@@ -4,8 +4,10 @@
 
 export interface CommonWasm {
   classify_rnpf_error(path: string, bytes: Uint8Array): string | undefined;
+  backlinks_json(entries_json: string, note_id: string, limit: number): string;
   defaults_json(): string;
   inspect_rnpf(bytes: Uint8Array): string;
+  inspect_rnpf_meta(bytes: Uint8Array): string;
   new_note_json(): string;
   normalize_folder(folder: string): string;
   normalize_tags_json(tags_json: string): string;

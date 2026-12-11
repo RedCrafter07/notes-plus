@@ -345,6 +345,56 @@ describe.skipIf(!hasWasmBuild)("createWebBackend (real common-wasm)", () => {
     expect(urls.live.size).toBe(0);
   });
 
+  it("lists the pages that link to a note, as the desktop does", async () => {
+    const wasm = await loadTestWasm();
+    const store = new MemoryBlobStore();
+    const backend = createWebBackend({
+      store,
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const textWithLink = (id: string, link: { id: string; note: string | null; page: string | null; label: string }) => ({
+      type: "Text" as const,
+      id,
+      x: 0,
+      y: 0,
+      width: 100,
+      text: "typed words",
+      font_size: 16,
+      color: "#000000",
+      link,
+    });
+
+    const target = await backend.commands.newNote();
+    target.meta.title = "Lecture";
+    const targetPage = target.content.pages[0].id;
+    const targetPath = await backend.commands.saveNoteToStorage(crypto.randomUUID(), target, null);
+
+    const source = await backend.commands.newNote();
+    source.meta.title = "Summary";
+    const sourcePage = source.content.pages[0].id;
+    source.content.pages[0].layers[1].blocks.push(
+      textWithLink("t1", { id: "g1", note: target.meta.id, page: targetPage, label: "Lecture" }),
+      textWithLink("t2", { id: "g2", note: target.meta.id, page: null, label: "Lecture" }),
+      // A link with no note id points at the note it is in.
+      textWithLink("t3", { id: "g3", note: null, page: null, label: "This note" }),
+    );
+    const sourcePath = await backend.commands.saveNoteToStorage(crypto.randomUUID(), source, null);
+    expect(targetPath).not.toBeNull();
+
+    const rows = await backend.commands.noteBacklinks(target.meta.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.path === sourcePath && r.note_id === source.meta.id)).toBe(true);
+    expect(rows.every((r) => r.title === "Summary" && r.page_id === sourcePage)).toBe(true);
+    expect(rows.map((r) => r.target_page)).toEqual(expect.arrayContaining([targetPage, null]));
+
+    // Its own link is a backlink of the source, and nothing else points there.
+    const own = await backend.commands.noteBacklinks(source.meta.id);
+    expect(own).toHaveLength(1);
+    expect(own[0].path).toBe(sourcePath);
+    expect(await backend.commands.noteBacklinks("no-such-note")).toEqual([]);
+  });
+
   it("offloads notes to a File System Access directory and handles reload permissions", async () => {
     const wasm = await loadTestWasm();
     const baseStore = new MemoryBlobStore();

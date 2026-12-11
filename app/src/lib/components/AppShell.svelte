@@ -21,7 +21,7 @@
   import Tooltip from "./Tooltip.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import { closeWindow, tabManager } from "#lib/state/tabManager.svelte.ts";
-  import { openNotes } from "#lib/util/notes.svelte.ts";
+  import { goToPage, openNotes } from "#lib/util/notes.svelte.ts";
   import Popups from "#lib/components/Popups.svelte";
   import NotificationCenter from "#lib/components/NotificationCenter.svelte";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -132,6 +132,8 @@
     // windows (`emit_to`), so a file dropped on one would open in every one.
     const listeners = listenAll(
       events.open((payload) => openNote(payload)),
+      // Registered before ready(): a window only owns a file once it has opened one.
+      events.goToPage((payload) => goToPage(payload.path, payload.page_id)),
       events.droppedFiles((payload) => handleDroppedFiles(payload)),
       events.pluginInstalled((payload) => announcePluginInstall(payload)),
       events.settingsUpdate((payload) => {

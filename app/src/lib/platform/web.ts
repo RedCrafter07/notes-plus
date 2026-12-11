@@ -1,4 +1,5 @@
 import type {
+  Backlink,
   Defaults,
   DialogData,
   DroppedFile,
@@ -48,9 +49,13 @@ interface ParsedNotePayload {
   assets: Record<string, string>;
 }
 
-interface InspectedNotePayload {
+/** What `inspect_rnpf_meta` returns: a listing reads this and never the `text` entry. */
+interface NoteMetaPayload {
   meta: Meta;
   preview: string | null;
+}
+
+interface InspectedNotePayload extends NoteMetaPayload {
   text: unknown;
 }
 
@@ -319,6 +324,28 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       });
     }
     return resolvingStore;
+  }
+
+  /**
+   * Every saved note as `{ path, meta, text }`, the JSON the wasm search and
+   * backlink functions read. Like the desktop's search cache, the text comes
+   * from the note's own `text` entry.
+   */
+  async function indexedNotesJson(store: BlobStore, wasm: CommonWasm): Promise<string> {
+    const paths = await store.listNotePaths();
+    const entries: Array<{ path: string; meta: Meta; text: unknown }> = [];
+    for (const path of paths) {
+      try {
+        const bytes = await store.getNote(path);
+        if (!bytes) continue;
+        const inspected = JSON.parse(wasm.inspect_rnpf(bytes)) as InspectedNotePayload;
+        entries.push({ path, meta: inspected.meta, text: inspected.text });
+      } catch (err) {
+        if (isPermissionError(err)) throw err;
+        // Skip damaged or unreadable notes.
+      }
+    }
+    return JSON.stringify(entries);
   }
 
   async function requireReadyStore(action: string): Promise<BlobStore | null> {
@@ -607,9 +634,10 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
           continue;
         }
         try {
-          const inspected = JSON.parse(wasm.inspect_rnpf(bytes)) as InspectedNotePayload;
+          const inspected = JSON.parse(wasm.inspect_rnpf_meta(bytes)) as NoteMetaPayload;
           out.push({
             file: {
+              id: inspected.meta.id,
               title: inspected.meta.title,
               folder: inspected.meta.folder,
               path,
@@ -798,8 +826,9 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
           }
           if (!bytes) continue;
           try {
-            const inspected = JSON.parse(wasm.inspect_rnpf(bytes)) as InspectedNotePayload;
+            const inspected = JSON.parse(wasm.inspect_rnpf_meta(bytes)) as NoteMetaPayload;
             files.push({
+              id: inspected.meta.id,
               title: inspected.meta.title,
               folder: inspected.meta.folder,
               path,
@@ -961,7 +990,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
           try {
             const bytes = await store.getNote(path);
             if (!bytes) continue;
-            const inspected = JSON.parse(wasm.inspect_rnpf(bytes)) as InspectedNotePayload;
+            const inspected = JSON.parse(wasm.inspect_rnpf_meta(bytes)) as NoteMetaPayload;
             const folder = inspected.meta.folder;
             if (!folder) continue;
             const nextFolder = rebaseFolderPath(folder, normFrom, normTo);
@@ -999,25 +1028,23 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       if (!query.trim()) return [];
       const res = await resolveActiveStore();
       if (res.kind === "locked") return [];
-      const store = res.store;
       try {
         const wasm = await getWasm();
-        const paths = await store.listNotePaths();
-        const entries: Array<{ path: string; meta: Meta; text: unknown }> = [];
-        for (const path of paths) {
-          try {
-            const bytes = await store.getNote(path);
-            if (!bytes) continue;
-            const inspected = JSON.parse(wasm.inspect_rnpf(bytes)) as InspectedNotePayload;
-            entries.push({ path, meta: inspected.meta, text: inspected.text });
-          } catch (err) {
-            if (isPermissionError(err)) throw err;
-            // Skip damaged or unreadable notes.
-          }
-        }
-        return JSON.parse(
-          wasm.search_notes_json(JSON.stringify(entries), query, 50),
-        ) as SearchHit[];
+        const entries = await indexedNotesJson(res.store, wasm);
+        return JSON.parse(wasm.search_notes_json(entries, query, 50)) as SearchHit[];
+      } catch (err) {
+        handleStoreError(err);
+        return [];
+      }
+    },
+
+    noteBacklinks: async (noteId: string): Promise<Backlink[]> => {
+      const res = await resolveActiveStore();
+      if (res.kind === "locked") return [];
+      try {
+        const wasm = await getWasm();
+        const entries = await indexedNotesJson(res.store, wasm);
+        return JSON.parse(wasm.backlinks_json(entries, noteId, 200)) as Backlink[];
       } catch (err) {
         handleStoreError(err);
         return [];
@@ -1423,6 +1450,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       pluginsChanged: noopUnlisten,
       pluginInstalled: noopUnlisten,
       presentEnded: noopUnlisten,
+      // Only the desktop has several windows to follow a link across.
+      goToPage: noopUnlisten,
     },
 
     channel: {

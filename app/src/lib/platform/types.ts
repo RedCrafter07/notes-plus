@@ -3,6 +3,7 @@ import type {
   DialogData,
   DragDropFileEvent,
   DroppedFiles,
+  GoToPage,
   OpenData,
   PluginInstalled,
   Settings,
@@ -51,6 +52,8 @@ export interface PlatformEvents {
   /** A `.rnpp` the app was given was installed (or failed): see `plugins/installNotice.ts`. */
   pluginInstalled(cb: (payload: PluginInstalled) => void): Promise<Unlisten>;
   presentEnded(cb: () => void): Promise<Unlisten>;
+  /** Another window followed a link to a page of a note open here. Never fired on the web. */
+  goToPage(cb: (payload: GoToPage) => void): Promise<Unlisten>;
 }
 
 /** Inter-window / inter-tab message bus (`linkedNotes`, `jotStore`, `presenter`). */

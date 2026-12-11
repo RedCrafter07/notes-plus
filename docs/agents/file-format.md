@@ -83,12 +83,16 @@ NoteData { meta, content, state }
 ## File format: `.rnpf`
 
 A zip archive (`common/src/io/archive.rs`) containing `version`, `meta`,
-`state`, `text` (what search reads: typed text, a formula's LaTeX source on
-its own line and a PDF page's text; written on every save; absent in older
-files), `assets/index` + `assets/<id>` (raw attachment bytes), an optional
+`state`, `text` (what search and backlinks read: typed text, a formula's LaTeX
+source on its own line and a PDF page's text; written on every save; absent in
+older files), `assets/index` + `assets/<id>` (raw attachment bytes), an optional
 `preview` (PNG of the first page, rewritten on every save, read by the file
 browser; absent in older files, which show an icon), `data` and one
-`pages/<name>` entry per page. Current version is **11**: `data` is a manifest
+`pages/<name>` entry per page. The text entry's per-page `links` are the deduped
+targets of that page's links, as `{ note?, page? }` (`[]` when none). A page's
+`links` is absent only in an entry from before links were indexed: `get_text`
+rebuilds such an entry from the pages, and a partial save parses that page again
+rather than reuse it. Current version is **11**: `data` is a manifest
 (`common/src/io/manifest.rs`), `{ "revision", "pages": [{ "id", "entry",
 "assets", "size" }] }`, listing the pages in note order; each page entry holds
 one `Page` in the stored form below, and its `assets` are what

@@ -6,6 +6,7 @@ use common::{
         archive::{AssetBytes, Rnpf, RnpfError, is_valid_asset_id},
         index::{File, FileProblem, IndexError, normalize_folder as common_normalize_folder},
         legacy,
+        links::{Backlink, backlinks as common_backlinks},
         organize_index::EntryType,
         search::{NoteText, SearchHit, Searchable, search as common_search},
     },
@@ -29,6 +30,14 @@ struct InspectedNote {
     meta: Meta,
     preview: Option<String>,
     text: NoteText,
+}
+
+/// What a listing needs. Unlike `InspectedNote` it never reads the `text`
+/// entry, so a damaged one does not hide the note.
+#[derive(Serialize)]
+struct InspectedMeta {
+    meta: Meta,
+    preview: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +109,25 @@ fn inspect_rnpf_inner(bytes: &[u8]) -> Result<InspectedNote, RnpfError> {
                     meta: data.meta,
                     preview: None,
                     text,
+                })
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
+
+fn inspect_rnpf_meta_inner(bytes: &[u8]) -> Result<InspectedMeta, RnpfError> {
+    match Rnpf::from_reader(Cursor::new(bytes)) {
+        Ok(archive) => Ok(InspectedMeta {
+            meta: archive.get_meta()?,
+            preview: archive.get_preview(),
+        }),
+        Err(err) => {
+            if let Some(data) = legacy::read_from_reader(Cursor::new(bytes), None)? {
+                Ok(InspectedMeta {
+                    meta: data.meta,
+                    preview: None,
                 })
             } else {
                 Err(err)
@@ -288,9 +316,16 @@ pub fn inspect_rnpf(bytes: &[u8]) -> Result<String, JsValue> {
     serde_json::to_string(&inspected).map_err(to_js_err)
 }
 
+/// `{ meta, preview }` only: the listings' read, which leaves the `text` entry alone.
+#[wasm_bindgen]
+pub fn inspect_rnpf_meta(bytes: &[u8]) -> Result<String, JsValue> {
+    let inspected = inspect_rnpf_meta_inner(bytes).map_err(to_js_err)?;
+    serde_json::to_string(&inspected).map_err(to_js_err)
+}
+
 #[wasm_bindgen]
 pub fn classify_rnpf_error(path: &str, bytes: &[u8]) -> Result<Option<String>, JsValue> {
-    match inspect_rnpf_inner(bytes) {
+    match inspect_rnpf_meta_inner(bytes) {
         Ok(_) => Ok(None),
         Err(err) => {
             let problem = FileProblem::new(path, &IndexError::ArchiveError(err));
@@ -338,19 +373,33 @@ pub fn organize_index_json(files_json: &str) -> Result<String, JsValue> {
     serde_json::to_string(&root).map_err(to_js_err)
 }
 
-#[wasm_bindgen]
-pub fn search_notes_json(entries_json: &str, query: &str, limit: usize) -> Result<String, JsValue> {
-    let entries: Vec<SearchEntry> = serde_json::from_str(entries_json).map_err(to_js_err)?;
-    let searchable: Vec<Searchable<'_>> = entries
+fn searchables(entries: &[SearchEntry]) -> Vec<Searchable<'_>> {
+    entries
         .iter()
         .map(|e| Searchable {
             path: &e.path,
             meta: &e.meta,
             text: &e.text,
         })
-        .collect();
-    let hits: Vec<SearchHit> = common_search(&searchable, query, limit);
+        .collect()
+}
+
+#[wasm_bindgen]
+pub fn search_notes_json(entries_json: &str, query: &str, limit: usize) -> Result<String, JsValue> {
+    let entries: Vec<SearchEntry> = serde_json::from_str(entries_json).map_err(to_js_err)?;
+    let hits: Vec<SearchHit> = common_search(&searchables(&entries), query, limit);
     serde_json::to_string(&hits).map_err(to_js_err)
+}
+
+/// The backlinks of `note_id` among `entries_json` (what `search_notes_json`
+/// takes), as the desktop's `note_backlinks` gives them: most recently edited
+/// note first, as the desktop's `most_recent_first` orders them.
+#[wasm_bindgen]
+pub fn backlinks_json(entries_json: &str, note_id: &str, limit: usize) -> Result<String, JsValue> {
+    let mut entries: Vec<SearchEntry> = serde_json::from_str(entries_json).map_err(to_js_err)?;
+    entries.sort_by_key(|e| std::cmp::Reverse(e.meta.edited_at));
+    let rows: Vec<Backlink> = common_backlinks(&searchables(&entries), note_id, limit);
+    serde_json::to_string(&rows).map_err(to_js_err)
 }
 
 #[wasm_bindgen]
@@ -555,5 +604,90 @@ mod tests {
             Err(RnpfError::InvalidAsset)
         ));
         assert!(read_rnpf_asset_inner(b"corrupt", "a1").is_err());
+    }
+
+    /// Flips the stored bytes of the archive's `name` entry, found by its local
+    /// file header, so its CRC and contents no longer match.
+    fn damage_entry(bytes: &mut [u8], name: &str) {
+        let mut at = 0;
+        while at + 30 <= bytes.len() {
+            if &bytes[at..at + 4] == b"PK\x03\x04" {
+                let size = u32::from_le_bytes(bytes[at + 18..at + 22].try_into().unwrap()) as usize;
+                let name_len = u16::from_le_bytes([bytes[at + 26], bytes[at + 27]]) as usize;
+                let extra_len = u16::from_le_bytes([bytes[at + 28], bytes[at + 29]]) as usize;
+                let data = at + 30 + name_len + extra_len;
+                if bytes.get(at + 30..at + 30 + name_len) == Some(name.as_bytes()) {
+                    for b in &mut bytes[data..data + size] {
+                        *b ^= 0xFF;
+                    }
+                    return;
+                }
+            }
+            at += 1;
+        }
+        panic!("no entry named {name}");
+    }
+
+    #[test]
+    fn listings_read_the_meta_past_a_damaged_text_entry() {
+        let mut note = NoteData::default();
+        note.meta.title = "Lecture".into();
+        let note_json = serde_json::to_string(&note).unwrap();
+        let mut bytes =
+            write_rnpf_inner(&note_json, Some("data:image/png;base64,aGk="), "{}", None).unwrap();
+        damage_entry(&mut bytes, "text");
+
+        // The damage reaches the full read, which the listings must not need.
+        assert!(inspect_rnpf_inner(&bytes).is_err());
+        let listed = inspect_rnpf_meta_inner(&bytes).unwrap();
+        assert_eq!(listed.meta.title, "Lecture");
+        assert!(listed.preview.is_some());
+    }
+
+    #[test]
+    fn backlinks_list_the_most_recently_edited_note_first() {
+        use common::structs::data::{BlockLink, TextBlock};
+
+        let link_to_target = |id: &str| {
+            Block::Text(TextBlock {
+                id: id.into(),
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                text: "words".into(),
+                font_size: 12.0,
+                color: "#000000".into(),
+                rotation: None,
+                font_family: None,
+                align: None,
+                runs: None,
+                link: Some(BlockLink {
+                    id: "g".into(),
+                    note: Some("target".into()),
+                    page: None,
+                    label: "Target".into(),
+                }),
+            })
+        };
+        // Two notes that link to "target", the older one listed first in the input.
+        let entry = |path: &str, id: &str, edited_at: u64| {
+            let mut note = NoteData::default();
+            note.meta.id = id.into();
+            note.meta.title = id.into();
+            note.meta.edited_at = edited_at;
+            note.content.pages[0].layers.last_mut().unwrap().blocks.push(link_to_target("t"));
+            let bytes = write_rnpf_inner(&serde_json::to_string(&note).unwrap(), None, "{}", None).unwrap();
+            let inspected = inspect_rnpf_inner(&bytes).unwrap();
+            serde_json::json!({ "path": path, "meta": inspected.meta, "text": inspected.text })
+        };
+        let entries = serde_json::Value::Array(vec![
+            entry("old.rnpf", "old", 1),
+            entry("new.rnpf", "new", 2),
+        ]);
+
+        let rows: Vec<Backlink> =
+            serde_json::from_str(&backlinks_json(&entries.to_string(), "target", 10).unwrap()).unwrap();
+        let paths: Vec<&str> = rows.iter().map(|r| r.path.as_str()).collect();
+        assert_eq!(paths, ["new.rnpf", "old.rnpf"]);
     }
 }

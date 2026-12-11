@@ -25,6 +25,21 @@ custom-ordered notebooks carry `data-notebook-index` (manual order per folder
 stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
 mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
 
+## Backlinks
+
+`note_backlinks(note_id)` lists the pages that link to a note, at most 200
+(`SearchCache::backlinks`, `common/src/io/links.rs`). It reads only the `text`
+entries that search reads, and refreshes the cache from disk on each call, so
+it sees saved notes only. The web build computes the same list in
+`common-wasm` (`backlinks_json`) from `inspect_rnpf` text (`web.ts`
+`noteBacklinks`). Edits in another window show up once they are saved.
+
+Web listings and folder renames read a note through `inspect_rnpf_meta`, which
+takes only `meta` and the preview, so a damaged `text` entry does not hide the
+note. For a note saved before links were indexed, the desktop reads all its
+pages once per session, and the web does so on every search and backlinks call,
+until the note is saved.
+
 ## Notebook management
 
 Notebooks have a context menu (`use:contextMenu` action: right-click, or a

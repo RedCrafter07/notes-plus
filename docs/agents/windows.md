@@ -7,7 +7,15 @@ Several editor windows, linked notes and the presenter.
 Any number of editor windows (`main`, then `win-<n>`; `src-tauri/src/windows.rs`,
 `WindowRegistry`). A file is registered to the window that has it open;
 opening it elsewhere focuses that window (`focus_owner`, which skips the
-asking window). A tab dragged off the bar or "Move to new window" saves and
+asking window). Following a link to a page of a file open elsewhere is
+`focus_file_window(path, page_id)`, which also sends `GoToPage { path, page_id }`
+to that owner only (`emit_to`), with the path the owner registered: lookups match
+canonical paths, but a tab compares its path exactly. Its `AppShell` listener
+switches to the tab and
+page (`goToPage` in `util/notes.svelte.ts`). The owner registers a file only
+after it has opened it, and its listeners are attached before `ready()`, so the
+event never reaches a window still starting. If the owner has no tab for that
+path, the event is dropped and the window is only focused. A tab dragged off the bar or "Move to new window" saves and
 reopens it there; the move is refused if the save fails. Window-level calls
 (`quit`, `ready`, dialogs) name their window, and `emit_dialog` goes to the
 focused one.
