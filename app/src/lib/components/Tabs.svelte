@@ -510,10 +510,10 @@
     {/if}
   {/if}
   {#if merged && hasTabs}
-    <!-- Always-free strip to grab the window on wider viewports, even when tabs fill the bar. -->
+    <!-- Always-free strip to grab the window, even when tabs fill the bar. 24 px is the least a pen or finger can hit. -->
     <div
       data-tauri-drag-region
-      class="hidden sm:block h-full w-14 shrink-0"
+      class="h-full w-6 sm:w-14 shrink-0"
       aria-hidden="true"
     ></div>
   {/if}
