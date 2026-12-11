@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { NoteData, Page } from "#lib/tauri/bindings.ts";
+import { blockLink } from "#lib/editor/links.ts";
+import type { Block, BlockLink, NoteData, Page } from "#lib/tauri/bindings.ts";
 import { shareCopy, withoutActiveLayers, withoutPrivate } from "./share";
 
 const page = (id: string, extra: Partial<Page> = {}) =>
@@ -12,7 +13,7 @@ const note = {
 } as unknown as NoteData;
 const fresh = { zoom: 1, pan_x: 0, pan_y: 0, current_page: 0, current_layer: 0, collapsed_sections: [] } as unknown as NoteData["state"];
 
-const none = { folder: false, tags: false, timestamps: false, bookmarks: false, regions: false };
+const none = { folder: false, tags: false, timestamps: false, bookmarks: false, regions: false, links: false };
 
 describe("shareCopy", () => {
   it("gets a fresh id and a reset view, nothing else changes by default", () => {
@@ -26,7 +27,7 @@ describe("shareCopy", () => {
   });
 
   it("leaves out what is asked", () => {
-    const c = shareCopy(note, { folder: true, tags: true, timestamps: true, bookmarks: true, regions: true }, fresh, "9");
+    const c = shareCopy(note, { folder: true, tags: true, timestamps: true, bookmarks: true, regions: true, links: true }, fresh, "9");
     expect(c.meta.folder).toBeNull();
     expect(c.meta.tags).toEqual([]);
     expect(c.meta.created_at).toBe("9");
@@ -67,9 +68,66 @@ describe("withoutPrivate", () => {
 
   it("does not change the pages it is given", () => {
     const pages = [page("a")];
-    withoutPrivate(pages, meta, { timestamps: true, bookmarks: true, regions: true }, "9");
+    withoutPrivate(pages, meta, { timestamps: true, bookmarks: true, regions: true, links: true }, "9");
     expect(pages[0].bookmarked).toBe(true);
     expect(pages[0].regions).toEqual([{ id: "r" }]);
+  });
+});
+
+describe("links in a copy", () => {
+  const stroke = (id: string, link?: BlockLink) =>
+    ({ type: "Stroke", id, points: [], color: "#000000", ...(link ? { link } : {}) }) as unknown as Block;
+  const pageWith = (id: string, blocks: Block[]) =>
+    ({ id, name: id, layers: [{ id: `${id}-l`, blocks, visible: true, locked: false, name: "L" }], regions: [] }) as unknown as Page;
+
+  const other: BlockLink = { id: "g1", note: "chem-note", page: "p9", label: "Chem › Page 2" };
+  const own: BlockLink = { id: "g2", note: "mine", label: "Physics" };
+  const inside: BlockLink = { id: "g3", label: "Page 4" };
+  // Source note is "mine" (meta.id); its own link names it.
+  const input = () => [pageWith("a", [stroke("s1", other), stroke("s2", own), stroke("s3", inside), stroke("s4")])];
+  const blocks = (pages: Page[]) => pages[0].layers[0].blocks;
+
+  it("with the switch on, removes a link to another note and keeps a link without a note", () => {
+    const out = blocks(withoutPrivate(input(), note.meta, { ...none, links: true }, "9").pages);
+    expect(blockLink(out[0])).toBeNull();
+    expect(out[0]).not.toHaveProperty("link");
+    expect(blockLink(out[2])).toEqual(inside);
+  });
+
+  it("with the switch off, keeps the link to another note", () => {
+    const out = blocks(withoutPrivate(input(), note.meta, none, "9").pages);
+    expect(blockLink(out[0])).toEqual(other);
+  });
+
+  it("a link naming the source note becomes relative, with the switch on or off", () => {
+    for (const links of [true, false]) {
+      const out = blocks(withoutPrivate(input(), note.meta, { ...none, links }, "9").pages);
+      expect(blockLink(out[1])).toEqual({ id: "g2", label: "Physics" });
+      expect(blockLink(out[1])?.note).toBeUndefined();
+    }
+  });
+
+  it("leaves unchanged blocks as the same objects", () => {
+    const original = input();
+    const out = blocks(withoutPrivate(original, note.meta, { ...none, links: true }, "9").pages);
+    expect(out[2]).toBe(original[0].layers[0].blocks[2]);
+    expect(out[3]).toBe(original[0].layers[0].blocks[3]);
+  });
+
+  it("does not change the pages it is given", () => {
+    const original = input();
+    const before = JSON.parse(JSON.stringify(original));
+    withoutPrivate(original, note.meta, { ...none, links: true }, "9");
+    withoutPrivate(original, note.meta, { ...none, links: false }, "9");
+    expect(original).toEqual(before);
+  });
+
+  it("a shared copy applies the switch too", () => {
+    const linked = { ...note, content: { pages: input() } } as unknown as NoteData;
+    const c = shareCopy(linked, { ...none, links: true }, fresh, "9");
+    expect(c.meta.id).not.toBe("mine");
+    expect(blockLink(blocks(c.content.pages)[0])).toBeNull();
+    expect(blockLink(blocks(c.content.pages)[1])).toEqual({ id: "g2", label: "Physics" });
   });
 });
 

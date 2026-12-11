@@ -1,4 +1,5 @@
-import type { NoteData, Page } from "#lib/tauri/bindings.ts";
+import { blockLink, relativizeLinks, withoutLink } from "#lib/editor/links.ts";
+import type { Block, Layer, NoteData, Page } from "#lib/tauri/bindings.ts";
 
 /**
  * A copy for someone else without the layer each page showed: that choice
@@ -15,6 +16,8 @@ export interface PrivacyOptions {
   timestamps: boolean;
   bookmarks: boolean;
   regions: boolean;
+  /** Links to other notebooks, which name them and their titles. Links to this note stay. */
+  links: boolean;
 }
 
 /** What a shared copy leaves out. */
@@ -26,9 +29,27 @@ export interface ShareOptions extends PrivacyOptions {
 }
 
 /**
+ * The blocks of a copy of note `sourceId` with their links fixed. A link to
+ * the note itself is made relative, since the copy gets a new id; with
+ * `leaveOut`, the links that still name a note go. Unchanged blocks stay the
+ * same objects.
+ */
+function copyBlocks(blocks: Block[], sourceId: string, leaveOut: boolean): Block[] {
+  const own = relativizeLinks(blocks, sourceId);
+  return leaveOut ? own.map((b) => (blockLink(b)?.note ? withoutLink(b) : b)) : own;
+}
+
+/** `layer` with its links fixed as `copyBlocks` does. The same layer when no block changes. */
+function copyLayer(layer: Layer, sourceId: string, leaveOut: boolean): Layer {
+  const blocks = copyBlocks(layer.blocks, sourceId, leaveOut);
+  return blocks.every((b, i) => b === layer.blocks[i]) ? layer : { ...layer, blocks };
+}
+
+/**
  * The pages and metadata of a copy with what `o` leaves out removed: page
- * dates, bookmarks and export regions, and the note's dates (set to `now`).
- * Pure, so it is tested.
+ * dates, bookmarks and export regions, links to other notebooks, and the
+ * note's dates (set to `now`). `meta.id` is the source note's id. Pure, so it
+ * is tested.
  */
 export function withoutPrivate(
   pages: Page[],
@@ -38,7 +59,7 @@ export function withoutPrivate(
 ): { pages: Page[]; meta: NoteData["meta"] } {
   return {
     pages: pages.map((p) => {
-      const copy = { ...p };
+      const copy = { ...p, layers: p.layers.map((l) => copyLayer(l, meta.id, o.links)) };
       if (o.timestamps) delete copy.created_at;
       if (o.bookmarks) delete copy.bookmarked;
       if (o.regions) copy.regions = [];

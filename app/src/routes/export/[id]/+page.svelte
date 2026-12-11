@@ -127,8 +127,8 @@
   // Tape is left out unless chosen: the export shows the notes as if revealed.
   let keepTape = $state(false);
   let embed = $state(false);
-  // What the embedded copy leaves out: the share dialog's defaults (nothing).
-  let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false });
+  // What the embedded copy leaves out: the share dialog's defaults (links to other notebooks).
+  let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false, links: true });
   let busy = $state(false);
 
   let previewPage = $state(contentManager.currentPage);
@@ -528,6 +528,15 @@
               checked={embedOptions.regions}
               onChange={(v) => {
                 embedOptions.regions = v;
+              }}
+            />
+            <Switch
+              id="export-embed-links"
+              label="Leave out links to other notebooks"
+              description="Links to your other notebooks, with their titles. Links within this notebook stay."
+              checked={embedOptions.links}
+              onChange={(v) => {
+                embedOptions.links = v;
               }}
             />
           </div>

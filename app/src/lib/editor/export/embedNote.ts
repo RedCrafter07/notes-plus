@@ -11,7 +11,7 @@ export interface EmbedJob {
 export interface EmbedOptions {
   /** Keep the imported PDF of the exported pages (the export has paper). */
   includePaper: boolean;
-  /** What the copy leaves out, as the share dialog does (dates, bookmarks, regions). */
+  /** What the copy leaves out, as the share dialog does (dates, bookmarks, regions, links to other notebooks). */
   privacy: PrivacyOptions;
 }
 

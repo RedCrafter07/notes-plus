@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NoteData, Page } from "#lib/tauri/bindings.ts";
+import type { Block, NoteData, Page } from "#lib/tauri/bindings.ts";
 import { embeddedNote, type EmbedJob } from "./embedNote";
 
 const stroke = (id: string) => ({ type: "Stroke", id, points: [], color: "#000000" });
@@ -23,7 +23,7 @@ const full = {
   state: { zoom: 3, pan_x: 10, pan_y: 20, current_page: 1, current_layer: 0, collapsed_sections: ["s"], active_layers: { p: "l" } },
 } as unknown as NoteData;
 
-const keepAll = { timestamps: false, bookmarks: false, regions: false };
+const keepAll = { timestamps: false, bookmarks: false, regions: false, links: false };
 const NOW = "9";
 
 describe("embeddedNote", () => {
@@ -42,7 +42,7 @@ describe("embeddedNote", () => {
     const n = embeddedNote(
       full,
       [{ page: full.content.pages[0] }],
-      { includePaper: true, privacy: { timestamps: true, bookmarks: true, regions: true } },
+      { includePaper: true, privacy: { timestamps: true, bookmarks: true, regions: true, links: false } },
       NOW,
     );
     expect(n.meta).toMatchObject({ created_at: NOW, edited_at: NOW });
@@ -75,10 +75,51 @@ describe("embeddedNote", () => {
   });
 
   it("does not change the note it is given", () => {
-    embeddedNote(full, [{ page: full.content.pages[0] }], { includePaper: true, privacy: { timestamps: true, bookmarks: true, regions: true } }, NOW);
+    embeddedNote(full, [{ page: full.content.pages[0] }], { includePaper: true, privacy: { timestamps: true, bookmarks: true, regions: true, links: true } }, NOW);
     expect(full.meta.folder).toBe("Uni");
     expect(full.content.pages[0].bookmarked).toBe(true);
     expect(full.content.pages[0].regions).toEqual([{ id: "a-r" }]);
+  });
+});
+
+describe("links to other notebooks", () => {
+  const other = { id: "g1", note: "chem-note", label: "Chem" };
+  const linked = {
+    type: "Stroke",
+    id: "a-3",
+    points: [],
+    color: "#000000",
+    link: other,
+  } as unknown as Block;
+  const withLink = {
+    ...full,
+    content: {
+      pages: [
+        page("a", {
+          layers: [{ id: "a-l", blocks: [stroke("a-1"), linked] as unknown as Block[], visible: true, locked: false, name: "L" }],
+        }),
+      ],
+    },
+  } as unknown as NoteData;
+  const blocksOf = (n: NoteData) => n.content.pages[0].layers[0].blocks;
+
+  it("a whole page's copy leaves the links out when the option is on, and keeps them when off", () => {
+    const on = embeddedNote(withLink, [{ page: withLink.content.pages[0] }], { includePaper: true, privacy: { ...keepAll, links: true } }, NOW);
+    expect(blocksOf(on).map((b) => b.id)).toEqual(["a-1", expect.any(String)]);
+    expect(blocksOf(on)[1]).not.toHaveProperty("link");
+
+    const off = embeddedNote(withLink, [{ page: withLink.content.pages[0] }], { includePaper: true, privacy: keepAll }, NOW);
+    expect(blocksOf(off)[1]).toMatchObject({ id: "a-3", link: other });
+  });
+
+  it("a selection's copy applies the option to its selected blocks", () => {
+    const job: EmbedJob = { page: withLink.content.pages[0], only: new Set(["a-1", "a-3"]) };
+    const on = embeddedNote(withLink, [job], { includePaper: true, privacy: { ...keepAll, links: true } }, NOW);
+    expect(blocksOf(on)).toHaveLength(2);
+    expect(blocksOf(on)[1]).not.toHaveProperty("link");
+
+    const off = embeddedNote(withLink, [job], { includePaper: true, privacy: keepAll }, NOW);
+    expect(blocksOf(off)[1]).toMatchObject({ id: "a-3", link: other });
   });
 });
 

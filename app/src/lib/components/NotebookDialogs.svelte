@@ -39,7 +39,7 @@
   let busyTicket = $state(false);
 
   // Share: what the copy leaves out, and which pages it has.
-  let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false });
+  let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false, links: true });
   let allPages = $state(true);
   let pickedIds = $state<string[]>([]);
   let rangeDraft = $state<string>();
@@ -212,6 +212,13 @@
           />
           <Switch id="share-bookmarks" label="Leave out bookmarks" checked={strip.bookmarks} onChange={(v) => { strip.bookmarks = v; }} />
           <Switch id="share-regions" label="Leave out export regions" checked={strip.regions} onChange={(v) => { strip.regions = v; }} />
+          <Switch
+            id="share-links"
+            label="Leave out links to other notebooks"
+            description="Links to your other notebooks, with their titles. Links within this notebook stay."
+            checked={strip.links}
+            onChange={(v) => { strip.links = v; }}
+          />
           <Switch
             id="share-all-pages"
             label="All {pageCount} pages"

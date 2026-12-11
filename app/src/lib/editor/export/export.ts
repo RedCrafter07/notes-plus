@@ -57,7 +57,7 @@ export interface ExportOptions {
   keepTape?: boolean;
   /** Embed editable `.rnpf` data of what was exported (PDF, PNG, SVG only). */
   embed?: boolean;
-  /** What the embedded copy leaves out; none by default, as the share dialog's defaults. */
+  /** What the embedded copy leaves out; the share dialog's defaults (links to other notebooks). */
   embedOptions?: PrivacyOptions;
 }
 
@@ -160,7 +160,7 @@ async function packEmbeddedRnpf(jobs: EmbedJob[], o: ExportOptions): Promise<{ b
   const embed: EmbedOptions = {
     // Only the paper mode carries the imported PDF of selected pages.
     includePaper: o.background.mode === "paper",
-    privacy: o.embedOptions ?? { timestamps: false, bookmarks: false, regions: false },
+    privacy: o.embedOptions ?? { timestamps: false, bookmarks: false, regions: false, links: true },
   };
   const now = String(Math.floor(Date.now() / 1000));
   const trimmed = embeddedNote(snapshotNote(tab.note), jobs, embed, now);

@@ -161,10 +161,14 @@ autosave skips it, and the editor banner offers "Save to library…".
 
 The embedded copy is the exported pages (a selection: only its selected
 blocks), built by `embeddedNote` (`export/embedNote.ts`, tested). It always
-carries the tape blocks, but never the study progress, the folder or tags. The "Leave out dates / bookmarks / export
-regions" switches under "Embed editable notebook" apply `withoutPrivate`
-(`library/share.ts`, also used by the share dialog) and default to off, as
-the share dialog does.
+carries the tape blocks, but never the study progress, the folder or tags. The
+"Leave out dates / bookmarks / export regions / links to other notebooks"
+switches under "Embed editable notebook" apply `withoutPrivate`
+(`library/share.ts`, also used by the share dialog). Dates, bookmarks and
+regions default to off; links to other notebooks default to on, as in the
+share dialog. `withoutPrivate` always makes a link that names the source note
+relative (no `note`), since the copy has a new id; with the switch on it also
+removes every link that still names a note, label included.
 
 ## Links
 
