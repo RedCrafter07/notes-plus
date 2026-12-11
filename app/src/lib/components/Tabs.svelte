@@ -35,8 +35,11 @@
     IconBell,
   } from "@tabler/icons-svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
+  import { revealOffset } from "./tabBarLayout.ts";
 
   let tabs = $state<Record<string, HTMLDivElement>>({});
+  /** The strip of tabs (`#tab-bar`), which is the only thing that scrolls. */
+  let strip = $state<HTMLElement>();
 
   function assignTab(element: HTMLDivElement, id: string) {
     tabs[id] = element;
@@ -60,11 +63,31 @@
     };
   }
 
+  /*
+   * Scrolls the strip so the active tab is visible. Not scrollIntoView: it
+   * would also scroll the title bar's ancestors when the window is small.
+   */
+  function revealActive() {
+    const id = tabManager.tab?.note.meta.id;
+    const el = id ? tabs[id] : undefined;
+    if (!strip || !el) return;
+    strip.scrollLeft = revealOffset(el.offsetLeft, el.offsetWidth, strip.scrollLeft, strip.clientWidth);
+  }
+
   $effect(() => {
-    if (!tabManager.tab) return;
-    const t = tabs[tabManager.tab.note.meta.id];
-    if (t) t.scrollIntoView({ behavior: "instant" });
+    revealActive();
   });
+
+  // A narrower window would otherwise leave the active tab scrolled out of view.
+  function revealOnResize(node: HTMLElement) {
+    const observer = new ResizeObserver(() => revealActive());
+    observer.observe(node);
+    return {
+      destroy() {
+        observer.disconnect();
+      },
+    };
+  }
 
   /** Tabs share the bar with the window controls unless the OS draws them. */
   const merged = $derived(capabilities.nativeTitleBar && !titleBar.system);
@@ -213,15 +236,17 @@
   </button>
   <div
     id="tab-bar"
+    bind:this={strip}
     data-tauri-drag-region={merged ? true : undefined}
     class="flex gap-2 flex-row flex-1 min-w-0 h-full bg-base-2 overflow-y-hidden transition-all overflow-x-auto relative"
     use:horizontalWheel
+    use:revealOnResize
   >
     {#each tabManager.tabs as tab, i (`tabs-${tab.note.meta.id}`)}
       {@const active = tabManager.activeTab === i}
       <div
         class={[
-          "h-full shrink-0 max-w-72 transition-all rounded-xl p-2 flex flex-row gap-2 z-0 group border-2 items-center font-semibold group",
+          "h-full shrink-0 max-w-[min(18rem,100%)] transition-all rounded-xl p-2 flex flex-row gap-2 z-0 group border-2 items-center font-semibold group",
           {
             "bg-overlay/5 hover:bg-overlay/30 text-content-2 hover:text-content-1 border-content-1/10":
               !active,
