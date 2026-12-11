@@ -5,6 +5,7 @@ import {
   doubleArea,
   extend,
   IDENTITY,
+  mathPlacement,
   multiply,
   parseTransform,
   rectPoints,
@@ -129,5 +130,27 @@ describe("boxes", () => {
     const a = { x0: 0, y0: 0, x1: 1, y1: 1 };
     expect(unionBox(a, undefined)).toBe(a);
     expect(unionBox(a, { x0: -2, y0: 0, x1: 0.5, y1: 4 })).toEqual({ x0: -2, y0: 0, x1: 1, y1: 4 });
+  });
+});
+
+describe("mathPlacement", () => {
+  const shape = { width: 1000, ascent: 700, descent: 200, bounds: { x0: 0, y0: -700, x1: 1000, y1: 200 }, parts: [], texts: [] };
+  const close = (m: readonly number[], want: number[]) => want.forEach((v, i) => expect(m[i]).toBeCloseTo(v, 9));
+
+  it("centres the ink on the box at the font's em size", () => {
+    // Box 10 x 9 is exactly the ink at font size 10: the centre of the ink (500, -250) lands on the box centre (15, 24.5).
+    close(mathPlacement(shape, { x: 10, y: 20, width: 10, height: 9 }, 10), [0.01, 0, 0, 0.01, 10, 27]);
+  });
+
+  it("shrinks the ink to fit a box that is narrower than it", () => {
+    const m = mathPlacement(shape, { x: 0, y: 0, width: 5, height: 9 }, 10);
+    expect(m[0]).toBeCloseTo(0.005, 9);
+    expect(m[3]).toBeCloseTo(0.005, 9);
+  });
+
+  it("turns clockwise about the box centre", () => {
+    const m = mathPlacement(shape, { x: 0, y: 0, width: 10, height: 9, rotation: Math.PI / 2 }, 10);
+    // Linear part is rotation times scale: [cos, sin, -sin, cos] * 0.01.
+    close(m, [0, 0.01, -0.01, 0]);
   });
 });

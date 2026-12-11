@@ -5,6 +5,7 @@
 
 import { assets, immutable } from "$app/manifest";
 import { version } from "$app/env";
+import mathWorker from "./lib/editor/math/math.worker.ts?worker&url";
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const PREFIX = "rednotes-plus-";
@@ -13,9 +14,12 @@ const CACHE = `${PREFIX}${version}`;
 const SHELL = new URL("./", sw.registration.scope).href;
 // `$app/manifest` lists `{ path }` objects relative to the base path, which is this
 // worker's scope. (`$app/paths` does not export `base` in SvelteKit 3.)
-const ASSETS = [...immutable, ...assets].map(
-  (entry) => new URL(entry.path.replace(/^\/+/, ""), sw.registration.scope).href,
-);
+const ASSETS = [
+  ...[...immutable, ...assets].map((entry) => new URL(entry.path.replace(/^\/+/, ""), sw.registration.scope).href),
+  // The formula engine's worker chunk, which `$app/manifest` does not list. Vite resolves its URL against this
+  // worker's own location, so it is already absolute and must not be mapped onto the scope a second time.
+  new URL(mathWorker, sw.location.href).href,
+];
 const ASSET_SET = new Set(ASSETS.map((href) => new URL(href).pathname));
 
 sw.addEventListener("install", (event) => {

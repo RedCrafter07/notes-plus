@@ -8,6 +8,8 @@
   import { pageTapes } from "#lib/editor/tape.ts";
   import { adaptInk, isDarkPaper } from "#lib/editor/inkColor.ts";
   import { getImage, loadImage } from "#lib/editor/render/images.ts";
+  import { loadMath, mathSourcesOfPage } from "#lib/editor/render/math.ts";
+  import { mathEpoch } from "#lib/editor/render/mathEpoch.svelte.ts";
   import { prunePaths } from "#lib/editor/render/strokes.ts";
   import { sessionAssets, type Assets } from "#lib/editor/assets.ts";
   import { clearTextBounds, usedAssets } from "#lib/editor/blocks.ts";
@@ -268,10 +270,20 @@
     return ids;
   }
 
+  // A formula that finished typesetting repaints the backdrop: this window has no
+  // editor scheduler to do it. The first run only draws what is already there.
+  $effect(() => {
+    mathEpoch();
+    stale = true;
+    redraw();
+  });
+
   /** Makes `p` the page on screen, with its images loaded from `session`. */
   function show(p: Page, session: string) {
     assets = sessionAssets(session);
     stale = true;
+    // The audience typesets its own formulas; they repaint through `mathEpoch` above.
+    void loadMath(mathSourcesOfPage(p));
     // The editor's scheduler doesn't run here, so repaint once the images
     // not yet decoded are. Ready ones need no wait, so a patch does not
     // draw the page twice. allSettled: one broken image must not block the rest.

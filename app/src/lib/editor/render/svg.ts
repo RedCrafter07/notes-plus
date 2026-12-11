@@ -13,6 +13,8 @@ import { adaptInk, isDarkPaper } from "../inkColor";
 import { fillPathData, strokeFill } from "../fills";
 import { PAPER_BACKGROUND, resolveBackground, TRANSPARENT_BACKGROUND, type ResolvedBackground } from "./background";
 import { pageTapes, type TapeBlock } from "../tape";
+import { mathPlacement } from "../math/mathShape";
+import { getMathShape, MATH_ERROR_COLOR, MATH_SOURCE_FONT, MATH_TEXT_FONT } from "./math";
 
 /*
  * Vector export. Mirrors `drawBlock`/`drawPaper` in draw.ts, but produces an
@@ -112,13 +114,50 @@ function blockSvg(b: Block, assets: Assets, ink: InkColor, darkPaper = false): s
       }
       return `<g transform="${parts.join(" ")}">${body}</g>`;
     }
-    // Tape is drawn above the layers (see `tapeSvg`); formulas are exported in a later step.
-    case "Tape":
     case "Math":
+      return mathSvg(b, ink);
+    // Tape is drawn above the layers (see `tapeSvg`).
+    case "Tape":
       return "";
     default:
       return assertNever(b);
   }
+}
+
+/**
+ * A formula as its shape, in shape units under one matrix, so the paths are
+ * the ones the editor fills. Pending draws nothing; export awaits `loadMath`.
+ */
+function mathSvg(b: Extract<Block, { type: "Math" }>, ink: InkColor): string {
+  const state = getMathShape(b.latex, b.inline ?? false);
+  if (state.status === "pending") return "";
+  if (state.status === "failed") return mathErrorSvg(b, ink);
+  const { shape } = state;
+  // Not `n`: a placement matrix has small entries that two decimals would round away.
+  const m = mathPlacement(shape, b, b.font_size).map((v) => v.toFixed(6));
+  const parts = shape.parts.map((p) => `<path d="${p.d}" fill="${esc(ink(p.color ?? b.color))}"/>`);
+  const texts = shape.texts.map(
+    (t) =>
+      `<text x="${t.x}" y="${t.y}" font-size="${t.size}" font-family="${MATH_TEXT_FONT}" fill="${esc(ink(t.color ?? b.color))}">${esc(t.text)}</text>`,
+  );
+  return `<g transform="matrix(${m.join(" ")})">${parts.join("")}${texts.join("")}</g>`;
+}
+
+/** A failed formula: a dashed box with its source in the error colour, clipped to the box (see `drawMathError`). */
+function mathErrorSvg(b: Extract<Block, { type: "Math" }>, ink: InkColor): string {
+  const colour = esc(ink(MATH_ERROR_COLOR));
+  const clipId = `math-${esc(b.id)}`;
+  const pad = b.font_size * 0.1;
+  const body =
+    `<defs><clipPath id="${clipId}"><rect x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}"/></clipPath></defs>` +
+    `<rect x="${n(b.x)}" y="${n(b.y)}" width="${n(b.width)}" height="${n(b.height)}" fill="none" stroke="${colour}" ` +
+    `stroke-width="${n(Math.max(1, b.font_size * 0.04))}" stroke-dasharray="${n(b.font_size * 0.2)} ${n(b.font_size * 0.15)}"/>` +
+    `<text x="${n(b.x + pad)}" y="${n(b.y + pad)}" dominant-baseline="hanging" font-family="${MATH_SOURCE_FONT}" ` +
+    `font-size="${n(b.font_size * 0.6)}" fill="${colour}" clip-path="url(#${clipId})">${esc(b.latex)}</text>`;
+  if (!b.rotation) return body;
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  return `<g transform="rotate(${n((b.rotation * 180) / Math.PI)} ${n(cx)} ${n(cy)})">${body}</g>`;
 }
 
 /** A covered tape: an opaque polygon, rotated corners included, as `drawTape` draws it. */

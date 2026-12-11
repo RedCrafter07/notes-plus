@@ -51,7 +51,3 @@ could not be rotated (format v9). Still open:
      no page uses it, whole saves of that note fail (`assets.rs`).
 6. **A pre-v11 note close to 256 MiB of pages opens but cannot be saved**,
    because migrating it makes its pages a little bigger.
-7. **Formulas are not in the web precache.** `service-worker.ts` precaches the
-   `$app/manifest` `immutable` list, which does not include the math worker chunk
-   (`_app/immutable/workers/`), so a fresh web install needs the network for a
-   formula until it is added (`docs/agents/editor.md`, Formulas).

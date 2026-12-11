@@ -190,3 +190,16 @@ around: one MathJax instance per realm (a second overflows the stack on
 on what was typeset before it). `typeset.test.ts` is the only test file that
 builds the typesetter. A failed formula stays failed for the session, its
 message included (also a timeout or a worker crash), until the LRU evicts it.
+
+Drawing: `drawBlock` places a ready shape with `mathPlacement` (`math/mathShape.ts`):
+the ink is centred in the box at `font_size` per em, shrunk when the box is
+smaller than the ink, then turned about the box centre. `shapePaths` keeps one
+`Path2D` per part. A pending formula draws nothing; a failed one draws its
+source in the error colour (`MATH_ERROR_COLOR`) in a dashed box. The editor and
+the lasso preview repaint through `invalidateInk()`, the zoom box through
+`mathEpoch()`. One-off renders await `loadMath`: `renderArea` (so thumbnails,
+previews, card pictures and raster export), the SVG exports and
+`buildVectorPdfPage`. SVG writes `<path>` under a `matrix()`. Vector PDF writes
+path operators under a `cm`; a shape with text items, and a failed formula,
+take the raster picture that Text uses. The web build precaches the worker
+chunk: `service-worker.ts` imports it with `?worker&url`.

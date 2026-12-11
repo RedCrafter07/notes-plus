@@ -1,3 +1,4 @@
+import type { Page } from "#lib/tauri/bindings.ts";
 import { ByteLru } from "./byteLru";
 import { invalidateInk } from "./scheduler";
 import { bumpMathEpoch, mathEpoch } from "#lib/editor/render/mathEpoch.svelte.ts";
@@ -104,6 +105,32 @@ export async function loadMath(blocks: readonly MathSource[]): Promise<void> {
   await Promise.all(waits);
 }
 
+/** The formulas on a page, as `loadMath` takes them. */
+export function mathSourcesOfPage(page: Page): MathSource[] {
+  const sources: MathSource[] = [];
+  for (const layer of page.layers)
+    for (const b of layer.blocks) if (b.type === "Math") sources.push({ latex: b.latex, inline: b.inline });
+  return sources;
+}
+
+/** Path2D of each part of a shape, made once per shape object (shapes are never edited). */
+const partPaths = new WeakMap<MathShape, Path2D[]>();
+export function shapePaths(shape: MathShape): Path2D[] {
+  let paths = partPaths.get(shape);
+  if (!paths) {
+    paths = shape.parts.map((part) => new Path2D(part.d));
+    partPaths.set(shape, paths);
+  }
+  return paths;
+}
+
+/** Catppuccin Mocha red, the `--destructive` token in mocha.css. Canvas, SVG and PDF need the hex itself. */
+export const MATH_ERROR_COLOR = "#f38ba8";
+/** Font of a formula's source when it failed to typeset. */
+export const MATH_SOURCE_FONT = "monospace";
+/** Font of the text items a shape carries (see `MathText`). */
+export const MATH_TEXT_FONT = "sans-serif";
+
 function whenSettled(key: string): Promise<void> {
   const job = jobs.get(key);
   if (!job) return Promise.resolve();
@@ -154,9 +181,13 @@ function arm(job: Job, ms: number): void {
   clearTimeout(job.timer);
   job.timer = setTimeout(() => {
     if (running !== job) return;
+    // A worker that never started will not start for the next formula either:
+    // the queue fails with this one, so a page of formulas waits once, not once
+    // each (a save waits for its preview).
+    const dead = workerReady ? [] : queue.splice(0);
     stopWorker();
     running = undefined;
-    settle(job, { error: MATH_TIMEOUT_MESSAGE });
+    for (const failed of [job, ...dead]) settle(failed, { error: MATH_TIMEOUT_MESSAGE });
     pump();
   }, ms);
 }

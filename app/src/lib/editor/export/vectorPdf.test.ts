@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect } from "#lib/util/canvasBounds.ts";
 import { buildVectorPdfPage, parseCssColor, svgPathToPdf } from "./vectorPdf";
 import { buildVectorPdf } from "./pdfWriter";
 import { moveItem } from "../presets";
 import { resolveBackground, TRANSPARENT_BACKGROUND } from "../render/background";
+import { installFakeMath, SQUARE, uninstallFakeMath } from "../render/mathFixtures";
 
 describe("vectorPdf helpers", () => {
   it("parses hex and rgb CSS colors", () => {
@@ -20,6 +21,10 @@ describe("vectorPdf helpers", () => {
     expect(ops).toContain("0 0 m");
     expect(ops).toContain("2 4 4 4 6 0 c");
     expect(ops).toContain("h");
+  });
+
+  it("reads commands that touch their numbers, and writes cubic curves", () => {
+    expect(svgPathToPdf("M0 0L1000 0C1 2 3 4 5 6Z")).toBe("0 0 m\n1000 0 l\n1 2 3 4 5 6 c\nh");
   });
 
   it("writes a valid PDF 1.4 header, xref, and ExtGState blend mode", () => {
@@ -96,5 +101,52 @@ describe("moveItem", () => {
     expect(moveItem(src, 3, 1)).toEqual(["a", "d", "b", "c"]);
     expect(moveItem(src, 1, 1)).toEqual(["a", "b", "c", "d"]);
     expect(src).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("buildVectorPdfPage formulas", () => {
+  afterEach(() => uninstallFakeMath());
+  const formulaPage: Page = {
+    id: "p1",
+    section: null,
+    name: "Page 1",
+    width: 794,
+    height: 1123,
+    pattern: null,
+    pattern_scale: 24,
+    pattern_color: "#dddddd",
+    background_color: "#ffffff",
+    background_asset: null,
+    regions: [],
+    layers: [
+      {
+        id: "l",
+        name: "Layer 1",
+        visible: true,
+        locked: false,
+        blocks: [{ type: "Math", id: "m", x: 10, y: 20, width: 10, height: 9, latex: "x", font_size: 10, color: "#000000" }],
+      },
+    ],
+  };
+
+  it("waits for its formulas, then writes their paths under one matrix", async () => {
+    const fake = installFakeMath();
+    let built = false;
+    const pending = buildVectorPdfPage(formulaPage, () => undefined, boundsFromRect(0, 0, 100, 200), {
+      background: resolveBackground(TRANSPARENT_BACKGROUND, "#ffffff"),
+      widthPt: 100,
+      heightPt: 200,
+    }).then((page) => {
+      built = true;
+      return page;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(built).toBe(false);
+
+    fake.answer("x", { shape: SQUARE });
+    const { content, images } = await pending;
+    expect(content).toContain("0.010000 0.000000 0.000000 0.010000 10.000000 27.000000 cm");
+    expect(content).toContain("0 0 m\n1000 0 l\n1000 -700 l\n0 -700 l\nh");
+    expect(images).toHaveLength(0);
   });
 });

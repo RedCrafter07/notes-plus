@@ -183,6 +183,15 @@ describe("timeouts", () => {
     expect(getMathShape("a")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
   });
 
+  it("fails the whole queue when the worker never starts, so the wait is not repeated", () => {
+    getMathShape("a");
+    getMathShape("b");
+    vi.advanceTimersByTime(MATH_STARTUP_TIMEOUT_MS);
+    expect(getMathShape("a")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(getMathShape("b")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(workers).toHaveLength(1);
+  });
+
   it("ignores a reply that arrives after its formula was abandoned", () => {
     getMathShape("slow");
     const first = latest();

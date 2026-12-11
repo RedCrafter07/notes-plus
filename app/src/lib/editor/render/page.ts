@@ -8,6 +8,7 @@ import { renderFault } from "./renderCheck";
 import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, drawTapes, type Assets } from "./draw";
 import { adaptInk, isDarkPaper } from "../inkColor";
 import { FULL_IMAGES, imagesFor, sizedImages, type ImageSet } from "./images";
+import { loadMath, mathSourcesOfPage } from "./math";
 import { plainBlocks, plainPage } from "../plain.svelte.ts";
 import { pageTapes, type TapeMode } from "../tape";
 import { pageDateLabel } from "../pageDate";
@@ -30,9 +31,9 @@ export function pageArea(page: Page): ContentBounds | null {
   return content ? padBounds(content, CONTENT_MARGIN) : null;
 }
 
-/** Loads every image the page uses, so the render is complete. */
+/** Loads every image and formula the page uses, so the render is complete. */
 async function preload(page: Page, assets: Assets, images: ImageSet) {
-  const loads: Promise<unknown>[] = [];
+  const loads: Promise<unknown>[] = [loadMath(mathSourcesOfPage(page))];
   if (page.background_asset)
     loads.push(imagesFor(images, !!page.background_crop).load(assets(page.background_asset)));
   for (const l of page.layers)

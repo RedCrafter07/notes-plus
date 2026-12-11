@@ -8,6 +8,8 @@ import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
 import { fillPath, strokePath } from "./strokes";
 import { strokeFill } from "../fills";
+import { mathPlacement, type MathShape } from "../math/mathShape";
+import { getMathShape, MATH_ERROR_COLOR, MATH_SOURCE_FONT, MATH_TEXT_FONT, shapePaths } from "./math";
 
 /*
  * Pure drawing functions. The caller sets up the context transform so that
@@ -82,6 +84,65 @@ export function drawCoveredTapes(
     if (view && !blockVisibleIn(b, view)) continue;
     drawTape(ctx, b, "cover");
   }
+}
+
+/**
+ * A formula as its typeset shape. Nothing while it typesets: the editor
+ * repaints when it arrives (see math.ts). A failed one shows its source.
+ */
+function drawMath(ctx: CanvasRenderingContext2D, b: Extract<Block, { type: "Math" }>, ink: InkColor) {
+  const state = getMathShape(b.latex, b.inline ?? false);
+  if (state.status === "pending") return;
+  ctx.save();
+  if (state.status === "failed") {
+    drawMathError(ctx, b, ink);
+  } else {
+    const { shape } = state;
+    const [a, bb, c, d, e, f] = mathPlacement(shape, b, b.font_size);
+    ctx.transform(a, bb, c, d, e, f);
+    const paths = shapePaths(shape);
+    shape.parts.forEach((part, i) => {
+      ctx.fillStyle = ink(part.color ?? b.color);
+      ctx.fill(paths[i]);
+    });
+    drawMathTexts(ctx, shape, b.color, ink);
+  }
+  ctx.restore();
+}
+
+/** The text items of a shape, in its own units (the caller's transform sets the size). */
+function drawMathTexts(ctx: CanvasRenderingContext2D, shape: MathShape, color: string, ink: InkColor) {
+  for (const t of shape.texts) {
+    ctx.fillStyle = ink(t.color ?? color);
+    ctx.font = `${t.size}px ${MATH_TEXT_FONT}`;
+    ctx.fillText(t.text, t.x, t.y);
+  }
+}
+
+/** A failed formula: a dashed box with its source in the error colour, clipped to the box. */
+function drawMathError(ctx: CanvasRenderingContext2D, b: Extract<Block, { type: "Math" }>, ink: InkColor) {
+  const { x, y, width, height } = b;
+  const colour = ink(MATH_ERROR_COLOR);
+  if (b.rotation) {
+    const cx = x + width / 2;
+    const cy = y + height / 2;
+    ctx.translate(cx, cy);
+    ctx.rotate(b.rotation);
+    ctx.translate(-cx, -cy);
+  }
+  const pad = b.font_size * 0.1;
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = Math.max(1, b.font_size * 0.04);
+  ctx.setLineDash([b.font_size * 0.2, b.font_size * 0.15]);
+  ctx.strokeRect(x, y, width, height);
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.rect(x, y, width, height);
+  ctx.clip();
+  ctx.fillStyle = colour;
+  ctx.font = `${b.font_size * 0.6}px ${MATH_SOURCE_FONT}`;
+  ctx.textBaseline = "top";
+  ctx.fillText(b.latex, x + pad, y + pad);
 }
 
 export function drawBlock(
@@ -197,8 +258,8 @@ export function drawBlock(
     case "Tape":
       drawTape(ctx, b, "cover");
       return;
-    // Formulas are drawn in a later step; until then they draw nothing.
     case "Math":
+      drawMath(ctx, b, ink);
       return;
     default:
       assertNever(b);

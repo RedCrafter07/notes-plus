@@ -1,8 +1,10 @@
-import { describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Block } from "#lib/tauri/bindings.ts";
 import { boundsFromRect } from "#lib/util/canvasBounds.ts";
 import type { TapeBlock } from "../tape";
 import { drawBlock, drawBlocks, drawCoveredTapes, drawLayer, drawTapes } from "./draw";
+import { MATH_ERROR_COLOR } from "./math";
+import { installFakeMath, SQUARE, uninstallFakeMath, type FakeMathWorker } from "./mathFixtures";
 
 /*
  * Tape is drawn by its own pass, never with its layer. A recording context
@@ -32,6 +34,23 @@ function recorder() {
     },
     save() {},
     restore() {},
+    font: "",
+    textBaseline: "alphabetic",
+    transform(...m: number[]) {
+      calls.push(`transform:${m.map((v) => +v.toFixed(4)).join(",")}`);
+    },
+    translate() {},
+    rotate() {},
+    rect() {},
+    clip() {
+      calls.push("clip");
+    },
+    strokeRect(this: { strokeStyle: string }) {
+      calls.push(`rect:${this.strokeStyle}`);
+    },
+    fillText(this: { fillStyle: string; font: string }, text: string) {
+      calls.push(`text:${text}@${this.fillStyle}:${this.font}`);
+    },
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
@@ -85,5 +104,69 @@ describe("tape drawing", () => {
     ];
     drawCoveredTapes(ctx, blocks, boundsFromRect(-10, -10, 200, 100), new Set(["skipped"]));
     expect(calls).toEqual(["fill:#f9e2af@1"]);
+  });
+});
+
+describe("formula drawing", () => {
+  // Path2D is a browser type; the fake only has to keep the path data.
+  beforeAll(() => vi.stubGlobal("Path2D", class { constructor(readonly d: string) {} }));
+  afterAll(() => vi.unstubAllGlobals());
+
+  let fake: FakeMathWorker;
+  afterEach(() => uninstallFakeMath());
+  const latex = "x";
+  // Box 10 x 9 at font size 10 is the square's ink exactly, centred on (15, 24.5).
+  const formula = (over: Record<string, unknown> = {}) =>
+    ({ type: "Math", id: "m", x: 10, y: 20, width: 10, height: 9, latex, font_size: 10, color: "#112233", ...over }) as Block;
+  const ink = (c: string) => `ink(${c})`;
+
+  test("a pending formula draws nothing, and its typesetting starts", () => {
+    fake = installFakeMath();
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, formula(), assets, ink);
+    expect(calls).toEqual([]);
+    expect(fake.requests.map((r) => r.latex)).toEqual([latex]);
+  });
+
+  test("a ready formula is its paths, placed in the box and in the block's colour", () => {
+    fake = installFakeMath();
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, formula(), assets, ink);
+    fake.answer(latex, { shape: SQUARE });
+    drawBlock(ctx, formula(), assets, ink);
+    expect(calls).toEqual(["transform:0.01,0,0,0.01,10,27", "fill:ink(#112233)@1"]);
+  });
+
+  test("a part with its own colour takes that colour", () => {
+    fake = installFakeMath();
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, formula({ latex: "red" }), assets, ink);
+    fake.answer("red", { shape: { ...SQUARE, parts: [{ color: "#ff0000", d: SQUARE.parts[0].d }] } });
+    drawBlock(ctx, formula({ latex: "red" }), assets, ink);
+    expect(calls.at(-1)).toBe("fill:ink(#ff0000)@1");
+  });
+
+  test("text the TeX font lacks is drawn with a system font, in the shape's units", () => {
+    fake = installFakeMath();
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, formula({ latex: "cjk" }), assets, ink);
+    fake.answer("cjk", { shape: { ...SQUARE, texts: [{ x: 1, y: 2, size: 500, text: "日", color: null }] } });
+    drawBlock(ctx, formula({ latex: "cjk" }), assets, ink);
+    expect(calls.at(-1)).toBe("text:日@ink(#112233):500px sans-serif");
+  });
+
+  test("a failed formula shows its source in the error colour, in a dashed box", () => {
+    fake = installFakeMath();
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, formula({ latex: "\\frac{" }), assets, ink);
+    fake.answer("\\frac{", { error: "Missing }" });
+    drawBlock(ctx, formula({ latex: "\\frac{" }), assets, ink);
+    expect(calls).toEqual([
+      "dash:2",
+      `rect:ink(${MATH_ERROR_COLOR})`,
+      "dash:0",
+      "clip",
+      `text:\\frac{@ink(${MATH_ERROR_COLOR}):6px monospace`,
+    ]);
   });
 });

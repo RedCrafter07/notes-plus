@@ -50,7 +50,7 @@ and asks for a resend (`READY_EVENT`, once until the next page) when a patch
 does not apply. The audience draws the page once into a cached canvas
 (background, paper and committed layers) and draws ink and laser over it each
 frame. It redraws the cache on a page or patch, state, size or scale change,
-a loaded image or font, or a view move in Follow; a view move in Fit repaints
+a loaded image, font or formula, or a view move in Follow; a view move in Fit repaints
 nothing. The editor copies laser points incrementally (`laserManager.plainStrokes`).
 The `tapes` message carries the revealed tape card ids. The audience draws
 the tape into the same cached canvas, and a change of the set redraws it;

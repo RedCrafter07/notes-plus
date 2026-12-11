@@ -371,3 +371,34 @@ export function unionBox(a: MathBox, b: MathBox | undefined): MathBox {
     y1: Math.max(a.y1, b.y1),
   };
 }
+
+/** A block's box, the part of a Math block that placement needs. */
+export interface MathPlacementBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number | null;
+}
+
+/**
+ * The matrix that places `shape` in its block: from shape units to content
+ * units. The ink is centred on the box and set at `fontSize` per em, shrunk
+ * when the box is smaller than the ink (a stretched block, or a shape that
+ * drifted since the last edit), then turned clockwise about the box centre
+ * like every other block.
+ */
+export function mathPlacement(shape: MathShape, box: MathPlacementBox, fontSize: number): Matrix {
+  const { x0, y0, x1, y1 } = shape.bounds;
+  const em = fontSize / 1000;
+  const fit = x1 > x0 && y1 > y0 ? Math.min(box.width / ((x1 - x0) * em), box.height / ((y1 - y0) * em)) : 1;
+  const s = em * fit;
+  const angle = box.rotation ?? 0;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const centre: Matrix = [1, 0, 0, 1, -(x0 + x1) / 2, -(y0 + y1) / 2];
+  const scale: Matrix = [s, 0, 0, s, 0, 0];
+  const turn: Matrix = [cos, sin, -sin, cos, 0, 0];
+  const move: Matrix = [1, 0, 0, 1, box.x + box.width / 2, box.y + box.height / 2];
+  return multiply(move, multiply(turn, multiply(scale, centre)));
+}

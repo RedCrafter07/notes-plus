@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
-import type { Page } from "#lib/tauri/bindings.ts";
+import { afterEach, describe, expect, test } from "vitest";
+import type { Block, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect } from "#lib/util/canvasBounds.ts";
 import { areaToSvg } from "./svg";
+import { installFakeMath, SQUARE, uninstallFakeMath, type FakeMathWorker } from "./mathFixtures";
 
 const page: Page = {
   id: "p1",
@@ -189,5 +190,31 @@ describe("areaToSvg", () => {
     expect(ys[0]).toBeCloseTo(ys[1]);
     // 20 + (36*1.35 - 36)/2 + 36*0.82 = 20 + 6.3 + 29.52 = 55.82
     expect(ys[0]).toBeCloseTo(55.82, 1);
+  });
+});
+
+describe("areaToSvg formulas", () => {
+  const area = boundsFromRect(0, 0, 100, 200);
+  const formula = { type: "Math", id: "m", x: 10, y: 20, width: 10, height: 9, latex: "x", font_size: 10, color: "#112233" } as Block;
+  const withBlock = (block: Block): Page => ({ ...page, layers: [{ ...page.layers[0], blocks: [block] }] });
+  afterEach(() => uninstallFakeMath());
+
+  test("a pending formula is left out until its shape arrives", () => {
+    const fake: FakeMathWorker = installFakeMath();
+    expect(areaToSvg(withBlock(formula), () => undefined, area)).not.toContain("M0 0L1000");
+    fake.answer("x", { shape: SQUARE });
+    const svg = areaToSvg(withBlock(formula), () => undefined, area);
+    expect(svg).toContain("matrix(0.010000 0.000000 0.000000 0.010000 10.000000 27.000000)");
+    expect(svg).toContain('<path d="M0 0L1000 0L1000 -700L0 -700Z" fill="#112233"/>');
+  });
+
+  test("a failed formula shows its source in the error colour, dashed and clipped", () => {
+    const fake = installFakeMath();
+    areaToSvg(withBlock(formula), () => undefined, area);
+    fake.answer("x", { error: "Missing }" });
+    const svg = areaToSvg(withBlock(formula), () => undefined, area);
+    expect(svg).toContain('stroke="#f38ba8" stroke-width="1" stroke-dasharray="2 1.5"');
+    expect(svg).toContain('clip-path="url(#math-m)"');
+    expect(svg).toContain(">x</text>");
   });
 });

@@ -9,6 +9,8 @@ import { endlessMinHeight, isEndless, pageRect } from "../pageFormats";
 import { dotCopies, lineCopies, paperGuides, paperLabels, paperTile } from "../paper";
 import { isHighlight, type Assets, type InkColor } from "../render/draw";
 import { loadImage } from "../render/images";
+import { getMathShape, loadMath, mathSourcesOfPage } from "../render/math";
+import { mathPlacement } from "../math/mathShape";
 import { strokeToPath } from "../svg";
 import { layoutRichText, layoutText, TEXT_LINE_HEIGHT } from "../text";
 import { pageTapes } from "../tape";
@@ -60,7 +62,8 @@ function rgbStroke(color: string): string {
  */
 export function svgPathToPdf(d: string): string {
   if (!d) return "";
-  const tokens = d.trim().split(/\s+/);
+  // Commands and numbers may touch ("M12 30L3 4"), as transformPath writes them.
+  const tokens = d.match(/[A-Za-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi) ?? [];
   const ops: string[] = [];
   let i = 0;
   let cx = 0;
@@ -68,7 +71,7 @@ export function svgPathToPdf(d: string): string {
   let cmd = "";
   while (i < tokens.length) {
     const t = tokens[i];
-    if (t === "M" || t === "L" || t === "Q" || t === "Z") {
+    if (t === "M" || t === "L" || t === "Q" || t === "C" || t === "Z") {
       cmd = t;
       i++;
       if (cmd === "Z") {
@@ -101,6 +104,11 @@ export function svgPathToPdf(d: string): string {
       ops.push(`${n(c1x)} ${n(c1y)} ${n(c2x)} ${n(c2y)} ${n(x1)} ${n(y1)} c`);
       cx = x1;
       cy = y1;
+    } else if (cmd === "C") {
+      const [x1, y1, x2, y2, x, y] = [0, 1, 2, 3, 4, 5].map(() => Number(tokens[i++]));
+      ops.push(`${n(x1)} ${n(y1)} ${n(x2)} ${n(y2)} ${n(x)} ${n(y)} c`);
+      cx = x;
+      cy = y;
     } else {
       i++;
     }
@@ -230,6 +238,7 @@ export async function buildVectorPdfPage(
   area: ContentBounds,
   opts: VectorPdfPageOptions,
 ): Promise<VectorPdfPage> {
+  await loadMath(mathSourcesOfPage(page));
   const pageOps: string[] = [];
   const bg = opts.background;
   /** Where drawing goes: the page, or the form of a layer drawn apart. */
@@ -375,6 +384,48 @@ export async function buildVectorPdfPage(
   const ink: InkColor = (c) => adaptInk(c, bg.ink);
   const darkPaper = isDarkPaper(bg.ink);
 
+  /**
+   * Draws `b` through drawBlock onto a canvas and places the picture where the
+   * block is, for what PDF text cannot show. `height` is the block's box height.
+   */
+  const rasterBlock = async (b: Extract<Block, { type: "Text" | "Math" }>, height: number) => {
+    const pad = 4;
+    const scale = 2;
+    const cw = Math.max(1, Math.ceil((b.width + pad * 2) * scale));
+    const ch = Math.max(1, Math.ceil((height + pad * 2) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+    drawBlock(ctx, { ...b, x: pad, y: pad, rotation: undefined }, assets, ink, darkPaper, true);
+    const img = new Image();
+    img.src = canvas.toDataURL("image/png");
+    await new Promise<void>((res) => {
+      img.onload = () => res();
+      img.onerror = () => res();
+    });
+    const name = `Im${images.length}`;
+    const xobj = await encodeImageXObject(name, img);
+    if (!xobj) return;
+    images.push(xobj);
+    ops.push("q");
+    if (b.rotation) {
+      const cx = b.x + b.width / 2;
+      const cy = b.y + height / 2;
+      const cos = Math.cos(b.rotation);
+      const sin = Math.sin(b.rotation);
+      ops.push(`1 0 0 1 ${n(cx)} ${n(cy)} cm ${n(cos)} ${n(sin)} ${n(-sin)} ${n(cos)} 0 0 cm 1 0 0 1 ${n(-cx)} ${n(-cy)} cm`);
+    }
+    const bx = b.x - pad;
+    const by = b.y - pad;
+    const bw = b.width + pad * 2;
+    const bh = height + pad * 2;
+    ops.push(`${n(bw)} 0 0 ${n(-bh)} ${n(bx)} ${n(by + bh)} cm /${name} Do`);
+    ops.push("Q");
+  };
+
   const drawBlockPdf = async (b: Block) => {
     switch (b.type) {
       case "Stroke": {
@@ -431,51 +482,7 @@ export async function buildVectorPdfPage(
           ops.push("Q");
         } else {
           // Rich text, custom font, or non-WinAnsi Unicode: rasterize cleanly via drawBlock.
-          const richHeight = layoutRichText(b).height;
-          const pad = 4;
-          const scale = 2;
-          const cw = Math.max(1, Math.ceil((b.width + pad * 2) * scale));
-          const ch = Math.max(1, Math.ceil((richHeight + pad * 2) * scale));
-          const canvas = document.createElement("canvas");
-          canvas.width = cw;
-          canvas.height = ch;
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            ctx.scale(scale, scale);
-            drawBlock(
-              ctx,
-              { ...b, x: pad, y: pad, rotation: undefined },
-              assets,
-              ink,
-              darkPaper,
-              true,
-            );
-            const img = new Image();
-            img.src = canvas.toDataURL("image/png");
-            await new Promise<void>((res) => {
-              img.onload = () => res();
-              img.onerror = () => res();
-            });
-            const name = `Im${images.length}`;
-            const xobj = await encodeImageXObject(name, img);
-            if (xobj) {
-              images.push(xobj);
-              ops.push("q");
-              if (b.rotation) {
-                const cx = b.x + b.width / 2;
-                const cy = b.y + richHeight / 2;
-                const cos = Math.cos(b.rotation);
-                const sin = Math.sin(b.rotation);
-                ops.push(`1 0 0 1 ${n(cx)} ${n(cy)} cm ${n(cos)} ${n(sin)} ${n(-sin)} ${n(cos)} 0 0 cm 1 0 0 1 ${n(-cx)} ${n(-cy)} cm`);
-              }
-              const bx = b.x - pad;
-              const by = b.y - pad;
-              const bw = b.width + pad * 2;
-              const bh = richHeight + pad * 2;
-              ops.push(`${n(bw)} 0 0 ${n(-bh)} ${n(bx)} ${n(by + bh)} cm /${name} Do`);
-              ops.push("Q");
-            }
-          }
+          await rasterBlock(b, layoutRichText(b).height);
         }
         return;
       }
@@ -498,9 +505,27 @@ export async function buildVectorPdfPage(
         ops.push("Q");
         return;
       }
-      // Tape is drawn above the layers (see below); formulas are exported in a later step.
+      case "Math": {
+        const state = getMathShape(b.latex, b.inline ?? false);
+        if (state.status === "pending") return;
+        if (state.status === "ready" && state.shape.texts.length === 0) {
+          // Path operators in shape units under one `cm`. Fixed-point: PDF has no exponent notation.
+          const m = mathPlacement(state.shape, b, b.font_size).map((v) => v.toFixed(6));
+          ops.push("q", `${m.join(" ")} cm`);
+          for (const part of state.shape.parts) {
+            ops.push(rgbFill(ink(part.color ?? b.color)));
+            ops.push(`${svgPathToPdf(part.d)}
+f`);
+          }
+          ops.push("Q");
+          return;
+        }
+        // A failed formula, or text the TeX font has no glyph for: the picture that Text gets.
+        await rasterBlock(b, b.height);
+        return;
+      }
+      // Tape is drawn above the layers (see below).
       case "Tape":
-      case "Math":
         return;
       default:
         assertNever(b);

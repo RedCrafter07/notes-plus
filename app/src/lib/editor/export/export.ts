@@ -11,6 +11,7 @@ import { assetDataUrl, type Assets } from "../assets";
 import { usedAssets } from "../blocks";
 import { pageDateLabel } from "../pageDate";
 import { pageArea, renderArea } from "../render/page";
+import { loadMath, mathSourcesOfPage } from "../render/math";
 import { areaToSvg } from "../render/svg";
 import { exportedFilesMessage } from "./exportMessage";
 import { buildVectorPdf, type VectorPdfPage } from "./pdfWriter";
@@ -259,6 +260,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
     let bytes: Uint8Array;
     if (ext === "svg") {
       const assets = await embeddedAssets(job.page);
+      await loadMath(mathSourcesOfPage(job.page));
       const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
       let svg = areaToSvg(job.page, assets, job.area, {
         background: exportBackground(o, job.page),
@@ -310,6 +312,7 @@ export async function copyExport(o: ExportOptions): Promise<boolean> {
   const job = jobs[0];
   let result;
   if (o.format === "svg") {
+    await loadMath(mathSourcesOfPage(job.page));
     const svg = areaToSvg(job.page, await embeddedAssets(job.page), job.area, {
       background: exportBackground(o, job.page),
       only: job.only,
