@@ -33,3 +33,16 @@ on Linux) keeps all app data (`data.json`, `notebooks/`, `versions/`,
 `cache/` and the webview profile) in a `data/` folder there instead of the
 OS profile folders. Rust code asks `util/paths.rs` (`data_dir`,
 `cache_dir`) for these locations, never `app.path()` directly.
+
+## Third-party notices
+
+The repo keeps no notice file yet. The MathJax packages (`@mathjax/src`,
+`@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`,
+all 4.1.3, pinned in `app/package.json`) are bundled into the formula worker.
+MathJax's packages declare Apache-2.0; `@mathjax/src` ships its LICENSE, and
+the two font packages declare the licence but ship no LICENSE file. The glyph
+outlines in `@mathjax/mathjax-newcm-font` derive from New Computer Modern, under
+the GUST Font License. Before a release, carry the Apache-2.0 text and this
+attribution with the app (a notice file next to the binaries, or the About
+page), since Apache-2.0 §4 requires a copy of the licence to go with a
+redistribution.

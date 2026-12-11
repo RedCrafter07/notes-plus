@@ -60,6 +60,9 @@ export default defineConfig(async ({ command }) => ({
         : undefined,
   },
 
+  // Module workers (the MathJax typesetter); their chunks are ES modules.
+  worker: { format: "es" as const },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

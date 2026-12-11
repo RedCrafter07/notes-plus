@@ -146,3 +146,47 @@ card when it is pasted into a note with no tape holding that card
 `state.cards`. The lasso's type filter (`lassoFilter.ts`, the toolbar chips)
 treats a saved filter of exactly Stroke, Text and Image as all types, since
 it predates tape and formulas.
+
+## Formulas (`editor/math/`, `render/math.ts`)
+
+LaTeX becomes a vector shape off the main thread. `math/typeset.ts` runs
+MathJax 4.1.3 on its lite adaptor (no DOM), in `math/math.worker.ts`, a module
+worker that Vite emits as `_app/immutable/workers/math.worker-*.js` (`worker:
+{ format: "es" }` in `vite.config.ts`). MathJax's glyph files are imported
+statically in `glyphFiles.ts`, after `mathFonts.ts` (the order matters).
+MathJax never fetches a glyph file the app does not
+bundle: it retries the load until the stack overflows, which `typesetLatex`
+reports as "too deeply nested, or needs a glyph set the app does not include"
+(Devanagari is one such set). The typesetter survives that and typesets the
+next formula. Adding a glyph file means importing it in `glyphFiles.ts`.
+
+The shape (`math/mathShape.ts`) is in 1/1000 em in MathJax's SVG viewBox frame:
+origin at the left end of the baseline, y down. `width`, `ascent` and
+`descent` are the layout box and drive inline line heights; `bounds` adds any
+ink outside it, for culling only. Path data is absolute M/L/Q/C/Z. Rules and
+strokes (`\cancel`, `\boxed`, fraction bars) are filled polygons wound
+counter-clockwise like the glyph outlines, so nonzero fill merges them.
+Characters with no glyph (CJK) come back as `texts`, to draw in a system font,
+in order. MathJax may split a run into one item per character, and which way
+it splits depends on the characters it has already loaded in that realm, so
+do not assume one item per run. Open: the source (vitest) and the bundle split
+`\text{日本}` differently on first use, and the cause is not yet known.
+
+`render/math.ts` caches shapes by `inline` and source in a byte LRU.
+`getMathShape(latex, inline)` returns `ready`, `pending` or `failed` (with
+MathJax's message) and never waits. A miss queues the work and reads
+`mathEpoch()` (`render/mathEpoch.svelte.ts`), which, like `invalidateInk()`,
+runs when a shape lands; a ready hit reads nothing reactive. `loadMath(blocks)`
+resolves once a set is settled, for export. One request is in flight: the
+2 s limit starts when the worker reports ready (10 s for its first start,
+which imports MathJax). On a timeout the worker is terminated, the formula
+fails with "Took too long", and the queue goes to a fresh worker. Sources over
+10,000 characters fail before reaching the worker.
+
+Constraints that the typesetter enforces, which the editor must not work
+around: one MathJax instance per realm (a second overflows the stack on
+`\mathbb`); inline output with the line breaker off (one `<svg>`); no
+`\newcommand`, `\def`, `\href` (MathJax refuses them, so a formula can't depend
+on what was typeset before it). `typeset.test.ts` is the only test file that
+builds the typesetter. A failed formula stays failed for the session, its
+message included (also a timeout or a worker crash), until the LRU evicts it.
