@@ -190,7 +190,9 @@ closes. Grading goes through the same `markEdited` path as any note edit.
 
 **Context menu**: `use:contextMenu` (right-click, or a long press with pen
 or finger). It is the place for secondary and destructive actions; give a
-visible button (⋯) as well where an item has several.
+visible button (⋯) as well where an item has several. A row may carry a count
+chip (`MenuItem.badge`, as the bell's unread count does). Escape or a choice
+gives focus back to the element that opened the menu.
 
 **Link button** (`editor/LinkBadges.svelte`): one per link group, just outside
 the group's top-left corner of ink, in the canvas element with `data-ui="true"`

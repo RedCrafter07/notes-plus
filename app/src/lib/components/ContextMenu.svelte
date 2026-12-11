@@ -26,7 +26,8 @@
 
   function choose(i: number) {
     const item = menu?.items[i];
-    contextMenuState.close();
+    // Focus goes back first, so an overlay that the item opens can take it.
+    contextMenuState.close(true);
     item?.onSelect();
   }
 
@@ -35,7 +36,7 @@
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      contextMenuState.close();
+      contextMenuState.close(true);
       return;
     }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -94,6 +95,16 @@
       >
         {#if item.icon}<item.icon size={18} />{/if}
         <span class="truncate">{item.label}</span>
+        {#if item.badge}
+          <span
+            class={[
+              "ml-auto min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold grid place-items-center tabular-nums",
+              item.badge.tone === "destructive" ? "bg-destructive text-destructive-content" : "bg-warning text-warning-content",
+            ]}
+          >
+            {item.badge.count > 9 ? "9+" : item.badge.count}
+          </span>
+        {/if}
       </button>
     {/each}
   </div>

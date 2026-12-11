@@ -15,17 +15,23 @@ export interface MenuItem {
   disabled?: boolean;
   /** Draw a divider above this item. */
   separator?: boolean;
+  /** A count chip at the end of the row, such as unread notifications. */
+  badge?: { count: number; tone: "warning" | "destructive" };
 }
 
 class ContextMenuState {
-  menu = $state<{ x: number; y: number; title?: string; items: MenuItem[] }>();
+  menu = $state<{ x: number; y: number; title?: string; items: MenuItem[]; opener: Element | null }>();
 
-  show(x: number, y: number, items: MenuItem[], title?: string) {
-    if (items.length) this.menu = { x, y, items, title };
+  /** `opener` is the element that gets focus back when the menu closes by Escape or a choice. */
+  show(x: number, y: number, items: MenuItem[], title?: string, opener: Element | null = document.activeElement) {
+    if (items.length) this.menu = { x, y, items, title, opener };
   }
 
-  close() {
+  /** A tap elsewhere, a resize or a scroll leaves focus where it is; Escape and a choice give it back. */
+  close(restoreFocus = false) {
+    const opener = this.menu?.opener;
     this.menu = undefined;
+    if (restoreFocus && opener instanceof HTMLElement) opener.focus();
   }
 }
 
