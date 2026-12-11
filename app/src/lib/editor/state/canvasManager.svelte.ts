@@ -48,6 +48,7 @@ import { isCurrentPreset } from "../presets";
 import { loadWorkspace, saveWorkspace } from "./workspace";
 import { DEFAULT_FILL, fillFields, fillPathData, isClosedShape, withoutFill, type ShapeFill } from "../fills";
 import { textEditor } from "./textEditor.svelte";
+import { mathEditor } from "./mathEditor.svelte";
 import {
   columnBounds,
   columnLayout,
@@ -262,6 +263,7 @@ class CanvasManager {
     void this.dpr;
     void lassoManager.selectedIds;
     void textEditor.hiddenId;
+    void mathEditor.hiddenId;
     void this.paperShown.background;
     void assetEpoch();
     requestRedraw();
@@ -493,7 +495,7 @@ class CanvasManager {
   #skip: { ids: ReadonlySet<string>; hidden: string | undefined; set: ReadonlySet<string> } | undefined;
   #skipSet(): ReadonlySet<string> {
     const ids = lassoManager.selectedIds;
-    const hidden = textEditor.hiddenId;
+    const hidden = textEditor.hiddenId ?? mathEditor.hiddenId;
     if (this.#skip?.ids !== ids || this.#skip.hidden !== hidden) {
       const set = new Set(ids);
       if (hidden) set.add(hidden);
@@ -507,7 +509,7 @@ class CanvasManager {
   #hidden: { id: string | undefined; set: ReadonlySet<string> } | undefined;
   /** The text block being edited, which the selection leaves out (a stable set, like `#skipSet`). */
   #hiddenSet(): ReadonlySet<string> {
-    const id = textEditor.hiddenId;
+    const id = textEditor.hiddenId ?? mathEditor.hiddenId;
     if (!this.#hidden || this.#hidden.id !== id) this.#hidden = { id, set: new Set(id ? [id] : []) };
     return this.#hidden.set;
   }
@@ -644,9 +646,16 @@ class CanvasManager {
    */
   switchToPage(j: number) {
     const slots = this.column;
+    if (!slots || j === contentManager.currentPage || !slots[j]) return;
+    textEditor.commit();
+    // A formula still typesetting lands on this page first.
+    mathEditor.leaveThen(() => this.#showPage(j));
+  }
+
+  #showPage(j: number) {
+    const slots = this.column;
     const cur = contentManager.currentPage;
     if (!slots || j === cur || !slots[j]) return;
-    textEditor.commit();
     const d = offsetFrom(slots, cur, j);
     contentManager.panX += d.x;
     contentManager.panY += d.y;
@@ -788,6 +797,7 @@ class CanvasManager {
 
   set tool(tool: Tool) {
     if (this.#tool === tool) return;
+    if (this.#tool === "math") mathEditor.commit(true);
 
     const prev = this.#tool;
     // Any explicit choice ends a temporary switch.

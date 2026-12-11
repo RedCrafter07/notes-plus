@@ -45,6 +45,7 @@
   import { clearTextLayouts } from "#lib/editor/text.ts";
   import { clearTextBounds } from "#lib/editor/blocks.ts";
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+  import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
   import { invalidateInk } from "#lib/editor/render/scheduler.ts";
   import { enablePenWindowDrag } from "#lib/util/penWindowDrag.ts";
   import { installUnloadGuard } from "#lib/editor/unloadGuard.ts";
@@ -192,6 +193,8 @@
   });
 
   async function quit() {
+    mathEditor.commit(true);
+    await mathEditor.settled();
     textEditor.commit();
     await jotStore.save();
 

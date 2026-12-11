@@ -3,6 +3,7 @@ import {
   IconEraser,
   IconHighlight,
   IconLasso,
+  IconMathFunction,
   IconPencil,
   IconPointer,
   IconSchool,
@@ -17,6 +18,7 @@ import { study } from "./studyHandlers";
 import { tape } from "./tapeHandlers";
 import { TAPE_COLORS } from "../tape";
 import { text } from "./textHandlers";
+import { math } from "./mathHandlers";
 import { laser } from "./laserHandlers";
 import type { ToolHandlers } from "./types";
 import type { Settings } from "#lib/tauri/bindings.ts";
@@ -126,6 +128,15 @@ export const TOOLS = {
     palette: "colors",
     defaultColor: "#000000",
     size: { label: "Font size", min: 16, max: 192, default: 36, presets: [28, 36, 56] },
+  },
+  math: {
+    label: "Formula",
+    action: "Edit formula",
+    icon: IconMathFunction,
+    handlers: math,
+    palette: "colors",
+    defaultColor: "#000000",
+    size: { label: "Font size", min: 16, max: 192, default: 40, presets: [28, 40, 56] },
   },
   tape: {
     label: "Tape",

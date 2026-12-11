@@ -4,6 +4,7 @@ import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { invalidateInk } from "#lib/editor/render/scheduler.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 import { plainBlocks, snapshotNote } from "#lib/editor/plain.svelte.ts";
 import type {
@@ -450,6 +451,7 @@ class CollabManager {
     tab.viewOnlyGuest = this.isViewOnly;
     if (!this.isViewOnly || tabManager.tab !== tab) return;
     textEditor.cancel();
+    mathEditor.cancel();
     lassoManager.reset();
     zoomBoxManager.close();
     if (overlayManager.open?.startsWith("pagesettings-")) overlayManager.close();

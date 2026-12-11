@@ -35,6 +35,7 @@
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { textEditor } from "./state/textEditor.svelte";
+  import { mathEditor } from "./state/mathEditor.svelte";
   import { live, toolbarItems } from "#lib/slots/slots.svelte.ts";
   import { TOOL_BUTTONS, toolDef, type Tool } from "./tools/registry";
   import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
@@ -251,6 +252,7 @@
     canvasManager.color = c;
     // Recolour the selection or open text box; the toolbar does not steal its focus.
     if (textEditor.draft) textEditor.setColor(c);
+    if (mathEditor.draft) mathEditor.setColor(c);
   }
 
   const ALIGN_ORDER: readonly TextAlign[] = ["left", "center", "right"];
@@ -301,6 +303,7 @@
     canvasManager.size = v;
     if (canvasManager.tool === "text" && textEditor.draft)
       textEditor.setFontSize(v);
+    if (canvasManager.tool === "math" && mathEditor.draft) mathEditor.setFontSize(v);
   }
 
   // Keep the drawing colour following the swatch while it is edited.

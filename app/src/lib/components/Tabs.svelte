@@ -8,6 +8,7 @@
   import { capabilities, commands } from "#lib/platform/index.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+  import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
   import { editorComponents } from "#lib/state/editorComponents.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -72,8 +73,10 @@
 
   function updateTab(index: number) {
     textEditor.commit();
-    lassoManager.reset();
-    tabManager.activeTab = index;
+    mathEditor.leaveThen(() => {
+      lassoManager.reset();
+      tabManager.activeTab = index;
+    });
   }
 
   /**
@@ -94,6 +97,8 @@
       return;
     }
     textEditor.commit();
+    mathEditor.commit(true);
+    await mathEditor.settled();
     if (tab.savePromise) await tab.savePromise;
     if ((tab.unsaved || !tab.path) && !(await saveTab(tab, { silent: true }))) {
       popupManager.add({ type: "destructive", message: "The notebook could not be saved, so it stays in this window." });

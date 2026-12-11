@@ -24,7 +24,7 @@ Singleton classes using Svelte 5 runes:
   a change cannot be undone and never reaches linked windows. Changes
   made outside history on purpose call `history.forget()` (another
   window's edit does).
-- `lassoManager`, `textEditor`, `overlayManager`, `popupManager`,
+- `lassoManager`, `textEditor`, `mathEditor`, `overlayManager`, `popupManager`,
   `settingsStore` (`updateSettings(patch)`), `fsStore`.
 
 **Immutability rule:** blocks, pages and layer lists are never edited in place.
@@ -203,3 +203,25 @@ previews, card pictures and raster export), the SVG exports and
 path operators under a `cm`; a shape with text items, and a failed formula,
 take the raster picture that Text uses. The web build precaches the worker
 chunk: `service-worker.ts` imports it with `?worker&url`.
+
+### Editing a formula (`state/mathEditor.svelte.ts`, `MathEditor.svelte`)
+
+The Formula tool (`tools/mathHandlers.ts`) mirrors the text tool: a tap on a
+formula edits it, a tap on empty space starts one, and a tap while a draft is
+open commits it. The draft is a popover over the canvas. Its preview is an
+SVG built from the typeset shape (never MathJax markup), and the edited
+formula is hidden from the canvas meanwhile (`hiddenId`). Enter commits,
+Shift+Enter adds a line, Escape cancels. Ctrl+Z and Ctrl+Y stop at the
+popover, and undo and redo do nothing while a draft is open.
+
+The commit is decided by `math/mathEdit.ts` (`decideMathCommit`, tested). An
+unchanged edit writes nothing. An emptied formula is deleted, and an empty new
+one creates nothing. The box stored is the shape's ink at the font size
+(`mathBlockSize`), so placement fits at exactly one. A source that is still
+typesetting makes the commit wait for its shape. A source that fails stays in
+the popover with its message. The leave routes (tool switch, page change, tab
+switch, open notes, save, quit, move to window) pass `leaving`, so the failure
+is stored, drawn as its source, and nothing typed is lost. Routes that change
+note or page use `mathEditor.leaveThen(fn)`, because history records against
+the active note. Quit and the updater await `settled()`. A commit writes one
+history step under "Add formula" or "Edit formula", with a new block id.

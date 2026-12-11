@@ -1,6 +1,7 @@
 import { commands, updater as platformUpdater, type PlatformUpdate } from "#lib/platform/index.ts";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { jotStore } from "#lib/state/jotStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -109,6 +110,8 @@ class Updater {
 
 /** What quitting does, regardless of the autosave setting: an update closes the app. */
 async function saveEverything(): Promise<boolean> {
+  mathEditor.commit(true);
+  await mathEditor.settled();
   textEditor.commit();
   await jotStore.save();
   await Promise.all(tabManager.tabs.map((t) => t.savePromise).filter(Boolean));

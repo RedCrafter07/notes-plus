@@ -3,6 +3,7 @@ import { resolve } from "$app/paths";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
+import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { libraryDialog } from "#lib/library/actions.svelte.ts";
@@ -22,17 +23,19 @@ export function openNotes(files?: OpenData[], opts?: { promptExternal?: boolean 
   // As when switching tabs: the open tab's selection and text box end here,
   // or the selection stayed drawn over the new tab.
   textEditor.commit();
-  lassoManager.reset();
-  const added: Tab[] = [];
-  files.forEach(({ note_data: d, path, assets, is_external }, i, a) => {
-    const tab = tabManager.add(d, i === a.length - 1, path || undefined, assets, is_external);
-    if (tab) added.push(tab);
-    if (i === a.length - 1) goto(resolve("/edit/[id]", { id: d.meta.id }));
+  mathEditor.leaveThen(() => {
+    lassoManager.reset();
+    const added: Tab[] = [];
+    files.forEach(({ note_data: d, path, assets, is_external }, i, a) => {
+      const tab = tabManager.add(d, i === a.length - 1, path || undefined, assets, is_external);
+      if (tab) added.push(tab);
+      if (i === a.length - 1) goto(resolve("/edit/[id]", { id: d.meta.id }));
+    });
+    if (opts?.promptExternal !== false && settingsStore.store.prompt_save_external && !libraryDialog.current) {
+      const external = [...added].reverse().find((t) => t.external);
+      if (external) libraryDialog.current = { kind: "saveToLibrary", tab: external };
+    }
   });
-  if (opts?.promptExternal !== false && settingsStore.store.prompt_save_external && !libraryDialog.current) {
-    const external = [...added].reverse().find((t) => t.external);
-    if (external) libraryDialog.current = { kind: "saveToLibrary", tab: external };
-  }
 }
 
 /** Shows tab `i` (as clicking it in the tab bar does). */
@@ -40,9 +43,11 @@ export function switchTab(i: number) {
   const tab = tabManager.tabs[i];
   if (!tab) return;
   textEditor.commit();
-  lassoManager.reset();
-  tabManager.activeTab = i;
-  goto(resolve("/edit/[id]", { id: tab.note.meta.id }));
+  mathEditor.leaveThen(() => {
+    lassoManager.reset();
+    tabManager.activeTab = i;
+    goto(resolve("/edit/[id]", { id: tab.note.meta.id }));
+  });
 }
 
 /** The next (or previous) tab, wrapping around. */

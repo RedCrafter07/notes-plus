@@ -16,6 +16,7 @@
   import ScrollPages from "#lib/editor/ScrollPages.svelte";
   import PageRail from "#lib/editor/PageRail.svelte";
   import TextEditorOverlay from "#lib/editor/TextEditorOverlay.svelte";
+  import MathEditor from "#lib/editor/MathEditor.svelte";
   import TapeOverlay from "#lib/editor/TapeOverlay.svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { insertImageFile } from "#lib/editor/import/image.ts";
@@ -240,6 +241,7 @@
     {/each}
   </svg>
   <TextEditorOverlay />
+  <MathEditor />
   <ToolCursor visible={cursorVisible && !collabManager.isViewOnlyTab(tabManager.tab)} x={cursorX} y={cursorY} />
   <LassoMenu />
 </div>

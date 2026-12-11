@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
+import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { createSaveGuard } from "#lib/editor/saveGuard.ts";
 import { openedBaseline } from "#lib/editor/savePlan.ts";
@@ -115,12 +116,12 @@ class TabManager {
   /** Undo and redo wait while cropping: the dialog applies its crop to the
    *  page or selection it opened with, which undo could change under it. */
   undo() {
-    if (cropDialog.current || collabManager.isViewOnlyTab(this.tab)) return;
+    if (cropDialog.current || mathEditor.draft || collabManager.isViewOnlyTab(this.tab)) return;
     this.tab?.history.undo();
   }
 
   redo() {
-    if (cropDialog.current || collabManager.isViewOnlyTab(this.tab)) return;
+    if (cropDialog.current || mathEditor.draft || collabManager.isViewOnlyTab(this.tab)) return;
     this.tab?.history.redo();
   }
 
