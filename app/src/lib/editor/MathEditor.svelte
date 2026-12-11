@@ -4,11 +4,12 @@
   import { mathEditor } from "./state/mathEditor.svelte";
   import { mathBlockSize } from "./math/mathEdit";
   import { mathPlacement } from "./math/mathShape";
+  import { insertSnippet, nextSlot, SYMBOL_TABS, type PaletteItem } from "./math/mathSnippets";
   import { MATH_TEXT_FONT } from "./render/math";
 
-  // The popover is about this wide, and this tall, for keeping it on screen.
   const POPOVER_WIDTH = 352;
-  const POPOVER_HEIGHT = 240;
+  // The popover is placed so this much of it fits above the keyboard; its palette scrolls in what is left.
+  const POPOVER_MIN_HEIGHT = 200;
 
   const zoom = $derived(contentManager.zoom);
   const d = $derived(mathEditor.draft);
@@ -42,21 +43,50 @@
     };
   });
 
-  /** Below the formula when it fits above the keyboard, else above it; kept on the left edge too. */
+  /**
+   * Below the formula when it fits above the keyboard, else above it; kept on
+   * the left edge too. The popover never reaches past the visible part of the
+   * window: `maxHeight` is what is left under its top, and the palette scrolls
+   * in that.
+   */
   const popAt = $derived.by(() => {
     if (!d || !pos) return undefined;
     const h = (size?.height ?? d.fontSize) * zoom;
     const below = pos.y + h + 12;
     const bottom = viewport.top + viewport.height - 12;
-    const top = Math.max(viewport.top + 12, Math.min(below, bottom - POPOVER_HEIGHT));
-    const left = Math.max(12, Math.min(pos.x, viewport.width - POPOVER_WIDTH - 12));
-    return { left, top };
+    const top = Math.max(viewport.top + 12, Math.min(below, bottom - POPOVER_MIN_HEIGHT));
+    const width = Math.min(POPOVER_WIDTH, viewport.width - 24);
+    const left = Math.max(12, Math.min(pos.x, viewport.width - width - 12));
+    return { left, top, width, maxHeight: Math.max(0, bottom - top) };
   });
 
   let input = $state<HTMLTextAreaElement>();
   $effect(() => {
     if (input && d) input.focus();
   });
+
+  let tabId = $state(SYMBOL_TABS[0].id);
+  const tab = $derived(SYMBOL_TABS.find((t) => t.id === tabId) ?? SYMBOL_TABS[0]);
+
+  /**
+   * A symbol goes in at the caret, and the caret moves into its first empty
+   * slot. The textarea keeps focus (the palette cancels the press), so the
+   * on-screen keyboard stays up, and the caret is set here, because a
+   * re-render would otherwise move it to the end.
+   */
+  function insertSymbol(item: PaletteItem) {
+    const el = input;
+    if (!el || !mathEditor.draft || mathEditor.draft.committing) return;
+    const edit = insertSnippet(el.value, el.selectionStart, el.selectionEnd, item.latex);
+    mathEditor.setLatex(edit.text);
+    el.value = edit.text;
+    el.setSelectionRange(edit.caret, edit.caret);
+  }
+
+  /** A press on the palette must not take focus from the textarea. */
+  function keepFocus(e: Event) {
+    e.preventDefault();
+  }
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
@@ -68,6 +98,15 @@
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       mathEditor.commit();
+      return;
+    }
+    // Tab jumps between the empty {} of a template; with none left, it moves focus as usual.
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+      const el = e.currentTarget as HTMLTextAreaElement;
+      const caret = nextSlot(el.value, e.shiftKey ? el.selectionStart : el.selectionEnd, !e.shiftKey);
+      if (caret === undefined) return;
+      e.preventDefault();
+      el.setSelectionRange(caret, caret);
       return;
     }
     // Ctrl+Z and Ctrl+Y undo typing here, not the note.
@@ -111,8 +150,8 @@
 {#if d && popAt}
   <div
     data-ui="true"
-    class="absolute z-10 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 w-[min(22rem,calc(100vw-1.5rem))]"
-    style="left: {popAt.left}px; top: {popAt.top}px;"
+    class="absolute z-10 flex flex-col gap-2 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 overflow-hidden"
+    style="left: {popAt.left}px; top: {popAt.top}px; width: {popAt.width}px; max-height: {popAt.maxHeight}px;"
   >
     <textarea
       bind:this={input}
@@ -126,14 +165,53 @@
       autocomplete="off"
       aria-label="LaTeX source"
       placeholder={"\\frac{a}{b} + x^2"}
-      class="block w-full min-h-[4.5rem] rounded-xl bg-base-2 border-2 border-transparent focus:border-primary outline-none px-3 py-2 font-mono text-sm text-content-1 resize-y"
+      class="shrink-0 block w-full min-h-[4.5rem] rounded-xl bg-base-2 border-2 border-transparent focus:border-primary outline-none px-3 py-2 font-mono text-sm text-content-1 resize-y"
     ></textarea>
 
     {#if status?.status === "failed"}
-      <p class="text-xs text-destructive break-words" role="alert">{status.error}</p>
+      <p class="shrink-0 text-xs text-destructive break-words" role="alert">{status.error}</p>
     {/if}
 
-    <div class="flex items-center gap-2">
+    <!-- Symbols and templates for pen and touch. The grid scrolls when the window is short. -->
+    <div class="min-h-0 flex flex-col gap-2">
+      <div class="shrink-0 flex flex-wrap gap-1" role="tablist" aria-label="Symbol groups">
+        {#each SYMBOL_TABS as t (t.id)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab.id === t.id}
+            onpointerdown={keepFocus}
+            onmousedown={keepFocus}
+            onclick={() => (tabId = t.id)}
+            class="h-8 px-2.5 rounded-lg text-sm font-semibold active:scale-95 transition-all {tab.id === t.id
+              ? toggleOn
+              : toggleOff}"
+          >
+            {t.label}
+          </button>
+        {/each}
+      </div>
+      <div class="min-h-0 overflow-y-auto touch-pan-y">
+        <div class="grid grid-cols-[repeat(auto-fill,2.75rem)] gap-1" role="group" aria-label={tab.label}>
+          {#each tab.items as item (item.name)}
+            <button
+              type="button"
+              title={item.name}
+              aria-label={item.name}
+              disabled={d.committing}
+              onpointerdown={keepFocus}
+              onmousedown={keepFocus}
+              onclick={() => insertSymbol(item)}
+              class="w-11 h-11 grid place-items-center rounded-xl text-lg text-content-1 hover:bg-overlay/30 active:scale-90 transition-all disabled:opacity-30 disabled:pointer-events-none"
+            >
+              {item.glyph}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+
+    <div class="shrink-0 flex items-center gap-2">
       <div class="flex items-center gap-1" role="group" aria-label="Style">
         <button
           type="button"

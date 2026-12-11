@@ -95,6 +95,15 @@ with an inner `×` button `w-6 h-6 grid place-items-center rounded-md hover:bg-p
 Tap the chip's label to open what it names; the `×` removes it. A warning
 state swaps `primary` for `warning` (an overdue date).
 
+**Symbol palette** (`MathEditor.svelte`, inside the formula popover): tabs as
+status-style chips (`h-8 px-2.5 rounded-lg text-sm font-semibold`, on =
+`bg-primary/15 text-primary`, off = `text-content-2 hover:bg-overlay/30`), then
+a grid `grid-cols-[repeat(auto-fill,2.75rem)] gap-1` of 44 px buttons
+(`w-11 h-11 rounded-xl text-lg text-content-1 hover:bg-overlay/30 active:scale-90`).
+Each button has `title` and `aria-label` with its name, and its pointer-down
+is prevented, so the textarea keeps focus. The grid scrolls (`min-h-0 overflow-y-auto
+touch-pan-y`) when the popover is short, so it never runs under the keyboard.
+
 **Status chip** (a plugin's On / Off / Error, `PluginsSettings.svelte`): not a
 button, so no `×`: `h-8 px-2.5 flex items-center rounded-lg text-sm font-semibold`
 with `bg-primary/15 text-primary` (on), `bg-overlay/30 text-content-2` (off) or

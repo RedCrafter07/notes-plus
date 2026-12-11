@@ -29,7 +29,7 @@ Within each section, items are in suggested order.
 | **Phase 2 — Ink Quality** | ✅ | Denoising, pressure, shapes, fills, dark paper, rotation, presets *(1 follow-up)* |
 | **Phase 3 — Pages & Organisation** | ✅ | Scroll/Endless pages, overview, sections, templates, clipboard, dashboard *(1 follow-up)* |
 | **Phase 4 — Finding Things** | 🚧 | Ctrl+K, search, tags done; handwriting OCR & note links remain |
-| **Phase 5 — Classroom Superpowers** | 🚧 | Multi-window & presenter extras done; audio, zoom box, split view, study mode, rich text, LaTeX remain |
+| **Phase 5 — Classroom Superpowers** | 🚧 | Multi-window & presenter extras done; audio, zoom box, split view, study mode, rich text, handwriting-to-maths remain |
 | **Phase 6 — Your Notes Everywhere** | 🚧 | Version history, vector PDF, GoodNotes import done; safe sync & more importers remain |
 | **Plugin System** | 🚧 | Runtime, consent, registries & importer hook done; `PluginAPI` facade & UI extensions remain |
 | **Phase 7 — Under the Hood** | 📋 | Lazy pages, stroke-level patches, raw state, off-main-thread rendering (as needed) |
@@ -113,7 +113,8 @@ Features the big apps charge for.
 - 📋 **Notes side by side — Step 2: Split view in one window** `(L)` — Two editor panes in one window with cross-pane drag-and-drop. Requires per-pane view/editor state instead of singletons.
 - ✅ **Study mode** `(M)` — "Tape" over parts of a page that you tap to reveal, flashcards made from every tape (Leitner review), and tape kept in exports on request. Later: a cross-notebook due list, SM-2/FSRS, and tape that is not a card.
 - 📋 **Rich text support** `(M–L)` — Inline formatting inside `TextBlock` (bold, italic, underline, colour runs, lists, headings), replacing plain `<textarea>` + `measureText` with a shared rich-text model across canvas, SVG, and vector PDF.
-- 📋 **LaTeX & handwriting-to-maths** `(L)` — LaTeX blocks first; convert handwritten formulas later.
+- ✅ **LaTeX blocks** — Formula tool with MathJax typeset to vector shapes, a symbol palette for pen and touch, export as vector paths.
+- 📋 **Handwriting-to-maths** `(L)` — Convert handwritten formulas into LaTeX blocks later.
 
 ### Phase 6 — Your Notes Everywhere 🚧
 

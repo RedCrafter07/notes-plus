@@ -214,13 +214,26 @@ formula is hidden from the canvas meanwhile (`hiddenId`). Enter commits,
 Shift+Enter adds a line, Escape cancels. Ctrl+Z and Ctrl+Y stop at the
 popover, and undo and redo do nothing while a draft is open.
 
+The symbol palette (`math/mathSnippets.ts`: the tabs and their LaTeX, the
+insertion and the Tab slots, tested) is for pen and touch. Its buttons keep
+focus in the textarea (they cancel the press), so the on-screen keyboard
+stays up, and a tap inserts at the caret. Tab and Shift+Tab move between the
+empty `{}` of a template, and with none left they move focus as usual. The
+popover is placed so its top part fits above the keyboard, and its palette
+scrolls in the rest (`maxHeight`).
+
+Other entry points: "Insert formula" (`editor.insert-formula`, Quick Open,
+Alt+= or Alt+Shift+= for German layouts) starts one at the centre of the view.
+The lasso menu, for a selection of exactly one formula, has "Edit formula"
+(not for a view-only guest) and "Copy LaTeX".
+
 The commit is decided by `math/mathEdit.ts` (`decideMathCommit`, tested). An
 unchanged edit writes nothing. An emptied formula is deleted, and an empty new
 one creates nothing. The box stored is the shape's ink at the font size
 (`mathBlockSize`), so placement fits at exactly one. A source that is still
 typesetting makes the commit wait for its shape. A source that fails stays in
 the popover with its message. The leave routes (tool switch, page change, tab
-switch, open notes, save, quit, move to window) pass `leaving`, so the failure
+switch, tab close, open notes, save, quit, move to window) pass `leaving`, so the failure
 is stored, drawn as its source, and nothing typed is lost. Routes that change
 note or page use `mathEditor.leaveThen(fn)`, because history records against
 the active note. Quit and the updater await `settled()`. A commit writes one

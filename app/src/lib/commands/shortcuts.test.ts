@@ -27,4 +27,14 @@ describe("command shortcuts", () => {
     expect(matchesShortcut(ev("P", { shiftKey: true }), parseShortcut("p"))).toBe(false);
     expect(matchesShortcut(ev("PageDown"), parseShortcut("PageDown"))).toBe(true);
   });
+
+  test("Insert formula matches Alt+= on US layouts and Alt+Shift+= on German ones", () => {
+    // On a German layout "=" is Shift+0, so the event carries key "=" with Shift held.
+    const specs = ["Alt+=", "Alt+Shift+="].map(parseShortcut);
+    const hit = (e: KeyLike) => specs.some((s) => matchesShortcut(e, s));
+    expect(hit(ev("=", { altKey: true }))).toBe(true);
+    expect(hit(ev("=", { altKey: true, shiftKey: true }))).toBe(true);
+    expect(hit(ev("=", { altKey: true, ctrlKey: true }))).toBe(false);
+    expect(hit(ev("=", { shiftKey: true }))).toBe(false);
+  });
 });

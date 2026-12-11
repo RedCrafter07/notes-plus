@@ -13,6 +13,7 @@ import {
   IconHome,
   IconLayoutGrid,
   IconLayoutRows,
+  IconMathFunction,
   IconMoon,
   IconPencil,
   IconPlus,
@@ -34,6 +35,7 @@ import { importers } from "#lib/plugins/importers.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 import { hideAllNotebookTape, openCardReview, revealAllNotebookTape } from "#lib/study/notebookTape.ts";
@@ -66,6 +68,19 @@ const TOOL_KEYS: [string, Tool][] = [
 
 /** Off for a view-only guest of a live session: these commands change the notebook. */
 const editable = () => !collabManager.isViewOnlyTab(tabManager.tab);
+
+/**
+ * Starts a formula at the centre of the view, as a tap with the Formula tool
+ * would. A formula still open is committed instead, and no second one starts
+ * until that commit has landed.
+ */
+function insertFormula() {
+  mathEditor.commit();
+  if (mathEditor.draft) return;
+  canvasManager.tool = "math";
+  const centre = canvasManager.translateToRelative(canvasManager.width / 2, canvasManager.height / 2);
+  mathEditor.create(centre, canvasManager.sizes.math, canvasManager.color);
+}
 
 /** Opens Settings at a section (`#plugins`), or scrolls there when Settings is already open. */
 export function openSettingsSection(id: string): void | Promise<void> {
@@ -308,6 +323,17 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       icon: IconSchool,
       when: "editor",
       run: () => openCardReview(),
+    },
+    {
+      id: "editor.insert-formula",
+      label: "Insert formula",
+      icon: IconMathFunction,
+      // Alt+= (OneNote's equation key). On a German layout "=" is Shift+0, so the
+      // shifted form is listed too: matching compares Shift exactly.
+      shortcut: ["Alt+=", "Alt+Shift+="],
+      when: "editor",
+      enabled: editable,
+      run: () => insertFormula(),
     },
     ...TOOL_KEYS.map(
       ([key, tool]): CommandDef => ({

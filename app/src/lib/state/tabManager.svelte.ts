@@ -66,6 +66,11 @@ class TabManager {
   }
 
   remove(index: number, force = false) {
+    // A formula being written joins its note first, so the unsaved check sees it.
+    if (index === this.#activeTab && mathEditor.draft) {
+      mathEditor.leaveThen(() => this.remove(index, force));
+      return;
+    }
     if (this.#tabs[index]?.unsaved && !force) {
       overlayManager.setOpen(`unsaved-${index}`);
       return;

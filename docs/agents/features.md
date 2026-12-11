@@ -80,8 +80,17 @@ What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writ
 - [ ] Mobile/tablet builds
 - [ ] Sync (folder-based may be enough, given the file format)
 - [x] Templates: margin, Cornell, isometric, staff and weekly planner (`paper.ts`)
-- [ ] LaTeX blocks, shape/handwriting recognition
+- [x] LaTeX blocks (`editor/math/`, see `editor.md`; the Formula tool and its palette)
+- [ ] Shape/handwriting recognition, including handwritten maths
 - [ ] Note linking and backlinks, custom themes
+
+## Formulas
+
+A formula is a LaTeX block: typeset to vector paths, drawn on the page, kept
+in SVG and vector PDF exports, and selectable with the lasso. The Formula tool
+and "Insert formula" (Alt+=) open the editor; the editor's source, palette,
+Tab slots and leave routes are in `editor.md` (Formulas). Its typesetter and
+file format are in `editor/math/` and `file-format.md`.
 
 ## Zoom writing box
 

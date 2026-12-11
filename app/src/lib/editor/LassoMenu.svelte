@@ -40,9 +40,10 @@
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { TAPE_COLORS } from "./tape";
   import FillPicker from "./FillPicker.svelte";
-  import { IconBucketDroplet, IconPhoto } from "@tabler/icons-svelte";
+  import { IconBucketDroplet, IconCode, IconMathFunction, IconPhoto } from "@tabler/icons-svelte";
   import { copySelectionImage } from "./export/export";
   import { cropDialog } from "./state/cropDialog.svelte";
+  import { mathEditor } from "./state/mathEditor.svelte";
 
 
   let height = $state(0);
@@ -176,6 +177,22 @@
   /** A view-only guest of a live session cannot change the note, so no new tape either. */
   const viewOnly = $derived(collabManager.isViewOnlyTab(tabManager.tab));
 
+  /** The one formula selected, if the selection is exactly one formula. */
+  const formula = $derived.by(() => {
+    const all = Object.entries(lassoManager.selection ?? {}).flatMap(([layerId, es]) =>
+      es.map(({ block }) => ({ layerId, block })),
+    );
+    const only = all.length === 1 ? all[0] : undefined;
+    return only?.block.type === "Math" ? { layerId: only.layerId, block: only.block } : undefined;
+  });
+
+  /** Clearing the selection is the tool switch's job: leaving the lasso resets it. */
+  function editFormula() {
+    if (!formula) return;
+    canvasManager.tool = "math";
+    mathEditor.edit(formula.layerId, formula.block);
+  }
+
   const ARRANGE: { how: Arrange; label: string; icon: typeof IconStackFront }[] = [
     { how: "front", label: "Bring to front", icon: IconStackFront },
     { how: "forward", label: "Bring forward", icon: IconStackForward },
@@ -308,6 +325,28 @@
     >
       <IconCopy />
     </button>
+    {#if formula}
+      {#if !viewOnly}
+        <button
+          class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={editFormula}
+          aria-label="Edit formula"
+          title="Edit formula"
+        >
+          <IconMathFunction />
+        </button>
+      {/if}
+      <button
+        class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={() => void navigator.clipboard?.writeText(formula.block.latex)}
+        aria-label="Copy LaTeX"
+        title="Copy LaTeX"
+      >
+        <IconCode />
+      </button>
+    {/if}
     {#if !viewOnly}
       <button
         class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
