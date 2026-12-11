@@ -36,6 +36,7 @@
   } from "@tabler/icons-svelte";
   import { palette } from "#lib/palette/palette.svelte.ts";
   import { revealOffset } from "./tabBarLayout.ts";
+  import { scrollFade, updateScrollFade } from "#lib/util/scrollFade.ts";
 
   let tabs = $state<Record<string, HTMLDivElement>>({});
   /** The strip of tabs (`#tab-bar`), which is the only thing that scrolls. */
@@ -76,6 +77,12 @@
 
   $effect(() => {
     revealActive();
+  });
+
+  // Adding or removing a tab changes how far the strip scrolls, which no event reports.
+  $effect(() => {
+    void tabManager.tabs.length;
+    if (strip) updateScrollFade(strip);
   });
 
   // A narrower window would otherwise leave the active tab scrolled out of view.
@@ -238,9 +245,10 @@
     id="tab-bar"
     bind:this={strip}
     data-tauri-drag-region={merged ? true : undefined}
-    class="flex gap-2 flex-row flex-1 min-w-0 h-full bg-base-2 overflow-y-hidden transition-all overflow-x-auto relative"
+    class="flex gap-2 flex-row flex-1 min-w-0 h-full bg-base-2 overflow-y-hidden transition-all overflow-x-auto relative scroll-fade-x"
     use:horizontalWheel
     use:revealOnResize
+    use:scrollFade
   >
     {#each tabManager.tabs as tab, i (`tabs-${tab.note.meta.id}`)}
       {@const active = tabManager.activeTab === i}

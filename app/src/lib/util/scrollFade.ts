@@ -11,3 +11,18 @@ export function updateScrollFade(strip: HTMLElement, vertical = false) {
   strip.style.setProperty("--fade-start", pos > 1 ? `${FADE}px` : "0px");
   strip.style.setProperty("--fade-end", pos < max - 1 ? `${FADE}px` : "0px");
 }
+
+/** Keeps the fade right while the strip scrolls or is resized. Content changes call `updateScrollFade`. */
+export function scrollFade(node: HTMLElement, vertical = false) {
+  const update = () => updateScrollFade(node, vertical);
+  node.addEventListener("scroll", update, { passive: true });
+  const observer = new ResizeObserver(update);
+  observer.observe(node);
+  update();
+  return {
+    destroy() {
+      node.removeEventListener("scroll", update);
+      observer.disconnect();
+    },
+  };
+}

@@ -164,6 +164,8 @@ bell's size), so their strokes match. The window controls are the exception:
 their glyphs look heavy at that size, so minimise and close are 18 px,
 restore 16 and maximise 15. Nothing floats alone in the bar: with no tabs
 open, items move to the dashboard sidebar (the notification bell does).
+The tab strip fades the edge where tabs are hidden (`scrollFade`,
+`scroll-fade-x`), and a tab is never wider than the strip.
 
 **Banner** (update available, external notebook): full-width strip,
 `shrink-0 flex items-center gap-3 px-3 py-1.5 bg-info/15 border-b border-info/30 text-sm`,
