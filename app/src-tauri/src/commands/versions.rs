@@ -1,7 +1,10 @@
 //! Version history: earlier saves of a note, kept by `common::io::versions`
 //! in `<app data>/versions/<note id>/`.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use common::{
     io::{
@@ -9,7 +12,7 @@ use common::{
         atomic::atomic_replace,
         versions,
     },
-    structs::data::Meta,
+    structs::data::NoteCover,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -127,12 +130,9 @@ pub async fn open_version_copy(app: AppHandle, path: String, id: String) -> Opti
             let preview = archive.get_preview();
             drop(archive);
 
-            let fresh = Meta::new(format!("{} (version of {})", data.meta.title, versions::label(&id)));
-            data.meta = Meta {
-                folder: data.meta.folder.take(),
-                tags: std::mem::take(&mut data.meta.tags),
-                ..fresh
-            };
+            // With the version's own folder, tags and cover.
+            let title = format!("{} (version of {})", data.meta.title, versions::label(&id));
+            data.meta = data.meta.copy_as(title);
             let target = dir.join(format!("{}.rnpf", data.meta.id));
             Rnpf::create_from_data(&target, &data, preview.as_deref(), AssetSources::archive(&source))?;
             open_single(&target)
@@ -148,8 +148,8 @@ pub async fn open_version_copy(app: AppHandle, path: String, id: String) -> Opti
 
 /// Replaces the note at `path` with version `id`. The note as it was is
 /// kept as a version first, so this can be undone the same way. Its title,
-/// folder and tags stay as they are now. The note must not be open: the
-/// frontend closes its tab first and opens it again afterwards.
+/// folder, tags and cover stay as they are now. The note must not be open:
+/// the frontend closes its tab first and opens it again afterwards.
 #[tauri::command]
 #[specta::specta]
 pub async fn restore_version(app: AppHandle, path: String, id: String) -> bool {
@@ -157,7 +157,23 @@ pub async fn restore_version(app: AppHandle, path: String, id: String) -> bool {
         let path = Path::new(&path);
         let result = (|| -> Result<(), RnpfError> {
             let source = version_file(&app, path, &id)?;
-            let current = Rnpf::new(path)?.get_meta()?;
+            let note = Rnpf::new(path)?;
+            let mut current = note.get_meta()?;
+            // The version may not hold today's cover picture, so it is given
+            // the bytes. One that cannot be read is left out, not a failure.
+            let mut added = BTreeMap::new();
+            if let Some(id) = current.cover_asset().map(str::to_string) {
+                match note.cover_bytes(&current) {
+                    Some(picture) => {
+                        added.insert(id, picture);
+                    }
+                    None => {
+                        let color = current.cover.take().and_then(|c| c.color);
+                        current.cover = color.map(|color| NoteCover { color: Some(color), image: None });
+                    }
+                }
+            }
+            drop(note);
             keep_version(&app, path, true);
 
             // Written next to the note, then renamed over it, so a failure
@@ -167,10 +183,14 @@ pub async fn restore_version(app: AppHandle, path: String, id: String) -> bool {
             let tmp = path.with_file_name(name);
             let restored = (|| -> Result<(), RnpfError> {
                 std::fs::copy(&source, &tmp)?;
-                Rnpf::update_meta(&tmp, |m| {
-                    *m = current;
-                    m.update_edited_at();
-                })?;
+                Rnpf::update_meta_with_assets(
+                    &tmp,
+                    |m| {
+                        *m = current;
+                        m.update_edited_at();
+                    },
+                    &added,
+                )?;
                 atomic_replace(&tmp, path)?;
                 Ok(())
             })();

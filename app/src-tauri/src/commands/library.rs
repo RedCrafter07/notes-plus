@@ -18,7 +18,7 @@ use common::{
         },
         index::{build_index, normalize_folder},
     },
-    structs::data::{Meta, NoteCover, is_valid_cover_color},
+    structs::data::{NoteCover, is_valid_cover_color},
 };
 use serde::Deserialize;
 use specta::Type;
@@ -203,12 +203,8 @@ pub async fn duplicate_note(app: tauri::AppHandle, path: String) -> Option<Strin
             let preview = archive.get_preview();
             drop(archive);
 
-            let fresh = Meta::new(format!("{} (copy)", data.meta.title));
-            data.meta = Meta {
-                folder: data.meta.folder.take(),
-                tags: std::mem::take(&mut data.meta.tags),
-                ..fresh
-            };
+            // Folder, tags and cover come along: it is the same notebook.
+            data.meta = data.meta.copy_as(format!("{} (copy)", data.meta.title));
 
             let target = dir.join(format!("{}.rnpf", data.meta.id));
             Rnpf::create_from_data(&target, &data, preview.as_deref(), AssetSources::archive(&file))?;

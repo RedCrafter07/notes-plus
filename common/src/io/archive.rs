@@ -734,6 +734,13 @@ impl<R: Read + Seek> Rnpf<R> {
     /// large, missing, not a raster, damaged), so a bad cover never turns the
     /// note into a problem.
     pub fn cover_image(&self, meta: &Meta) -> Option<String> {
+        let asset = self.cover_bytes(meta)?;
+        Some(format!("data:{};base64,{}", asset.mime, BASE64.encode(&asset.bytes)))
+    }
+
+    /// The cover picture `meta` names, read as `cover_image` reads it, for
+    /// writing it into another file (a restore keeps today's cover).
+    pub fn cover_bytes(&self, meta: &Meta) -> Option<AssetBytes> {
         let id = meta.cover_asset()?;
         if !is_valid_asset_id(id) {
             return None;
@@ -741,7 +748,7 @@ impl<R: Read + Seek> Rnpf<R> {
         let index = self.asset_index().ok()?;
         let mime = index.get(id).filter(|m| is_cover_mime(m))?;
         let bytes = self.read_entry(&format!("assets/{id}"), MAX_COVER_BYTES).ok()?;
-        Some(format!("data:{mime};base64,{}", BASE64.encode(&bytes)))
+        Some(AssetBytes { mime: mime.clone(), bytes })
     }
 
     /// `{ asset id: mime type }` for every attachment listed in the file.
@@ -2850,6 +2857,40 @@ mod tests {
         assert_eq!(to_json(&archive.get_data().unwrap()), to_json(&note.content));
         assert_eq!(asset_ids(&archive), ["a", "b", "c1", "pdf"]);
         assert_eq!(archive.get_meta().unwrap().cover_asset(), Some("c1"));
+    }
+
+    /// What a restore does: an older file takes today's meta, whose cover
+    /// picture it does not hold, with the picture's bytes supplied.
+    #[test]
+    fn an_older_version_takes_todays_cover_with_its_bytes() {
+        let dir = TempDir::new();
+        let today = dir.0.join("today.rnpf");
+        let older = dir.0.join("older.rnpf");
+        let files = BTreeMap::from([dir.file("cover", b"jpeg", "image/jpeg"), dir.file("a", b"png-a", "image/png")]);
+        let sources = AssetSources { files: &files, archive: None };
+        let current = with_cover(note_with_images(&["a"]), Some("green"), Some("cover"));
+        Rnpf::create_from_data(&today, &current, None, sources).unwrap();
+        let old_note = note_with_images(&["a"]);
+        Rnpf::create_from_data(&older, &old_note, None, sources).unwrap();
+
+        let archive = Rnpf::new(&today).unwrap();
+        let meta = archive.get_meta().unwrap();
+        let picture = archive.cover_bytes(&meta).unwrap();
+        assert_eq!((picture.mime.as_str(), picture.bytes.as_slice()), ("image/jpeg", &b"jpeg"[..]));
+        drop(archive);
+
+        // Without the bytes the older file cannot take the cover.
+        let before = std::fs::read(&older).unwrap();
+        let err = Rnpf::update_meta(&older, |m| *m = meta.clone()).unwrap_err();
+        assert!(matches!(&err, RnpfError::MissingAsset(id) if id == "cover"), "{err}");
+        assert_eq!(std::fs::read(&older).unwrap(), before);
+
+        let added = BTreeMap::from([("cover".to_string(), picture)]);
+        Rnpf::update_meta_with_assets(&older, |m| *m = meta.clone(), &added).unwrap();
+        let restored = Rnpf::new(&older).unwrap();
+        assert_eq!(restored.get_meta().unwrap().cover, current.meta.cover);
+        assert_eq!(restored.asset("cover").unwrap().as_deref(), Some(&b"jpeg"[..]));
+        assert_eq!(to_json(&restored.get_data().unwrap()), to_json(&old_note.content), "the older pages");
     }
 
     /// Entries of an archive held in memory, stored, by name.

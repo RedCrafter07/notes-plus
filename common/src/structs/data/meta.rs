@@ -81,6 +81,18 @@ impl Meta {
         }
     }
 
+    /// The meta of a copy of this note that is a new note of its own (a
+    /// duplicate, a version opened as a copy): a new id and times and the
+    /// given title, with this note's folder, tags and cover.
+    pub fn copy_as(&self, title: String) -> Self {
+        Self {
+            folder: self.folder.clone(),
+            tags: self.tags.clone(),
+            cover: self.cover.clone(),
+            ..Self::new(title)
+        }
+    }
+
     /// The attachment meta refers to (the cover picture), if any. Every set
     /// of "the attachments a note uses" must count it, or a save drops it.
     pub fn cover_asset(&self) -> Option<&str> {
@@ -168,6 +180,19 @@ mod cover_tests {
         // An unknown key is kept: only the frontend decides what it draws.
         let meta: Meta = serde_json::from_str(&meta_with(Some(r#"{"color":"chartreuse"}"#))).unwrap();
         assert_eq!(meta.cover.unwrap().color.as_deref(), Some("chartreuse"));
+    }
+
+    #[test]
+    fn a_copy_keeps_folder_tags_and_cover_under_a_new_id() {
+        let mut meta = Meta::new("Physics".into());
+        meta.folder = Some("Uni".into());
+        meta.tags = vec!["exam".into()];
+        meta.cover = Some(NoteCover { color: Some("blue".into()), image: Some("pic".into()) });
+
+        let copy = meta.copy_as("Physics (copy)".into());
+        assert_ne!(copy.id, meta.id);
+        assert_eq!(copy.title, "Physics (copy)");
+        assert_eq!((&copy.folder, &copy.tags, &copy.cover), (&meta.folder, &meta.tags, &meta.cover));
     }
 
     #[test]

@@ -64,9 +64,10 @@ and stores a new picture under a fresh id through
 `meta` changed when nothing is added and the picture stays (a colour change,
 and every rename, move or tag change through `update_meta`); otherwise it
 writes the whole note from itself plus the new picture, which drops the old
-one and keeps the preview. A meta change that would name a picture the note
-does not hold fails with `MissingAsset` and leaves the note as it was. The
-web build does the same with `update_rnpf_meta`, whose patch takes `cover`
+one and keeps the preview. Duplicate keeps the cover (`Meta::copy_as`, which
+`open_version_copy` uses too), and so does the web duplicate. A meta change
+that would name a picture the note does not hold fails with `MissingAsset`
+and leaves the note as it was. The web build does the same with `update_rnpf_meta`, whose patch takes `cover`
 (omitted, `null` or a cover) and `cover_image` (`{ mime, base64 }`, stored
 under the patch's `cover.image`, which the caller picks); `setNoteCover` in
 `platform/web.ts` builds it.
@@ -95,4 +96,9 @@ startup, so versions of deleted notes age out too. "Version history…" (noteboo
 menu, notebook settings; `VersionHistory.svelte`) lists them with previews:
 "Open copy" puts one into the library as a new note, "Restore" closes the
 note's tab, keeps the current file as a version, writes the old one over it
-with today's title, folder and tags, and reopens it.
+with today's title, folder, tags and cover, and reopens it. The old file may
+not hold today's cover picture, so restore reads it first (capped, as
+`Rnpf::cover_bytes`) and writes it in with `update_meta_with_assets`; a
+picture that cannot be read is left out (the colour stays) rather than
+failing the restore. "Open copy" keeps the version's own folder, tags and
+cover (`Meta::copy_as`).
