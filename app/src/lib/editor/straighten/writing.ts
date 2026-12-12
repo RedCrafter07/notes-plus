@@ -384,7 +384,7 @@ export function planWriting(strokes: readonly StrokeBlock[]): WritingPlan {
   const extents = new Map(inks.map((k) => [k.id, extentIn(k, theta0)]));
   const roles = new Map(inks.map((k) => [k.id, roleOf(k, extents.get(k.id)!, h)]));
   const body = inks.filter((k) => roles.get(k.id) === "body");
-  if (body.length === 0) return { lines: [], xHeight: h };
+  if (body.length === 0) return none;
 
   const fitted: Fitted[] = [];
   const columns = groupByGaps(body, (k) => [extents.get(k.id)!.minX, extents.get(k.id)!.maxX], 3 * h);
@@ -431,7 +431,9 @@ export function planWriting(strokes: readonly StrokeBlock[]): WritingPlan {
   }
 
   return {
-    xHeight: h,
+    // Without a line, `h` was measured from whatever was selected (a table's
+    // edges give about 60), which would mislead a size guard that uses it.
+    xHeight: fitted.length > 0 ? h : 0,
     lines: fitted.map((f) => {
       const midX = (f.minX + f.maxX) / 2;
       const midY = f.slope * midX + f.intercept;

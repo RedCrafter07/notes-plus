@@ -118,7 +118,9 @@ describe("planWriting: diagrams", () => {
     const strokes: StrokeBlock[] = [];
     for (let i = 0; i < 4; i++) strokes.push(ink(wobbly(segment({ x: 0, y: i * 40 }, { x: 300, y: i * 40 }, 150), 0.5)));
     for (let i = 0; i < 4; i++) strokes.push(ink(wobbly(segment({ x: i * 100, y: 0 }, { x: i * 100, y: 120 }, 60), 0.5)));
-    expect(planWriting(strokes).lines).toHaveLength(0);
+    const plan = planWriting(strokes);
+    expect(plan.lines).toHaveLength(0);
+    expect(plan.xHeight).toBe(0);
   });
 
   it("finds no line in axes with ticks and a curve", () => {
