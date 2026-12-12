@@ -115,10 +115,10 @@ a unit; the eraser thins it out with `simplifyLine` (Douglas-Peucker, width
 included) before cutting, because its pieces are stored and would otherwise
 multiply the points of every stroke they touch.
 
-Raw ink is stored as its centre line before Level rotates it
-(`editor/straighten/bake.ts`: `bakeForRotation`, which calls `bakeStroke`,
-`simplifyLine(centerLine(...))` with `smoothed: true` and a new id, as the
-eraser stores its pieces).
+Raw ink is stored as its centre line before it is rotated, by Level, the
+rotate handle or two fingers (`editor/straighten/bake.ts`:
+`bakeForRotation`, which calls `bakeStroke`, `simplifyLine(centerLine(...))`
+with `smoothed: true` and a new id, as the eraser stores its pieces).
 `denoise` measures the input grid from the smallest coordinate step, and a
 rotation of a few degrees makes that step tiny (0.667 becomes 0.035 at
 3°), so the smoothing would almost stop and the pixel staircase would come

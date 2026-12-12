@@ -44,6 +44,7 @@ import { coverTape } from "../tape";
 import { isSelectionTap } from "../selectionTap";
 import { LEVEL_MIN_TURN, levelBlock, levelTurn as measureLevel } from "../straighten/level";
 import { planWriting } from "../straighten/writing";
+import { bakeForRotation } from "../straighten/bake";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -854,7 +855,9 @@ export class LassoManager {
     if (still) return;
     const keepWidths = !this.scaleWidths;
     const t = { ...g, scale: Math.max(MIN_SCALE, g.scale) };
-    this.mapSelection((b) => transformBlock(b, t, { keepWidths }));
+    // Raw ink is stored as its centre line before it turns, or the pixel
+    // staircase would come back (`straighten/bake.ts`).
+    this.mapSelection((b) => transformBlock(bakeForRotation(b, t.angle), t, { keepWidths }));
   }
 
   endGestures() {
