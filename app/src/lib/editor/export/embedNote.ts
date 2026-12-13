@@ -49,7 +49,8 @@ export function embeddedNote(full: NoteData, jobs: EmbedJob[], o: EmbedOptions, 
 
   const kept = withoutPrivate(exported, full.meta, o.privacy, now);
   return {
-    meta: { ...kept.meta, id: crypto.randomUUID(), folder: null, tags: [] },
+    // No cover: an export is some pages, not the notebook, and the picture is large.
+    meta: { ...kept.meta, id: crypto.randomUUID(), folder: null, tags: [], cover: null },
     content: { pages: kept.pages },
     state: {
       zoom: 1,

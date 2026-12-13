@@ -38,6 +38,12 @@ describe("embeddedNote", () => {
     expect(n.state).toMatchObject({ current_page: 0, zoom: 1, collapsed_sections: [], active_layers: {} });
   });
 
+  it("drops the notebook's cover", () => {
+    const covered = { ...full, meta: { ...full.meta, cover: { color: "teal", image: "pic" } } };
+    const n = embeddedNote(covered, [{ page: full.content.pages[0] }], { includePaper: true, privacy: keepAll }, NOW);
+    expect(n.meta.cover).toBeNull();
+  });
+
   it("leaves out dates, bookmarks and regions when asked, as the share dialog does", () => {
     const n = embeddedNote(
       full,
