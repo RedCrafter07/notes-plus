@@ -37,6 +37,14 @@ describe("shareCopy", () => {
     expect(c.content.pages[0].regions).toEqual([]);
   });
 
+  it("keeps the cover, so the receiver recognises the notebook", () => {
+    const cover = { color: "teal", image: "cover-1" };
+    const covered = { ...note, meta: { ...note.meta, cover } };
+    const all = { folder: true, tags: true, timestamps: true, bookmarks: true, regions: true, links: true };
+    expect(shareCopy(covered, none, fresh, "9").meta.cover).toEqual(cover);
+    expect(shareCopy(covered, all, fresh, "9").meta.cover).toEqual(cover);
+  });
+
   it("keeps only the picked pages, and does not change the original", () => {
     const c = shareCopy(note, { ...none, bookmarks: true, pages: ["c", "a"] }, fresh, "9");
     expect(c.content.pages.map((p) => p.id)).toEqual(["a", "c"]);

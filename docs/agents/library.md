@@ -70,7 +70,15 @@ that would name a picture the note does not hold fails with `MissingAsset`
 and leaves the note as it was. The web build does the same with `update_rnpf_meta`, whose patch takes `cover`
 (omitted, `null` or a cover) and `cover_image` (`{ mime, base64 }`, stored
 under the patch's `cover.image`, which the caller picks); `setNoteCover` in
-`platform/web.ts` builds it.
+`platform/web.ts` builds it. The web listings fill `File.cover_color` and
+`cover_image` from `inspect_rnpf_meta`, as `index_file` does on desktop.
+
+The frontend's palette is `library/cover.ts` (`COVER_COLORS`: red, peach,
+yellow, green, teal, blue, mauve, pink). A key outside it is kept in the file
+and drawn as no colour (`coverColor`). `coverGeometry` works out the 3:4 area
+a picked picture is cut to, at most `COVER_W` x `COVER_H` and never scaled up;
+`MAX_COVER_BYTES` there mirrors the Rust cap. A shared copy (`shareCopy`)
+keeps the cover, picture included, whatever the privacy options.
 
 ## File problems
 

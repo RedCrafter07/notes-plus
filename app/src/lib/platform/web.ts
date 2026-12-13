@@ -183,8 +183,11 @@ function fileCopyWarning(reason: string): string {
   return `The notebook was saved in the library, but the file copy could not be written: ${reason}`;
 }
 
+// Mirrors `NoteData::used_assets`: what a save keeps. The cover picture is
+// counted here too, because it is referred to from meta and not from a page.
 function usedAssetIds(note: NoteData): Set<string> {
   const ids = new Set<string>();
+  if (note.meta.cover?.image) ids.add(note.meta.cover.image);
   for (const page of note.content.pages) {
     if (page.background_asset) ids.add(page.background_asset);
     for (const layer of page.layers) {
@@ -648,6 +651,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
               edited_at: inspected.meta.edited_at,
               preview: inspected.preview,
               tags: inspected.meta.tags,
+              cover_color: inspected.meta.cover?.color ?? null,
+              cover_image: inspected.cover_image ?? null,
             },
             external: false,
           });
@@ -875,6 +880,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
               edited_at: inspected.meta.edited_at,
               preview: inspected.preview,
               tags: inspected.meta.tags,
+              cover_color: inspected.meta.cover?.color ?? null,
+              cover_image: inspected.cover_image ?? null,
             });
           } catch {
             const problemJson = wasm.classify_rnpf_error(path, bytes);

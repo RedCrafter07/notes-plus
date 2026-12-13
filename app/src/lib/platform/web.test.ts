@@ -754,6 +754,110 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
     unlisten();
   });
 
+  // The cover picture is referred to from meta, not from a page: every
+  // write must count it, or the save fails or drops it.
+  const jpeg = "data:image/jpeg;base64,anBlZw==";
+  const coverImageOf = (wasm: CommonWasm, bytes: Uint8Array) =>
+    (JSON.parse(wasm.inspect_rnpf_meta(bytes)) as { cover_image?: string | null }).cover_image ?? null;
+
+  it("saves a cover picture set in an open tab and keeps it on later saves", async () => {
+    const wasm = await loadTestWasm();
+    const store = new MemoryBlobStore();
+    const errors: string[] = [];
+    const backend = createWebBackend({
+      store,
+      assets: new WebAssetManager(makeFakeUrls().api),
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const unlisten = await backend.events.dialogEvent((d) => errors.push(d.message));
+    const path = (await backend.commands.saveNoteToStorage(
+      crypto.randomUUID(),
+      await backend.commands.newNote(),
+      null,
+    ))!;
+
+    // As the cover dialog does with an open tab: add the picture to the
+    // tab's session, point meta at it, save over the existing file.
+    const [tab] = await backend.commands.openNotes([path]);
+    expect(await backend.commands.addAsset(tab.assets, "cover-1", jpeg)).toBe(true);
+    tab.note_data.meta.cover = { color: "teal", image: "cover-1" };
+    expect(await backend.commands.saveNote(tab.assets, tab.note_data, path, null)).toBe(true);
+    expect(coverImageOf(wasm, (await store.getNote(path))!)).toBe(jpeg);
+
+    // The next save writes no dirty asset: the picture comes from the file.
+    tab.note_data.meta.title = "Renamed";
+    expect(await backend.commands.saveNote(tab.assets, tab.note_data, path, null)).toBe(true);
+    expect(coverImageOf(wasm, (await store.getNote(path))!)).toBe(jpeg);
+    expect(errors).toEqual([]);
+
+    const [reopened] = await backend.commands.openNotes([path]);
+    expect(reopened.note_data.meta.cover).toEqual({ color: "teal", image: "cover-1" });
+    expect(backend.assets.assetUrl(reopened.assets, "cover-1")).toMatch(/^blob:test\//);
+    unlisten();
+  });
+
+  it("packs and shares a note whose cover was set while it was closed", async () => {
+    const wasm = await loadTestWasm();
+    const store = new MemoryBlobStore();
+    const errors: string[] = [];
+    const backend = createWebBackend({
+      store,
+      assets: new WebAssetManager(makeFakeUrls().api),
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const unlisten = await backend.events.dialogEvent((d) => errors.push(d.message));
+    const path = (await backend.commands.saveNoteToStorage(
+      crypto.randomUUID(),
+      await backend.commands.newNote(),
+      null,
+    ))!;
+    expect(await backend.commands.setNoteCover(path, "mauve", { kind: "Replace", data_url: jpeg })).toBe(
+      true,
+    );
+
+    // A copy is written with no file to take attachments from: only the
+    // tab's session can give it the picture.
+    const [tab] = await backend.commands.openNotes([path]);
+    const packed = await backend.commands.packNoteBytes(tab.assets, tab.note_data);
+    expect(packed).not.toBeNull();
+    expect(coverImageOf(wasm, base64ToBytes(packed!))).toBe(jpeg);
+    expect(await backend.commands.shareNote(tab.assets, tab.note_data, null, "Copy")).toBe("Copy.rnpf");
+    expect(errors).toEqual([]);
+    unlisten();
+  });
+
+  it("lists the cover in recent files and the notebook index", async () => {
+    const wasm = await loadTestWasm();
+    const backend = createWebBackend({
+      store: new MemoryBlobStore(),
+      assets: new WebAssetManager(makeFakeUrls().api),
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const path = (await backend.commands.saveNoteToStorage(
+      crypto.randomUUID(),
+      await backend.commands.newNote(),
+      null,
+    ))!;
+    expect(await backend.commands.setNoteCover(path, "peach", { kind: "Replace", data_url: jpeg })).toBe(
+      true,
+    );
+
+    const [recent] = await backend.commands.getRecentFiles();
+    expect(recent.file).toMatchObject({ cover_color: "peach", cover_image: jpeg });
+    const nb = await backend.commands.getNotebooks();
+    const listed = nb && "Folder" in nb.root ? nb.root.Folder.content[0] : null;
+    expect(listed).toMatchObject({ File: { cover_color: "peach", cover_image: jpeg } });
+
+    // Duplicate copies the source whole, picture included.
+    const copy = (await backend.commands.duplicateNote(path))!;
+    const [copied] = await backend.commands.openNotes([copy]);
+    expect(copied.note_data.meta.cover?.color).toBe("peach");
+    expect(backend.assets.assetUrl(copied.assets, copied.note_data.meta.cover!.image!)).toMatch(/^blob:/);
+  });
+
   it("saves a note when the recent list cannot be written", async () => {
     const wasm = await loadTestWasm();
     const store = new MemoryBlobStore();
