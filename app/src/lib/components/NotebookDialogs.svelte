@@ -418,7 +418,7 @@
           a colour, a picture, a title, a subtitle or an icon. Leave them all empty for no cover.
         </p>
         <div class="flex flex-col sm:flex-row gap-4">
-        <div class="mx-auto sm:mx-0 w-36 shrink-0 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
+        <div class="mx-auto sm:mx-0 self-center sm:self-start w-36 shrink-0 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
           {#if coverPreview && hasCover(coverPreview)}
             <NotebookCover
               color={coverPreview.color}
