@@ -15,6 +15,7 @@
   import { groups } from "#lib/editor/sections.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { openNotebook } from "#lib/library/actions.svelte.ts";
+  import { COVER_TEXT, coverColor } from "#lib/library/cover.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { fsStore, loadNotebooks, pinnedStore, recentStore } from "#lib/state/fsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -47,6 +48,8 @@
     /** Matched too, but not shown (a notebook's tags). */
     keywords?: string;
     icon: Icon;
+    /** Classes for the icon, such as a notebook's cover colour. */
+    iconClass?: string;
     run: () => unknown;
   }
 
@@ -126,15 +129,19 @@
     const open = new Set(tabManager.tabs.map((t) => t.path));
     return files
       .filter((f) => !open.has(f.path))
-      .map((f) => ({
-        key: `note-${f.path}`,
-        kind: "Notebook",
-        label: f.title,
-        detail: [f.folder, ...f.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ") || undefined,
-        keywords: f.tags.join(" "),
-        icon: IconNotebook,
-        run: () => openNotebook(f),
-      }));
+      .map((f) => {
+        const color = coverColor(f.cover_color);
+        return {
+          key: `note-${f.path}`,
+          kind: "Notebook",
+          label: f.title,
+          detail: [f.folder, ...f.tags.map((t) => `#${t}`)].filter(Boolean).join(" · ") || undefined,
+          keywords: f.tags.join(" "),
+          icon: IconNotebook,
+          iconClass: color ? COVER_TEXT[color] : undefined,
+          run: () => openNotebook(f),
+        };
+      });
   }
 
   // Search inside the notes, a moment after typing stops.
@@ -267,7 +274,7 @@
             onpointermove={() => (selected = i)}
             onclick={() => pick(item)}
           >
-            <item.icon size={20} class="shrink-0 opacity-80" />
+            <item.icon size={20} class={`shrink-0 opacity-80 ${item.iconClass ?? ""}`} />
             <span class="flex-1 min-w-0 flex flex-col leading-tight">
               <span class="truncate">{item.label}</span>
               {#if item.detail}<span class="truncate text-xs text-content-3">{item.detail}</span>{/if}
