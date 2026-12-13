@@ -2,20 +2,39 @@
   import { IconCheck, IconRotate } from "@tabler/icons-svelte";
   import Overlay from "./Overlay.svelte";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
-  import { FULL_CROP, isFullCrop, MIN_CROP_SPAN, normalizeCrop } from "#lib/editor/crop.ts";
+  import {
+    cropRatio,
+    FULL_CROP,
+    isFullCrop,
+    isSameCrop,
+    largestCenteredCrop,
+    MIN_CROP_SPAN,
+    normalizeCrop,
+    resizeCropKeepingAspect,
+    type CropHandle,
+  } from "#lib/editor/crop.ts";
   import type { CropRect } from "#lib/tauri/bindings.ts";
 
   const req = $derived(cropDialog.current);
+
+  // The picture's natural size, once its <img> has loaded. Keyed by src, so a
+  // size from an earlier picture never applies to this one.
+  let loaded = $state<{ src: string; w: number; h: number }>();
+  const natural = $derived(loaded && loaded.src === req?.src ? loaded : undefined);
+  // The normalised width/height a locked crop keeps, or null while it is free.
+  const ratio = $derived(req?.aspect && natural ? cropRatio(req.aspect, natural.w, natural.h) : null);
+  // Where a locked crop starts and Reset returns to: the largest one, centred.
+  const home = $derived(ratio !== null ? largestCenteredCrop(ratio) : FULL_CROP);
 
   let rect = $state<CropRect>({ ...FULL_CROP });
   let stage = $state<HTMLDivElement>();
 
   $effect(() => {
     if (!req) return;
-    rect = req.initial ? { ...req.initial } : { ...FULL_CROP };
+    rect = req.initial ? { ...req.initial } : { ...home };
   });
 
-  type DragMode = "move" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
+  type DragMode = CropHandle;
   let drag: { mode: DragMode; sx: number; sy: number; start: CropRect; w: number; h: number } | undefined;
 
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -46,6 +65,11 @@
       return;
     }
 
+    if (ratio !== null) {
+      rect = resizeCropKeepingAspect(s, drag.mode, dx, dy, ratio);
+      return;
+    }
+
     let left = s.x;
     let right = s.x + s.width;
     let top = s.y;
@@ -63,8 +87,13 @@
     drag = undefined;
   }
 
+  function pictureLoaded(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (req) loaded = { src: req.src, w: img.naturalWidth, h: img.naturalHeight };
+  }
+
   function reset() {
-    rect = { ...FULL_CROP };
+    rect = { ...home };
   }
 
   function apply() {
@@ -76,7 +105,8 @@
   }
 
   const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
-  const full = $derived(isFullCrop(rect));
+  // Reset is off while the crop is already where it starts.
+  const atHome = $derived(ratio !== null ? isSameCrop(rect, home) : isFullCrop(rect));
 
   const CORNERS: { mode: DragMode; cls: string; cursor: string }[] = [
     { mode: "nw", cls: "-top-3 -left-3", cursor: "cursor-nwse-resize" },
@@ -101,6 +131,7 @@
             src={req.src}
             alt=""
             draggable="false"
+            onload={pictureLoaded}
             class="block max-w-full max-h-[55vh] w-auto h-auto object-contain select-none pointer-events-none"
           />
 
@@ -178,7 +209,7 @@
         <button
           type="button"
           class="h-11 px-3 flex flex-row items-center gap-2 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
-          disabled={full}
+          disabled={atHome}
           onclick={reset}
         >
           <IconRotate size={18} /> Reset

@@ -18,6 +18,8 @@
     type CoverColor,
     type CoverSource,
     PictureTooLargeError,
+    COVER_H,
+    COVER_W,
     coverColor,
     hasCover,
     loadCoverSource,
@@ -128,7 +130,7 @@
 
   const PICTURE_TYPES = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
 
-  /** Picks a picture and opens the crop on it; the cover is then the centred 3:4 part of the crop. */
+  /** Picks a picture and opens the crop on it, locked to the cover's 3:4 shape so the crop is the cover. */
   async function choosePicture() {
     const [file] = await pickFiles(PICTURE_TYPES);
     if (!file) return;
@@ -143,6 +145,7 @@
       title: "Crop cover",
       src: source.src,
       initial: null,
+      aspect: COVER_W / COVER_H,
       onApply: (crop) => {
         void encodePicture(source, crop);
       },

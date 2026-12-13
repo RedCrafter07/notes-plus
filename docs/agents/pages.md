@@ -34,7 +34,9 @@ PDF page's crop (`applyPagePdfCrop`) resizes the page to the cropped part
 and moves its blocks and regions along. `CropDialog.svelte` (state in
 `cropDialog.svelte.ts`) opens from the lasso menu for one selected image and
 from Page setup for a PDF page; Escape closes it, and undo/redo wait while
-it is open.
+it is open. A request with `aspect` (width/height in picture pixels) locks the
+ratio: every handle keeps it, and the start and Reset go to the largest such
+crop, centred (`resizeCropKeepingAspect`, `largestCenteredCrop` in `crop.ts`).
 
 Which layer a page shows is kept per note in `State.active_layers`, by page
 and layer id, not in the page: choosing a layer is view state, so it is no

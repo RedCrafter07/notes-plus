@@ -4,6 +4,8 @@ export interface CropRequest {
   title: string;
   src: string;
   initial: CropRect | null;
+  /** Width / height in picture pixels the crop must keep, if it is locked. Unset: free. */
+  aspect?: number;
   onApply: (crop: CropRect | null) => void;
 }
 

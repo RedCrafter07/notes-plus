@@ -82,8 +82,10 @@ tab and is saved from there (`changeCover` in `cover.ts`, which also puts the
 old cover back if the save fails); a closed one goes through `set_note_cover`.
 A notebook another window has open is refused, since that window's save would
 not carry the picture. A picked picture is decoded first (a file the webview
-cannot open, and SVG, are refused), then cropped in `CropDialog`. The crop is
-free for now, and `coverGeometry` takes the centred 3:4 part of it. The result is
+cannot open, and SVG, are refused), then cropped in `CropDialog` locked to 3:4
+(`aspect: COVER_W / COVER_H`): every handle keeps the ratio, and the crop starts
+as the largest centred 3:4 area. So the crop is the cover, and `coverGeometry`
+takes the centred 3:4 part of it, which is the whole crop up to rounding. The result is
 encoded as JPEG, and `fitCoverPicture` steps its size and quality down until it
 is within `MAX_COVER_BYTES`. A failure leaves the note as it was: the reason is
 the one the command or the save reports, and a picture the frontend could not

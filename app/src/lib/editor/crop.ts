@@ -128,3 +128,108 @@ export function applyPagePdfCrop(page: Page, nextCrop: CropRect | null): Page {
   else delete out.background_crop;
   return out;
 }
+
+/** A part of the crop box a drag can move: the whole box, or one edge or corner. */
+export type CropHandle = "move" | "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
+
+/** Whether two crops are the same rectangle, to within `EPS`. */
+export function isSameCrop(a: CropRect, b: CropRect): boolean {
+  return (
+    Math.abs(a.x - b.x) < EPS &&
+    Math.abs(a.y - b.y) < EPS &&
+    Math.abs(a.width - b.width) < EPS &&
+    Math.abs(a.height - b.height) < EPS
+  );
+}
+
+/**
+ * The normalised width/height a crop needs to show `aspect` (width/height in
+ * picture pixels) of a `w` x `h` picture. Normalised units differ per axis, so
+ * this is what keeps the pixel ratio right.
+ */
+export function cropRatio(aspect: number, w: number, h: number): number {
+  return (aspect * h) / w;
+}
+
+/**
+ * The largest crop of ratio `k` (normalised width/height) that fits the
+ * picture, centred in it: the full width when `k` is wide, the full height
+ * when it is tall.
+ */
+export function largestCenteredCrop(k: number): CropRect {
+  const width = Math.min(1, k);
+  const height = Math.min(1, 1 / k);
+  return { x: (1 - width) / 2, y: (1 - height) / 2, width, height };
+}
+
+/**
+ * The smallest width a ratio-`k` crop may have: both its width and height stay
+ * at least `MIN_CROP_SPAN`, but it is never more than the largest such crop,
+ * so an extreme picture still has a crop.
+ */
+function minCropWidth(k: number): number {
+  return Math.min(largestCenteredCrop(k).width, Math.max(MIN_CROP_SPAN, MIN_CROP_SPAN * k));
+}
+
+/**
+ * Resizes `start` by dragging `handle` by `(dx, dy)` (normalised), keeping the
+ * ratio `k` and the box inside the picture. A corner keeps the opposite corner
+ * fixed and lands on the ratio line nearest the pointer. An edge keeps the
+ * opposite edge fixed and centres the other axis on `start`, then slides the
+ * box inside the picture.
+ */
+export function resizeCropKeepingAspect(
+  start: CropRect,
+  handle: Exclude<CropHandle, "move">,
+  dx: number,
+  dy: number,
+  k: number,
+): CropRect {
+  const right = start.x + start.width;
+  const bottom = start.y + start.height;
+  const sx = handle.includes("e") ? 1 : handle.includes("w") ? -1 : 0;
+  const sy = handle.includes("s") ? 1 : handle.includes("n") ? -1 : 0;
+  const minW = minCropWidth(k);
+  // The side that stays put, and the room to grow away from it on each axis.
+  const ax = sx > 0 ? start.x : right;
+  const ay = sy > 0 ? start.y : bottom;
+  const roomX = sx > 0 ? 1 - ax : ax;
+  const roomY = sy > 0 ? 1 - ay : ay;
+  const pointerX = (sx > 0 ? right : start.x) + dx;
+  const pointerY = (sy > 0 ? bottom : start.y) + dy;
+
+  if (sx !== 0 && sy !== 0) {
+    // The pointer's corner (u, v) projected onto the ratio line w = k * h. This
+    // is monotonic in both axes, so pulling either side inward always shrinks it.
+    const u = sx * (pointerX - ax);
+    const v = sy * (pointerY - ay);
+    const wanted = (u * k * k + v * k) / (k * k + 1);
+    const w = Math.min(Math.max(wanted, minW), Math.min(roomX, roomY * k));
+    const h = w / k;
+    return { x: sx > 0 ? ax : ax - w, y: sy > 0 ? ay : ay - h, width: w, height: h };
+  }
+
+  if (sx !== 0) {
+    // The height follows the width, so it is capped at the full picture height.
+    const w = Math.min(Math.max(sx * (pointerX - ax), minW), Math.min(roomX, k));
+    const h = w / k;
+    const cy = start.y + start.height / 2;
+    return {
+      x: sx > 0 ? ax : ax - w,
+      y: Math.min(Math.max(cy - h / 2, 0), 1 - h),
+      width: w,
+      height: h,
+    };
+  }
+
+  // A top or bottom edge: the width follows the height, capped at the full picture width.
+  const h = Math.min(Math.max(sy * (pointerY - ay), minW / k), Math.min(roomY, 1 / k));
+  const w = h * k;
+  const cx = start.x + start.width / 2;
+  return {
+    x: Math.min(Math.max(cx - w / 2, 0), 1 - w),
+    y: sy > 0 ? ay : ay - h,
+    width: w,
+    height: h,
+  };
+}
