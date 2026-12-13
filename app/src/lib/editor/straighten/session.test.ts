@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "#lib/tauri/bindings.ts";
-import { mapPoint, type StrokeBlock } from "../blocks";
+import { mapPoint, transformBlock, type StrokeBlock } from "../blocks";
 import { centerLine } from "../svg";
-import { writingLine } from "./fixtures";
+import { ink, turned, writingLine } from "./fixtures";
 import {
   NO_CHANGE,
   planStraighten,
@@ -14,6 +14,7 @@ import {
   withRelease,
   type Strengths,
 } from "./session";
+import { planSmoothing, smoothStroke } from "./smooth";
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const link = { id: "g", label: "Page 2", page: "p2" };
@@ -82,6 +83,16 @@ describe("straightener", () => {
   });
 });
 
+describe("planStraighten", () => {
+  it("never smooths the strokes of a line of writing", () => {
+    const { strokes } = writingLine({ angle: 0, words: 4, letters: 5, noise: 0.4, seed: 5 });
+    const plan = planStraighten(strokes);
+    const letters = plan.writing.lines.flatMap((l) => l.words.flat());
+    expect(letters.length).toBeGreaterThan(0);
+    expect(letters.filter((id) => plan.smooth.has(id))).toEqual([]);
+  });
+});
+
 describe("releasedBlock", () => {
   it("going back to 0 after a release restores the base block and its id", () => {
     const strokes = tiltedWriting();
@@ -125,5 +136,45 @@ describe("session lookup", () => {
     expect(sameStrengths(at(0, true), at(0, false))).toBe(true);
     expect(sameStrengths(at(0.5, true), at(0.5, false))).toBe(false);
     expect(sameStrengths(at(0.5), { ...at(0.5), smooth: 0.2 })).toBe(false);
+  });
+});
+
+describe("smoothing then moving (test 39)", () => {
+  it("equals move(smooth(b)) at 100 %, and not smooth(move(b)) for a raw stroke on the grid", () => {
+    const tilt = deg(3);
+    const H = 10;
+    const { strokes } = writingLine({ angle: tilt, words: 4, letters: 5, noise: 0.4, seed: 6 });
+    // An underline under the line: a gentle arc with a wobble, on the 2/3 grid. It rides with its
+    // line and is smoothed. The arc matters: a straight target would come out the same either way.
+    const wobble = ink(
+      Array.from({ length: 151 }, (_, i) => {
+        const bulge = 20 * (1 - ((i - 75) / 75) ** 2);
+        return turned({ x: i, y: 0.5 * H + bulge + 1.5 * Math.sin((2 * Math.PI * i) / 25) }, tilt);
+      }),
+    );
+    // Writing finds no rider for a curved underline, so the plan lists it as one by hand: the rider
+    // turns with the line and is never shifted, which is what `writingTransforms` does for riders.
+    const base = planStraighten(strokes);
+    const [line] = base.writing.lines;
+    const plan = {
+      writing: { ...base.writing, lines: [{ ...line, riders: [wobble.id] }] },
+      smooth: planSmoothing([wobble], base.writing.xHeight || undefined),
+    };
+    const st: Strengths = { ...NO_CHANGE, writing: 1, snap: true, smooth: 1 };
+    const t = previewStraighten(plan, st).transforms.get(wobble.id);
+    expect(plan.smooth.has(wobble.id)).toBe(true);
+    expect(t).toBeDefined();
+
+    const expected = transformBlock(smoothStroke(wobble, plan.smooth.get(wobble.id)!, 1), t!, { keepWidths: true }) as StrokeBlock;
+    const got = straightener(plan, st)(wobble) as StrokeBlock;
+    expect(got.points).toHaveLength(expected.points.length);
+    got.points.forEach((p, i) => {
+      expect(Math.hypot(p.x - expected.points[i].x, p.y - expected.points[i].y)).toBeLessThanOrEqual(1e-6);
+    });
+
+    const moved = transformBlock(wobble, t!, { keepWidths: true }) as StrokeBlock;
+    const other = smoothStroke(moved, planSmoothing([moved]).get(moved.id)!, 1).points;
+    const gap = Math.max(...other.map((p) => Math.min(...expected.points.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))));
+    expect(gap).toBeGreaterThan(0.05);
   });
 });

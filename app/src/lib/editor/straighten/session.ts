@@ -1,6 +1,7 @@
 import type { Block } from "#lib/tauri/bindings.ts";
 import { transformBlock, type Similarity, type StrokeBlock } from "../blocks";
 import { bakeForRotation } from "./bake";
+import { planSmoothing, smoothStroke, type SmoothPlan } from "./smooth";
 import { planWriting, writingTransforms, type WritingPlan } from "./writing";
 
 /*
@@ -28,11 +29,18 @@ export function sameStrengths(a: Strengths, b: Strengths): boolean {
 export interface StraightenPlan {
   /** Lines of writing; may be empty. */
   writing: WritingPlan;
+  /** Part 2: the wobbly strokes, keyed by base id. */
+  smooth: Map<string, SmoothPlan>;
 }
 
 /** Plans from the selection's strokes on layers that may change. */
 export function planStraighten(strokes: readonly StrokeBlock[]): StraightenPlan {
-  return { writing: planWriting(strokes) };
+  const writing = planWriting(strokes);
+  // Letters are never smoothed; underlines (riders) may be.
+  const letters = new Set(writing.lines.flatMap((l) => l.words.flat()));
+  const drawn = strokes.filter((s) => !letters.has(s.id));
+  // No lines means no x-height, and no size guard for the smoothing.
+  return { writing, smooth: planSmoothing(drawn, writing.xHeight || undefined) };
 }
 
 /** What the selection canvas draws while a slider moves: each base stroke's rigid move. */
@@ -46,16 +54,21 @@ export function previewStraighten(plan: StraightenPlan, st: Strengths): Straight
 
 /**
  * What the note gets for each base block at `st`: the block itself when
- * nothing changes it, otherwise a new block (new id) moved rigidly. Raw
- * ink that turns is baked first (`bake.ts`), so the preview, which turns
- * the drawn outline, matches the result. The moves are computed once.
+ * nothing changes it, otherwise a new block (new id). Part 2 smooths first,
+ * then part 1 moves it rigidly: the order is fixed, because smoothing a
+ * rotated raw stroke would see a broken input grid (`bake.ts`). Raw ink that
+ * turns is baked first, so the preview, which turns the drawn outline,
+ * matches the result. The moves are computed once.
  */
 export function straightener(plan: StraightenPlan, st: Strengths): (b: Block) => Block {
   const { transforms } = previewStraighten(plan, st);
   return (b) => {
+    let cur = b;
+    const sp = b.type === "Stroke" ? plan.smooth.get(b.id) : undefined;
+    if (b.type === "Stroke" && sp) cur = smoothStroke(b, sp, st.smooth);
     const t = b.type === "Stroke" ? transforms.get(b.id) : undefined;
-    if (!t) return b;
-    return transformBlock(bakeForRotation(b, t.angle), t, { keepWidths: true });
+    if (!t) return cur;
+    return transformBlock(bakeForRotation(cur, t.angle), t, { keepWidths: true });
   };
 }
 
