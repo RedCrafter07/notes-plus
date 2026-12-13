@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite dev",
     "bindings": "bun scripts/bindings.ts",
+    "licenses": "bun scripts/licenses.ts",
     "prebuild": "bun scripts/bindings.ts",
     "build": "vite build",
     "preview": "vite preview",

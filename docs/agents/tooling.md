@@ -18,6 +18,7 @@ mise run check-frontend # alias: cfr -- svelte-check
 mise run lint           # alias: l   -- project rules (app/scripts/lint.ts)
 mise run smoke          #              -- smoke tests against the running dev app (see below)
 cd app && bunx vitest run  # frontend tests, as CI runs them
+cd app && bun run licenses  # regenerate src/lib/licenses/licenses.json (run after any dependency change)
 mise run bump alpha     # version in package.json, tauri.conf.json, every crate's Cargo.toml, Cargo.lock
                         # (alpha|beta|rc|patch|minor|major or an exact x.y.z[-pre.N])
 ```

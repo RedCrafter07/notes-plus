@@ -189,6 +189,15 @@ that cannot be undone is one of these with the question as its title, a
 secondary Cancel and a `bg-destructive text-destructive-content` button for
 the action (`PluginsSettings.svelte`, like `UnsavedClose.svelte`).
 
+**Expandable list** (`settings/LicencesOverlay.svelte`, a long list in an `Overlay`):
+the search box is the Jot page picker's sticky header, with a `text-xs` count
+under it. Each row is a `w-full min-h-11` button with `aria-expanded`, `data-cell`
+(so Up and Down move between rows through `gridArrowKey`), a name over a
+`text-xs` version, and the value at its right with a `ChevronDown` that turns
+when open. Its detail sits below the button, not inside it, and is `select-text`:
+a `<pre>` in `bg-base-1` for each text, at most `max-h-64`. Heavy data is loaded
+when the overlay opens and kept in `$state.raw`.
+
 **Card review** (`study/StudyReview.svelte`, an `Overlay` titled "Review cards"):
 a `shrink-0` header with the scope chips (on: `bg-primary/15 text-primary`)
 and a `tabular-nums` "3 of 12" counter. The card sits in a `bg-base-3` well

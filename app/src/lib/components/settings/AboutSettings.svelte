@@ -6,12 +6,15 @@
     IconCopy,
     IconDownload,
     IconInfoCircle,
+    IconLicense,
     IconRefresh,
   } from "@tabler/icons-svelte";
   import Switch from "#lib/components/Switch.svelte";
+  import LicencesOverlay, { LICENCES_OVERLAY } from "#lib/components/settings/LicencesOverlay.svelte";
   import { matchesSetting } from "#lib/library/settingsSearch.ts";
   import { updater } from "#lib/library/updater.svelte.ts";
   import { parseReleaseNotes } from "#lib/library/releaseNotes.ts";
+  import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import type { UpdateSupport } from "#lib/tauri/bindings.ts";
   import { appVersion, COMMIT, debugInfo, DEV_BUILD } from "#lib/util/buildInfo.ts";
@@ -37,13 +40,6 @@
   const cleanCommit = COMMIT.replace(/-dirty$/, "");
 
   let copied = $state(false);
-
-  // The notices are a large text file: read it the first time the section opens.
-  let notices = $state<string>();
-  async function loadNotices(e: Event) {
-    if (!(e.currentTarget as HTMLDetailsElement).open || notices !== undefined) return;
-    notices = (await import("#lib/licenses/third-party-notices.txt?raw")).default;
-  }
 
   async function copy() {
     try {
@@ -133,13 +129,13 @@
           >
             <IconBrandGithub size={20} /> Source code
           </button>
+          <button
+            class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
+            onclick={() => overlayManager.push(LICENCES_OVERLAY)}
+          >
+            <IconLicense size={20} /> Third-party licences
+          </button>
         </div>
-        <details class="text-sm text-content-2" ontoggle={loadNotices}>
-          <summary class="cursor-pointer select-none font-semibold text-content-1">Third-party licences</summary>
-          <pre
-            class="mt-2 max-h-64 overflow-y-auto p-3 rounded-xl bg-base-1 font-mono text-xs whitespace-pre-wrap break-words select-text"
-          >{notices ?? "…"}</pre>
-        </details>
       </div>
     {/if}
 
@@ -256,3 +252,5 @@
     {/if}
   </section>
 {/if}
+
+<LicencesOverlay />
