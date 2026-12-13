@@ -5,12 +5,14 @@
   import { notebookMenu } from "#lib/library/menus.ts";
   import { isPinned, opening, setPinned } from "#lib/library/actions.svelte.ts";
   import { draggable, libraryDrag, type DragItem, type ReorderContext } from "#lib/library/dragDrop.svelte.ts";
+  import { hasCover } from "#lib/library/cover.ts";
+  import NotebookCover from "./NotebookCover.svelte";
 
   /**
    * Right-click, long-press or the ⋯ button open the notebook's menu.
    *
-   * A note as a little sheet of paper: its first page if the file carries a
-   * preview (saved by this version onwards), otherwise a notebook icon.
+   * A note as a little sheet of paper: its cover if it has one, else its
+   * first page if the file carries a preview, otherwise a notebook icon.
    */
   let {
     file,
@@ -81,13 +83,9 @@
       class="relative w-full aspect-[3/4] rounded-lg overflow-hidden bg-base-1 grid place-items-center shadow-sm"
       aria-busy={opening.has(file.path)}
     >
-      {#if opening.has(file.path)}
-        <!-- Reading a big note can take a moment. -->
-        <div class="absolute inset-0 grid place-items-center bg-base-3/60 backdrop-blur-[1px]">
-          <IconLoader2 size={36} class="animate-spin text-primary" aria-label="Opening" />
-        </div>
-      {/if}
-      {#if file.preview}
+      {#if hasCover(file.cover_color, file.cover_image)}
+        <NotebookCover color={file.cover_color} image={file.cover_image} title={file.title} />
+      {:else if file.preview}
         <img
           src={file.preview}
           alt=""
@@ -96,6 +94,12 @@
         />
       {:else}
         <IconNotebook size={36} class="text-primary/70" />
+      {/if}
+      {#if opening.has(file.path)}
+        <!-- Reading a big note can take a moment. After the cover, so it stays on top. -->
+        <div class="absolute inset-0 grid place-items-center bg-base-3/60 backdrop-blur-[1px]">
+          <IconLoader2 size={36} class="animate-spin text-primary" aria-label="Opening" />
+        </div>
       {/if}
       {#if external}
         <span

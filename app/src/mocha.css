@@ -28,5 +28,16 @@
 
     --selection: hsl(228deg, 17%, 64%); /* Overlay 2 */
     --cursor: hsl(10deg, 56%, 91%); /* Rosewater */
+
+    /* Notebook covers: palette keys stored in notes (library/cover.ts) */
+    --cover-red: hsl(343deg, 81%, 75%); /* Red */
+    --cover-peach: hsl(23deg, 92%, 75%); /* Peach */
+    --cover-yellow: hsl(41deg, 86%, 83%); /* Yellow */
+    --cover-green: hsl(115deg, 54%, 76%); /* Green */
+    --cover-teal: hsl(170deg, 57%, 73%); /* Teal */
+    --cover-blue: hsl(217deg, 92%, 76%); /* Blue */
+    --cover-mauve: hsl(267deg, 84%, 81%); /* Mauve */
+    --cover-pink: hsl(316deg, 72%, 86%); /* Pink */
+    --cover-content: hsl(240deg, 23%, 9%); /* Crust */
   }
 }

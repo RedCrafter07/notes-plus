@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COVER_H, COVER_W, coverColor, coverGeometry } from "./cover";
+import { COVER_BG, COVER_COLORS, COVER_H, COVER_TEXT, COVER_W, coverColor, coverGeometry, hasCover } from "./cover";
 
 describe("coverColor", () => {
   it("knows the palette's keys and nothing else", () => {
@@ -8,6 +8,23 @@ describe("coverColor", () => {
     expect(coverColor("#ff0000")).toBeNull();
     expect(coverColor(null)).toBeNull();
     expect(coverColor(undefined)).toBeNull();
+  });
+
+  it("has a fill and a text class for every colour", () => {
+    for (const { key } of COVER_COLORS) {
+      expect(COVER_BG[key]).toBe(`bg-cover-${key}`);
+      expect(COVER_TEXT[key]).toBe(`text-cover-${key}`);
+    }
+  });
+});
+
+describe("hasCover", () => {
+  it("is drawn for a picture or a known colour, not for an unknown key alone", () => {
+    expect(hasCover("teal", null)).toBe(true);
+    expect(hasCover(null, "data:image/jpeg;base64,AA==")).toBe(true);
+    expect(hasCover("rosewater", "data:image/jpeg;base64,AA==")).toBe(true);
+    expect(hasCover("rosewater", null)).toBe(false);
+    expect(hasCover(null, null)).toBe(false);
   });
 });
 

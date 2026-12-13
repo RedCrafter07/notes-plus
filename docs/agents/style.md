@@ -226,6 +226,20 @@ keyboard shortcut like `"Save (Ctrl+S)"` into a `<kbd>` badge.
 not the open one); notebook previews in a `bg-base-3` well with
 `aspect-[1/1.41]` or `aspect-[3/4]`.
 
+**Notebook cover** (`components/NotebookCover.svelte`, in `NoteCard`, the
+file browser's list row and the jot page picker): it fills a `relative` well
+and is drawn only when `hasCover(...)` (`library/cover.ts`); otherwise the well
+keeps the first-page preview or the icon. The picture is `object-cover`; a
+colour alone fills the well with `bg-cover-<key>`; with both, the colour is a
+spine `absolute inset-y-0 left-0 w-2` (`w-1` in a list row). On a card the
+title sits on a plate `absolute inset-x-3 top-12 rounded-lg bg-base-1/85
+backdrop-blur-sm px-2 py-1.5 font-display text-sm font-semibold
+text-content-1 line-clamp-3 text-center`, below the corner buttons, the same on
+every colour; rows and pickers draw no title. Cover colours are the eight
+tokens `cover-red`, `-peach`, `-yellow`, `-green`, `-teal`, `-blue`, `-mauve`,
+`-pink` (`mocha.css`), with `cover-content` (Crust) for text on them; use
+them only for covers, through `COVER_BG` / `COVER_TEXT`.
+
 **Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
 `bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,
 with a 56 px thumbnail well (`bg-base-3`, `aspect-[1/1.41]`) and a title over a

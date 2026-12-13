@@ -195,4 +195,15 @@ body {
 
   --color-cursor: var(--cursor);
   --color-selection: var(--selection);
+
+  /* Notebook covers (library/cover.ts) */
+  --color-cover-red: var(--cover-red);
+  --color-cover-peach: var(--cover-peach);
+  --color-cover-yellow: var(--cover-yellow);
+  --color-cover-green: var(--cover-green);
+  --color-cover-teal: var(--cover-teal);
+  --color-cover-blue: var(--cover-blue);
+  --color-cover-mauve: var(--cover-mauve);
+  --color-cover-pink: var(--cover-pink);
+  --color-cover-content: var(--cover-content);
 }

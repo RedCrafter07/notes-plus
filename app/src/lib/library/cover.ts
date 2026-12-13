@@ -24,6 +24,34 @@ export function coverColor(key: string | null | undefined): CoverColor | null {
   return COVER_COLORS.find((c) => c.key === key)?.key ?? null;
 }
 
+/** Tailwind needs whole class names in the source, so they are spelled out. */
+export const COVER_BG: Record<CoverColor, string> = {
+  red: "bg-cover-red",
+  peach: "bg-cover-peach",
+  yellow: "bg-cover-yellow",
+  green: "bg-cover-green",
+  teal: "bg-cover-teal",
+  blue: "bg-cover-blue",
+  mauve: "bg-cover-mauve",
+  pink: "bg-cover-pink",
+};
+
+export const COVER_TEXT: Record<CoverColor, string> = {
+  red: "text-cover-red",
+  peach: "text-cover-peach",
+  yellow: "text-cover-yellow",
+  green: "text-cover-green",
+  teal: "text-cover-teal",
+  blue: "text-cover-blue",
+  mauve: "text-cover-mauve",
+  pink: "text-cover-pink",
+};
+
+/** Whether a notebook is drawn with its cover: a picture, or a colour this build knows. */
+export function hasCover(color: string | null | undefined, image: string | null | undefined): boolean {
+  return !!image || coverColor(color) !== null;
+}
+
 /** Same as `MAX_COVER_BYTES` in `common/src/io/archive.rs`: a save refuses a bigger picture. */
 export const MAX_COVER_BYTES = 1024 * 1024;
 

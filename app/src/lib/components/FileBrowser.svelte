@@ -19,11 +19,13 @@
     IconTag,
   } from "@tabler/icons-svelte";
   import NoteCard from "./NoteCard.svelte";
+  import NotebookCover from "./NotebookCover.svelte";
   import { contextMenu, contextMenuState } from "#lib/state/contextMenu.svelte.ts";
   import { folderMenu, notebookMenu } from "#lib/library/menus.ts";
   import { libraryDialog, openNotebook } from "#lib/library/actions.svelte.ts";
   import { isFile, isFolder, type FolderEntry } from "#lib/util/fileSystem.svelte.ts";
   import { allTags, hasTag } from "#lib/library/tags.ts";
+  import { hasCover } from "#lib/library/cover.ts";
   import {
     loadPrefs,
     parentFolder,
@@ -241,8 +243,10 @@
           {#if isSelected}<IconCheck size={14} stroke={3} />{/if}
         </span>
       {/if}
-      <span class="w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
-        {#if file.preview}
+      <span class="relative w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
+        {#if hasCover(file.cover_color, file.cover_image)}
+          <NotebookCover color={file.cover_color} image={file.cover_image} small />
+        {:else if file.preview}
           <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />
         {:else}
           <IconNotebook size={20} class="text-primary/70" />

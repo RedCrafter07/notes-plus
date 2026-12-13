@@ -16,6 +16,8 @@
   import { gridArrowKey } from "#lib/util/gridNav.ts";
   import Overlay from "./Overlay.svelte";
   import PageThumbnail from "./PageThumbnail.svelte";
+  import NotebookCover from "./NotebookCover.svelte";
+  import { hasCover } from "#lib/library/cover.ts";
 
   /*
    * Picks the page a jot note points to: a notebook first, then one of its
@@ -56,6 +58,8 @@
     title: string;
     folder: string | null;
     preview: string | null;
+    cover_color?: string | null;
+    cover_image?: string | null;
     open: boolean;
     /** The note open in this tab (listed as "This notebook"). */
     here?: boolean;
@@ -85,7 +89,16 @@
     const open = new Set(tabManager.tabs.map((t) => t.path).filter(Boolean));
     const list = fsStore.store.allFiles
       .filter((f) => !(here && f.path === cur?.path))
-      .map((f) => ({ path: f.path, title: f.title || "Untitled", folder: f.folder, preview: f.preview, open: open.has(f.path), edited: f.edited_at }))
+      .map((f) => ({
+        path: f.path,
+        title: f.title || "Untitled",
+        folder: f.folder,
+        preview: f.preview,
+        cover_color: f.cover_color,
+        cover_image: f.cover_image,
+        open: open.has(f.path),
+        edited: f.edited_at,
+      }))
       // Open notebooks first, then the most recently edited.
       .sort((a, b) => Number(b.open) - Number(a.open) || b.edited.localeCompare(a.edited));
     const q = query.trim().toLowerCase();
@@ -300,8 +313,10 @@
           disabled={loading}
           onclick={() => void choose(n)}
         >
-          <div class="w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
-            {#if n.preview}
+          <div class="relative w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
+            {#if hasCover(n.cover_color, n.cover_image)}
+              <NotebookCover color={n.cover_color} image={n.cover_image} />
+            {:else if n.preview}
               <img src={n.preview} alt="" class="max-w-full max-h-full object-contain" draggable="false" />
             {:else}
               <IconBook class="text-content-3" />
