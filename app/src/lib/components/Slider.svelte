@@ -43,6 +43,11 @@
     oncancel?: () => void;
   } = $props();
 
+  /** The thumb's travel stops this far inside each side (half the thumb while
+   *  dragging), so it never sticks out and makes a popover scroll. The same
+   *  as `inset-x-[15px]` below. */
+  const INSET = 15;
+
   let el = $state<HTMLDivElement>();
   let dragging = $state(false);
 
@@ -71,14 +76,20 @@
   /** The pointer dragging, to release it on Escape. */
   let pointer: number | undefined;
 
+  /** The part of the control that stands for min..max. */
+  function span() {
+    const r = el!.getBoundingClientRect();
+    return { left: r.left + INSET, width: Math.max(1, r.width - 2 * INSET), top: r.top, bottom: r.bottom };
+  }
+
   function down(e: PointerEvent) {
     if (!el || e.button !== 0) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     pointer = e.pointerId;
     el.focus();
-    const r = el.getBoundingClientRect();
-    raw = min + ((e.clientX - r.left) / r.width) * (max - min);
+    const r = span();
+    raw = Math.min(max, Math.max(min, min + ((e.clientX - r.left) / r.width) * (max - min)));
     lastX = e.clientX;
     dragging = true;
     set(raw);
@@ -86,7 +97,7 @@
 
   function move(e: PointerEvent) {
     if (!dragging || !el) return;
-    const r = el.getBoundingClientRect();
+    const r = span();
     const away = Math.max(0, r.top - e.clientY, e.clientY - r.bottom);
     const speed = away > 120 ? 0.1 : away > 40 ? 0.25 : 1;
     raw += ((e.clientX - lastX) / r.width) * (max - min) * speed;
@@ -155,25 +166,28 @@
   onlostpointercapture={() => cancel()}
   onkeydown={key}
 >
-  <div
-    class={[
-      "absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-overlay/30 overflow-hidden",
-      track ? "h-3" : "h-2",
-    ]}
-    style:background={track}
-  >
-    {#if !track}
-      <div class="h-full bg-primary" style:width="{fraction * 100}%"></div>
-    {/if}
+  <!-- Taps in the margin still count: the handlers are on the outer box. -->
+  <div class="absolute inset-y-0 inset-x-[15px]">
+    <div
+      class={[
+        "absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-overlay/30 overflow-hidden",
+        track ? "h-3" : "h-2",
+      ]}
+      style:background={track}
+    >
+      {#if !track}
+        <div class="h-full bg-primary" style:width="{fraction * 100}%"></div>
+      {/if}
+    </div>
+    <div
+      class={[
+        "absolute top-1/2 w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform",
+        thumb === undefined ? "bg-content-1 border-2 border-primary shadow" : "color-thumb",
+        "group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-base-1",
+        dragging ? "scale-125" : "",
+      ]}
+      style:left="{fraction * 100}%"
+      style:background-color={thumb}
+    ></div>
   </div>
-  <div
-    class={[
-      "absolute top-1/2 w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform",
-      thumb === undefined ? "bg-content-1 border-2 border-primary shadow" : "color-thumb",
-      "group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-base-1",
-      dragging ? "scale-125" : "",
-    ]}
-    style:left="{fraction * 100}%"
-    style:background-color={thumb}
-  ></div>
 </div>
