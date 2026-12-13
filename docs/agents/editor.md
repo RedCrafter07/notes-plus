@@ -220,9 +220,9 @@ calls it through `session.ts`.
 **Smooth lines** (`smooth.ts`, part 2): the wobbly strokes of the selection
 (not its letters) are smoothed between their corners, each piece going to its
 chord or to a fixed-order cubic chain. `planSmoothing` keys the plans by id,
-and `planStraighten` passes them on unchanged, so a straight raw line that
-passes the guards is in the plan too (its target equals its source). The
-"Smooth lines" row shows whenever the plan is not empty. `smoothStroke(s,
+and a stroke none of whose pieces moves a point by more than 0.05 pen widths
+is not planned, so an already straight line gets no row. The "Smooth lines"
+row shows whenever the plan is not empty. `smoothStroke(s,
 plan, k)` blends source and target per index and stores a new stroke with
 `smoothed: true`.
 

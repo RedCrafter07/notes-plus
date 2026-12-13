@@ -199,6 +199,12 @@ describe("smoothing in the preview", () => {
     expect(committed.points).toEqual((shape as StrokeBlock).points);
   });
 
+  it("has no smooth plan for a line that is already straight, so no row", () => {
+    const line = ink(Array.from({ length: 201 }, (_, i) => ({ x: i * 0.5, y: 0 })));
+    expect(planStraighten([line]).smooth.size).toBe(0);
+    expect(planStraighten([wobbly()]).smooth.size).toBe(1);
+  });
+
   it("returns the base stroke, with its id, when the slider goes back to 0", () => {
     const s = wobbly();
     const plan = planStraighten([s]);
