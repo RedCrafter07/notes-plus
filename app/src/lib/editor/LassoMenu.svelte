@@ -276,10 +276,12 @@
   // Not an effect cleanup: that would run on every selection change too.
   onDestroy(() => lassoManager.closeStraighten());
   const writing = $derived(lassoManager.straighten?.plan.writing);
+  /** Part 2 has wobbly strokes to smooth; the row is shown only then. */
+  const smoothable = $derived((lassoManager.straighten?.plan.smooth.size ?? 0) > 0);
   /** The slider positions: the held one's preview, else what the note holds. */
   const straightenValues = $derived(lassoManager.straightenDrag ?? lassoManager.straightenShown);
   /** The writing slider is held: the rest of the popover steps aside if it covers the ink. */
-  let straightenHeld = $state(false);
+  let straightenHeld = $state<"writing" | "smooth" | null>(null);
   const hasFrames = $derived(
     Object.values(lassoManager.selection ?? {}).some((e) => e.some(({ block }) => block.type !== "Stroke")),
   );
@@ -290,15 +292,25 @@
     snap: lassoManager.straightenSnap,
   });
   function dragWriting(v: number) {
-    straightenHeld = true;
+    straightenHeld = "writing";
     lassoManager.previewStraighten(withWriting(v));
   }
   function commitWriting(v: number) {
-    straightenHeld = false;
+    straightenHeld = null;
     lassoManager.commitStraighten(withWriting(v), "Straighten writing");
   }
+  /** The strengths with the smoothing slider at `v` %: the note's other settings stay. */
+  const withSmooth = (v: number): Strengths => ({ ...lassoManager.straightenShown, smooth: Math.round(v) / 100 });
+  function dragSmooth(v: number) {
+    straightenHeld = "smooth";
+    lassoManager.previewStraighten(withSmooth(v));
+  }
+  function commitSmooth(v: number) {
+    straightenHeld = null;
+    lassoManager.commitStraighten(withSmooth(v), "Smooth lines");
+  }
   function cancelStraighten() {
-    straightenHeld = false;
+    straightenHeld = null;
     lassoManager.cancelStraightenPreview();
   }
   /** A tap re-applies the writing slider with words moved, or not, as one undo step. */
@@ -371,9 +383,9 @@
   /** The menu bar covers the selection (the "over" position, a selection taller than the view). */
   const barCovers = $derived(overlaps({ x: leftOffset, y: topOffset, w: width, h: height }, box));
   /** A slider is held and the popover covers the selection (no side had room): the rest steps aside. */
-  const straightenFade = $derived(!!lassoManager.straightenDrag && straightenHeld && straightenCovers);
+  const straightenFade = $derived(!!lassoManager.straightenDrag && straightenHeld !== null && straightenCovers);
   /** The held slider's preview is under the menu bar: the bar steps aside too. */
-  const barFade = $derived(!!lassoManager.straightenDrag && straightenHeld && barCovers);
+  const barFade = $derived(!!lassoManager.straightenDrag && straightenHeld !== null && barCovers);
 
   // Close the popovers with the selection.
   $effect(() => {
@@ -878,7 +890,7 @@
         </button>
         <div class="border-t border-content-1/10"></div>
         {#if writing && writing.lines.length > 0}
-          <div class="flex flex-col gap-3">
+          <div class={["flex flex-col gap-3", straightenFade && straightenHeld !== "writing" && "opacity-30"]}>
             <div class="flex flex-row justify-between text-sm text-content-2">
               <span>Straighten writing</span>
               <span class="tabular-nums">{Math.round(straightenValues.writing * 100)} %</span>
@@ -908,6 +920,26 @@
           </div>
         {:else if lassoManager.straighten}
           <p class="text-xs text-content-3">No lines of writing found</p>
+        {/if}
+        {#if smoothable}
+          <div class={["flex flex-col gap-3", straightenFade && straightenHeld !== "smooth" && "opacity-30"]}>
+            <div class="flex flex-row justify-between text-sm text-content-2">
+              <span>Smooth lines</span>
+              <span class="tabular-nums">{Math.round(straightenValues.smooth * 100)} %</span>
+            </div>
+            <Slider
+              label="Smooth lines, percent"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(straightenValues.smooth * 100)}
+              onchange={dragSmooth}
+              oncommit={commitSmooth}
+              oncancel={cancelStraighten}
+            />
+          </div>
+        {:else if lassoManager.straighten}
+          <p class="text-xs text-content-3">No long lines or curves to smooth</p>
         {/if}
         {#if hasFrames}
           <p class={["text-xs text-content-3", straightenFade && "opacity-30"]}>

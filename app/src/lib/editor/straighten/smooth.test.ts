@@ -99,6 +99,10 @@ describe("smoothStroke", () => {
     expect(planSmoothing([filled]).size).toBe(0);
   });
 
+  it("does not plan a raw line that is already straight", () => {
+    expect(planSmoothing([ink(segment({ x: 0, y: 0 }, { x: 200, y: 0 }, 200))]).size).toBe(0);
+  });
+
   it("25: a snapped two-point line is not planned", () => {
     const line = { ...ink([{ x: 0, y: 0 }, { x: 100, y: 0 }]), smoothed: true };
     expect(planSmoothing([line]).size).toBe(0);

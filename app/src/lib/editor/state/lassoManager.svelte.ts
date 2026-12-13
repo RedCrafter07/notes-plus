@@ -497,9 +497,10 @@ export class LassoManager {
   /*
    * The Straighten popover's sliders (`straighten/session.ts`). Opening it
    * plans once on the selection as it is (the base). A slider drag sets
-   * only `straightenDrag`: the selection canvas draws the base moved by it
-   * (`canvasManager`), and the note is untouched until release, so Escape
-   * has nothing to undo. Each release is one undo step, computed from the
+   * only `straightenDrag`: the selection canvas draws the base, smoothed and
+   * moved by it (`canvasManager`), and the note is untouched until release,
+   * so Escape has nothing to undo. Both sliders share this session and
+   * release path. Each release is one undo step, computed from the
    * base, so the sliders are absolute and going back to 0 puts the base
    * blocks back. Undo and redo restore selections by id, landing on a
    * release or the base, so the session survives them (`reset` keeps it);
@@ -570,11 +571,11 @@ export class LassoManager {
   #preview?: { plan: StraightenPlan; st: Strengths; preview: StraightenPreview };
   /** The drag's preview, computed when the canvas paints (once a frame) and kept while it holds. */
   get straightenPreview(): StraightenPreview | undefined {
-    const plan = this.straighten?.plan;
+    const s = this.straighten;
     const st = this.straightenDrag;
-    if (!plan || !st) return undefined;
-    if (this.#preview?.plan !== plan || this.#preview.st !== st)
-      this.#preview = { plan, st, preview: previewStraighten(plan, st) };
+    if (!s || !st) return undefined;
+    if (this.#preview?.plan !== s.plan || this.#preview.st !== st)
+      this.#preview = { plan: s.plan, st, preview: previewStraighten(s.plan, s.base, st) };
     return this.#preview.preview;
   }
 

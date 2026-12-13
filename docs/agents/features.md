@@ -63,11 +63,14 @@ What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writ
 - [ ] Stroke eraser vs pixel eraser; erase-by-lasso
 - [x] Selection transforms: move, scale, rotate, flip, level (turn on to the
       nearest page axis, `editor/straighten/level.ts`; lines of writing
-      lined up by a slider, `editor/straighten/writing.ts`), move to another page
+      lined up by a slider, `editor/straighten/writing.ts`; wobbly lines
+      smoothed by a slider, `editor/straighten/smooth.ts`), move to another page
       (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`);
       text and images keep a stored rotation, images also flips and a crop
       (see `pages.md`)
-- [ ] Snapping, stroke stabilization (straight-line snap: hold at the end)
+- [ ] Snapping, stroke stabilization (straight-line snap: hold at the end;
+      smoothing after the fact is the Straighten popover's "Smooth lines"
+      slider, `editor/straighten/smooth.ts`)
 - [x] Hold-to-switch tools: the `barrel_button` setting (lasso, or eraser /
       highlighter while held). A double-press (`barrel_double_press`) can swap
       between `barrel_tool_a` and `barrel_tool_b` (`two_tools`, default pen and

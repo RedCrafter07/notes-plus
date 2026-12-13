@@ -152,6 +152,7 @@ before writing a new control.
 **Floating bar or popover** (toolbar, view controls, ColorEditPopup):
 `rounded-2xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 p-1.5`.
 A popover from a bar: `rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 p-3`.
+A slider popover that previews on the selection (the lasso Straighten popover) sits beside the selection rather than over it; while a slider is held, the rest of the popover fades (`opacity-30`, or a transparent panel) if it still covers the ink.
 
 **Dashboard section**: `flex flex-col gap-4 p-4 rounded-xl bg-base-2`,
 header `text-xl font-semibold` with a Tabler icon.

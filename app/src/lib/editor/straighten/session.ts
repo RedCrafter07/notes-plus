@@ -43,13 +43,28 @@ export function planStraighten(strokes: readonly StrokeBlock[]): StraightenPlan 
   return { writing, smooth: planSmoothing(drawn, writing.xHeight || undefined) };
 }
 
-/** What the selection canvas draws while a slider moves: each base stroke's rigid move. */
+/**
+ * What the selection canvas draws while a slider moves. Each base stroke is
+ * drawn as its `shapes` entry when part 2 reshapes it, else as it is, and
+ * then moved rigidly by its `transforms` entry, in the order `straightener`
+ * applies them.
+ */
 export interface StraightenPreview {
   transforms: Map<string, Similarity>;
+  /** Strokes part 2 reshapes, keyed by base id: the smoothed stroke, before its move. */
+  shapes: Map<string, StrokeBlock>;
 }
 
-export function previewStraighten(plan: StraightenPlan, st: Strengths): StraightenPreview {
-  return { transforms: writingTransforms(plan.writing, st.writing, st.snap) };
+/** `base` holds the session's base blocks by id (the plan is keyed by them). */
+export function previewStraighten(plan: StraightenPlan, base: ReadonlyMap<string, Block>, st: Strengths): StraightenPreview {
+  const shapes = new Map<string, StrokeBlock>();
+  for (const id of plan.smooth.keys()) {
+    const b = base.get(id);
+    if (b?.type !== "Stroke") continue;
+    const s = smoothStroke(b, plan.smooth.get(id)!, st.smooth);
+    if (s !== b) shapes.set(id, s);
+  }
+  return { transforms: writingTransforms(plan.writing, st.writing, st.snap), shapes };
 }
 
 /**
@@ -61,7 +76,7 @@ export function previewStraighten(plan: StraightenPlan, st: Strengths): Straight
  * matches the result. The moves are computed once.
  */
 export function straightener(plan: StraightenPlan, st: Strengths): (b: Block) => Block {
-  const { transforms } = previewStraighten(plan, st);
+  const transforms = writingTransforms(plan.writing, st.writing, st.snap);
   return (b) => {
     let cur = b;
     const sp = b.type === "Stroke" ? plan.smooth.get(b.id) : undefined;

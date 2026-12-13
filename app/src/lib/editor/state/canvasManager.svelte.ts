@@ -445,7 +445,8 @@ class CanvasManager {
    * leave out, may already hold a release's new ids), each moved by its
    * rigid transform. A moved stroke draws its cached outline under a canvas
    * transform, so a paragraph costs a few hundred fills per frame, not new
-   * outlines.
+   * outlines. A stroke that part 2 reshapes draws its smoothed shape instead,
+   * uncached (its id is new each frame), then the same move.
    */
   #paintStraightenPreview(
     sel: CanvasRenderingContext2D,
@@ -471,7 +472,8 @@ class CanvasManager {
         sel.save();
         sel.transform(c, s, -s, c, t.to.x - c * t.from.x + s * t.from.y, t.to.y - s * t.from.x - c * t.from.y);
       }
-      drawBlock(sel, b, assets, ink, darkPaper);
+      const shape = preview.shapes.get(b.id);
+      drawBlock(sel, shape ?? b, assets, ink, darkPaper, shape !== undefined);
       if (t) sel.restore();
     }
     drawCoveredTapes(sel, base, undefined, hidden);

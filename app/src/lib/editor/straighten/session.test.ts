@@ -25,13 +25,16 @@ function tiltedWriting() {
 }
 
 const at = (writing: number, snap = false): Strengths => ({ ...NO_CHANGE, writing, snap });
+const smoothAt = (smooth: number): Strengths => ({ ...NO_CHANGE, smooth });
+const baseOf = (strokes: readonly Block[]) => new Map(strokes.map((s) => [s.id, s] as const));
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe("straightener", () => {
   it("changes nothing at NO_CHANGE: the same objects, no moves", () => {
     const strokes = tiltedWriting();
     const plan = planStraighten(strokes);
     expect(plan.writing.lines).toHaveLength(1);
-    expect(previewStraighten(plan, NO_CHANGE).transforms.size).toBe(0);
+    expect(previewStraighten(plan, baseOf(strokes), NO_CHANGE).transforms.size).toBe(0);
     const make = straightener(plan, NO_CHANGE);
     for (const s of strokes) expect(make(s)).toBe(s);
   });
@@ -52,7 +55,7 @@ describe("straightener", () => {
     const strokes = tiltedWriting();
     const plan = planStraighten(strokes);
     const st = at(0.6, true);
-    const { transforms } = previewStraighten(plan, st);
+    const { transforms } = previewStraighten(plan, baseOf(strokes), st);
     const make = straightener(plan, st);
     for (const s of strokes) {
       const t = transforms.get(s.id)!;
@@ -161,7 +164,7 @@ describe("smoothing then moving (test 39)", () => {
       smooth: planSmoothing([wobble], base.writing.xHeight || undefined),
     };
     const st: Strengths = { ...NO_CHANGE, writing: 1, snap: true, smooth: 1 };
-    const t = previewStraighten(plan, st).transforms.get(wobble.id);
+    const t = previewStraighten(plan, new Map([[wobble.id, wobble]]), st).transforms.get(wobble.id);
     expect(plan.smooth.has(wobble.id)).toBe(true);
     expect(t).toBeDefined();
 
@@ -176,5 +179,58 @@ describe("smoothing then moving (test 39)", () => {
     const other = smoothStroke(moved, planSmoothing([moved]).get(moved.id)!, 1).points;
     const gap = Math.max(...other.map((p) => Math.min(...expected.points.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))));
     expect(gap).toBeGreaterThan(0.05);
+  });
+});
+
+describe("smoothing in the preview", () => {
+  // A wobble of 2 pen-widths or so along 100 units: part 2 smooths it (smooth.test.ts, test 20).
+  const wobbly = () =>
+    ink(Array.from({ length: 401 }, (_, i) => ({ x: i * 0.5, y: 2 * Math.sin((2 * Math.PI * i * 0.5) / 25) })));
+
+  it("draws the smoothed shape of each reshaped stroke, and nothing at 0 %", () => {
+    const s = wobbly();
+    const plan = planStraighten([s]);
+    expect(plan.smooth.has(s.id)).toBe(true);
+    expect(previewStraighten(plan, baseOf([s]), NO_CHANGE).shapes.size).toBe(0);
+    const shape = previewStraighten(plan, baseOf([s]), smoothAt(0.5)).shapes.get(s.id);
+    expect(shape?.type).toBe("Stroke");
+    // With the writing slider at 0 the note commits exactly this shape.
+    const committed = straightener(plan, smoothAt(0.5))(s) as StrokeBlock;
+    expect(committed.points).toEqual((shape as StrokeBlock).points);
+  });
+
+  it("returns the base stroke, with its id, when the slider goes back to 0", () => {
+    const s = wobbly();
+    const plan = planStraighten([s]);
+    const moved = straightener(plan, smoothAt(0.8))(s);
+    expect(moved).not.toBe(s);
+    expect(straightener(plan, NO_CHANGE)(s)).toBe(s);
+    expect(releasedBlock(moved, s, straightener(plan, NO_CHANGE)(s))).toBe(s);
+  });
+
+  it("commits what the preview draws when it is also moved: the shape, then the rigid move", () => {
+    const { strokes } = writingLine({ angle: deg(3), words: 4, letters: 5, noise: 0.4, seed: 6 });
+    // An underline that rides its line, so `writingTransforms` moves it; part 2 smooths it.
+    const underline = ink(
+      Array.from({ length: 151 }, (_, i) => {
+        const bulge = 20 * (1 - ((i - 75) / 75) ** 2);
+        return turned({ x: i, y: 5 + bulge + 1.5 * Math.sin((2 * Math.PI * i) / 25) }, deg(3));
+      }),
+    );
+    const base = planStraighten(strokes);
+    const [line] = base.writing.lines;
+    const plan = {
+      writing: { ...base.writing, lines: [{ ...line, riders: [underline.id] }] },
+      smooth: planSmoothing([underline], base.writing.xHeight || undefined),
+    };
+    const st: Strengths = { ...NO_CHANGE, writing: 1, snap: true, smooth: 1 };
+    const { transforms, shapes } = previewStraighten(plan, new Map([[underline.id, underline]]), st);
+    const t = transforms.get(underline.id)!;
+    const shape = shapes.get(underline.id)!;
+    expect(t).toBeDefined();
+    expect(shape).toBeDefined();
+    const committed = straightener(plan, st)(underline) as StrokeBlock;
+    expect(committed.points).toHaveLength(shape.points.length);
+    committed.points.forEach((p, i) => expect(dist(p, mapPoint(t, shape.points[i]))).toBeLessThanOrEqual(1e-6));
   });
 });

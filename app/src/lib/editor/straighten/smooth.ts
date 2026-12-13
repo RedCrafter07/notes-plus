@@ -34,6 +34,8 @@ const HANDWRITING_CORNERS = 6;
 /** Smaller than this many x-heights is writing, not a drawn line. */
 const HANDWRITING_X_HEIGHTS = 2.5;
 const CHAIN_SAMPLES = 64;
+/** A plan moving no point by more than this many pen widths changes nothing. */
+const MIN_MOVE = 0.05;
 
 /**
  * Plans the strokes part 2 may change, keyed by id. `xHeight` comes from
@@ -102,7 +104,8 @@ function planStroke(s: StrokeBlock, xHeight?: number): SmoothPlan | null {
     const piece = pieceTarget(source, arc, turn, w, a, b, t);
     if (!piece) continue;
     for (let i = a; i <= b; i++) target[i] = piece[i - a];
-    changed = true;
+    // An already straight piece moves nothing: not worth a slider or a rewrite.
+    if (piece.some((p, i) => dist(p, source[a + i]) > MIN_MOVE * t)) changed = true;
   }
   if (!changed || displaces(source, target, Math.max(3 * t, 0.02 * L))) return null;
   return { id: s.id, source, target };

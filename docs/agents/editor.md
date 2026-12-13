@@ -217,19 +217,33 @@ i and descenders are never pulled up on their own. Riders turn and never
 shift. At strength 0 the map is empty. It is pure; the Straighten popover
 calls it through `session.ts`.
 
+**Smooth lines** (`smooth.ts`, part 2): the wobbly strokes of the selection
+(not its letters) are smoothed between their corners, each piece going to its
+chord or to a fixed-order cubic chain. `planSmoothing` keys the plans by id,
+and `planStraighten` passes them on unchanged, so a straight raw line that
+passes the guards is in the plan too (its target equals its source). The
+"Smooth lines" row shows whenever the plan is not empty. `smoothStroke(s,
+plan, k)` blends source and target per index and stores a new stroke with
+`smoothed: true`.
+
 **Straighten popover** (`session.ts`, `lassoManager.straighten`): opening
-the popover plans once on the selection as it is (the base). A writing
-slider drag only sets `straightenDrag`: `canvasManager.#paintStraightenPreview`
-draws the base blocks moved rigidly on the selection canvas, and the note
-is not touched until release, so Escape or a cancelled pointer
-(`Slider`'s `oncancel`) writes nothing. Each release is one undo step
-("Straighten writing") computed from the base, so the sliders are absolute:
-50 % and then 80 % is 80 %, and 0 puts the base blocks back with their ids
-(`releasedBlock`). `straightenShown` maps the selection to the release that
-left it, so undo and redo walk the slider back; any other selection (a
-move, Level, an edit from elsewhere) starts the session again. `reset()`
-keeps the session, because undo resets before it restores the selection.
-The snap toggle ("Move words onto the line") is remembered in `workspace.ts`.
+the popover plans once on the selection as it is (the base): the writing
+lines and the smoothing plans. A slider drag (writing or "Smooth lines") only
+sets `straightenDrag`: `canvasManager.#paintStraightenPreview` draws each base
+block, a smoothed stroke as its `previewStraighten` shape (uncached, its id is
+new), then moved rigidly by its writing transform on the selection canvas. The
+note is not touched until release, so Escape or a cancelled pointer
+(`Slider`'s `oncancel`) writes nothing. The order is the one `straightener`
+commits: smooth first, then move. Raw ink that turns is baked first (above),
+so the commit matches the drawn preview. Each release is one undo step
+("Straighten writing" or "Smooth lines") computed from the base, so the
+sliders are absolute: 50 % and then 80 % is 80 %, and 0 puts the base blocks
+back with their ids (`releasedBlock`). `straightenShown` maps the selection to
+the release that left it, so undo and redo walk the sliders back; any other
+selection (a move, Level, an edit from elsewhere) starts the session again.
+`reset()` keeps the session, because undo resets before it restores the
+selection. The snap toggle ("Move words onto the line") is remembered in
+`workspace.ts`.
 
 ## Formulas (`editor/math/`, `render/math.ts`)
 
