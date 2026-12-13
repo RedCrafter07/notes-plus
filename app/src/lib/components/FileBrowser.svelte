@@ -25,7 +25,7 @@
   import { libraryDialog, openNotebook } from "#lib/library/actions.svelte.ts";
   import { isFile, isFolder, type FolderEntry } from "#lib/util/fileSystem.svelte.ts";
   import { allTags, hasTag } from "#lib/library/tags.ts";
-  import { hasCover } from "#lib/library/cover.ts";
+  import { hasCoverLook } from "#lib/library/cover.ts";
   import {
     loadPrefs,
     parentFolder,
@@ -244,8 +244,8 @@
         </span>
       {/if}
       <span class="relative w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
-        {#if hasCover({ color: file.cover_color, image: file.cover_image, title: file.cover_title, subtitle: file.cover_subtitle, icon: file.cover_icon })}
-          <NotebookCover color={file.cover_color} image={file.cover_image} small />
+        {#if hasCoverLook({ color: file.cover_color, image: file.cover_image, icon: file.cover_icon })}
+          <NotebookCover color={file.cover_color} image={file.cover_image} icon={file.cover_icon} small />
         {:else if file.preview}
           <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />
         {:else}

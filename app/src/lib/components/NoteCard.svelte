@@ -84,7 +84,13 @@
       aria-busy={opening.has(file.path)}
     >
       {#if hasCover({ color: file.cover_color, image: file.cover_image, title: file.cover_title, subtitle: file.cover_subtitle, icon: file.cover_icon })}
-        <NotebookCover color={file.cover_color} image={file.cover_image} title={file.title} />
+        <NotebookCover
+          color={file.cover_color}
+          image={file.cover_image}
+          title={file.cover_title ?? file.title}
+          subtitle={file.cover_subtitle}
+          icon={file.cover_icon}
+        />
       {:else if file.preview}
         <img
           src={file.preview}

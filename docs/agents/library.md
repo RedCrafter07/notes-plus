@@ -82,10 +82,17 @@ under the patch's `cover.image`, which the caller picks); `setNoteCover` in
 **Cover…** (also a button in Notebook settings, which takes external notebooks
 too; not in the external-file menu, nor for a notebook a view-only guest
 has open) opens the cover dialog, a `NotebookDialogs.svelte` `cover` dialog. It
-picks a colour from the palette, or none, and a picture; the dialog changes
-only the colour, so Save sends the notebook's title, subtitle and icon back
-(`styleWithColor` in `cover.ts`) and calls `setNotebookCover` in
-`actions.svelte.ts`. An open notebook changes through its
+edits a colour from the palette (or none), a title, a subtitle, an icon (the
+grid of `library/coverIcons.ts`; none, or one icon) and a picture. The edit
+starts from the notebook's stored parts (`coverEditFor`), and a stored colour or
+icon key this build lacks stays in the edit and is sent back unchanged unless
+the user picks another. Save is enabled when the style it would save
+(`coverEditStyle`) differs from the one the dialog opened with, or a picture
+changed (`coverEditDirty`), so a title typed as the notebook's name is no
+change. It sends `coverEditStyle` to `setNotebookCover` in
+`actions.svelte.ts`: text is trimmed with control characters turned into
+spaces (as `normalize_cover_text` does in Rust), and a title equal to the
+notebook's name is saved as none, so a rename still shows. An open notebook changes through its
 tab and is saved from there (`changeCover` in `cover.ts`, which also puts the
 old cover back if the save fails); a closed one goes through `set_note_cover`.
 A notebook another window has open is refused by `set_note_cover` on the
@@ -104,7 +111,14 @@ prepare gets its own toast.
 
 The frontend's palette is `library/cover.ts` (`COVER_COLORS`: red, peach,
 yellow, green, teal, blue, mauve, pink). A key outside it is kept in the file
-and drawn as no colour (`coverColor`). `coverGeometry` works out the 3:4 area
+and in the dialog's edit (`CoverEdit.color` holds the stored key), and drawn as
+no colour (`coverColor`, used for the swatches and drawing). The icons are
+`library/coverIcons.ts` (`COVER_ICONS`: 88 Tabler icons, school subjects first;
+`coverIcon` looks a key up, null for an unknown one). A card draws its cover
+with `hasCover` (any picture or text, or a known colour or icon). A small tile
+(a list row, the jot picker) uses `hasCoverLook` (a picture, a known colour or
+a known icon, since it has no room for text), else it keeps its first-page
+preview. An unknown icon key alone is drawn nowhere, though Save keeps it. `coverGeometry` works out the 3:4 area
 a picked picture is cut to, at most `COVER_W` x `COVER_H` and never scaled up;
 `MAX_COVER_BYTES` there mirrors the Rust cap. A shared copy (`shareCopy`)
 keeps the cover, picture included, whatever the privacy options.

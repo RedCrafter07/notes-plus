@@ -7,6 +7,7 @@
  */
 import { encodeCanvas } from "#lib/util/encode.ts";
 import type { CoverPicture, CoverStyle, CropRect, NoteCover } from "#lib/tauri/bindings.ts";
+import { coverIcon } from "#lib/library/coverIcons.ts";
 
 export const COVER_COLORS = [
   { key: "red", name: "Red" },
@@ -59,11 +60,20 @@ export interface CoverParts {
 }
 
 /**
- * Whether a notebook is drawn with its cover: any part of it, but a colour
- * only if this build knows it (an unknown key is drawn as none).
+ * Whether a notebook is drawn with its cover (a card): any picture or text, or
+ * a colour or icon this build knows. An unknown key is drawn as none.
  */
 export function hasCover(parts: CoverParts): boolean {
-  return !!(parts.image || parts.title || parts.subtitle || parts.icon || coverColor(parts.color) !== null);
+  return !!(parts.image || parts.title || parts.subtitle || coverIcon(parts.icon) || coverColor(parts.color));
+}
+
+/**
+ * Whether a small tile (a list row, a picker) draws its cover. Such a tile has
+ * no room for the text, so only a picture, a known colour or a known icon
+ * counts; otherwise it keeps the notebook's first-page preview.
+ */
+export function hasCoverLook(parts: CoverParts): boolean {
+  return !!(parts.image || coverColor(parts.color) || coverIcon(parts.icon));
 }
 
 /** Same as `MAX_COVER_BYTES` in `common/src/io/archive.rs`: a save refuses a bigger picture. */
@@ -111,20 +121,64 @@ export function coverFor(parts: CoverParts): NoteCover | null {
 }
 
 /**
- * The style of a notebook with its colour set to `color`: its title, subtitle
- * and icon stay as they are. The cover dialog changes only the colour, so it
- * must send the text back, or `set_note_cover` would clear it.
+ * The cover dialog's five parts as it edits them: the colour key, the title and
+ * subtitle as typed, and the icon key. The keys are kept as stored, so a key
+ * this build does not know is sent back unchanged. Text is kept raw until it is saved.
  */
-export function styleWithColor(
-  file: { cover_title?: string | null; cover_subtitle?: string | null; cover_icon?: string | null },
-  color: string | null,
-): CoverStyle {
+export interface CoverEdit {
+  color: string | null;
+  title: string;
+  subtitle: string;
+  icon: string | null;
+}
+
+/**
+ * The dialog's starting values: the notebook's stored parts. A colour or icon
+ * key this build does not have stays in the edit, so Save sends it back unchanged.
+ */
+export function coverEditFor(file: {
+  cover_color?: string | null;
+  cover_title?: string | null;
+  cover_subtitle?: string | null;
+  cover_icon?: string | null;
+}): CoverEdit {
   return {
-    color,
-    title: file.cover_title ?? null,
-    subtitle: file.cover_subtitle ?? null,
+    color: file.cover_color ?? null,
+    title: file.cover_title ?? "",
+    subtitle: file.cover_subtitle ?? "",
     icon: file.cover_icon ?? null,
   };
+}
+
+/**
+ * A cover text as it is saved: control characters become spaces (as
+ * `normalize_cover_text` makes them in Rust), then it is trimmed, and none when
+ * empty. A title equal to the notebook's name (`name`) is none too, so a rename still shows.
+ */
+export function coverText(text: string, name?: string): string | null {
+  const t = text.replace(/\p{Cc}/gu, " ").trim();
+  return t === "" || t === name?.trim() ? null : t;
+}
+
+/** The style `set_note_cover` takes for the dialog's edit; `name` is the notebook's name. */
+export function coverEditStyle(edit: CoverEdit, name: string): CoverStyle {
+  return {
+    color: edit.color,
+    title: coverText(edit.title, name),
+    subtitle: coverText(edit.subtitle),
+    icon: edit.icon,
+  };
+}
+
+/**
+ * Whether the dialog has anything to save: the style it would save differs from
+ * the one it opened with (both through `coverEditStyle`, so a title equal to the
+ * notebook's name is no change), or a picture was chosen or removed.
+ */
+export function coverEditDirty(before: CoverEdit, after: CoverEdit, name: string, pictureChanged: boolean): boolean {
+  const a = coverEditStyle(before, name);
+  const b = coverEditStyle(after, name);
+  return pictureChanged || a.color !== b.color || a.title !== b.title || a.subtitle !== b.subtitle || a.icon !== b.icon;
 }
 
 /** The decoded size of a base64 data URL: what the backend's cover cap counts. */

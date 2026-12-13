@@ -17,7 +17,7 @@
   import Overlay from "./Overlay.svelte";
   import PageThumbnail from "./PageThumbnail.svelte";
   import NotebookCover from "./NotebookCover.svelte";
-  import { hasCover } from "#lib/library/cover.ts";
+  import { hasCoverLook } from "#lib/library/cover.ts";
 
   /*
    * Picks the page a jot note points to: a notebook first, then one of its
@@ -320,8 +320,8 @@
           onclick={() => void choose(n)}
         >
           <div class="relative w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
-            {#if hasCover({ color: n.cover_color, image: n.cover_image, title: n.cover_title, subtitle: n.cover_subtitle, icon: n.cover_icon })}
-              <NotebookCover color={n.cover_color} image={n.cover_image} />
+            {#if hasCoverLook({ color: n.cover_color, image: n.cover_image, icon: n.cover_icon })}
+              <NotebookCover color={n.cover_color} image={n.cover_image} icon={n.cover_icon} />
             {:else if n.preview}
               <img src={n.preview} alt="" class="max-w-full max-h-full object-contain" draggable="false" />
             {:else}

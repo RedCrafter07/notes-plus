@@ -232,11 +232,14 @@ file browser's list row and the jot page picker): it fills a `relative` well
 and is drawn only when `hasCover(...)` (`library/cover.ts`); otherwise the well
 keeps the first-page preview or the icon. The picture is `object-cover`; a
 colour alone fills the well with `bg-cover-<key>`; with both, the colour is a
-spine `absolute inset-y-0 left-0 w-2` (`w-1` in a list row). On a card the
-title sits on a plate `absolute inset-x-3 top-12 rounded-lg bg-base-1/85
-backdrop-blur-sm px-2 py-1.5 font-display text-sm font-semibold
-text-content-1 line-clamp-3 text-center`, below the corner buttons, the same on
-every colour; rows and pickers draw no title. Cover colours are the eight
+spine `absolute inset-y-0 left-0 w-2` (`w-1` in a list row). With neither a
+colour nor a picture the well is `bg-base-2`. On a card the plate
+`absolute inset-x-3 top-12 rounded-lg bg-base-1/85 backdrop-blur-sm px-2 py-1.5
+flex flex-col items-center text-center text-content-1`, below the corner
+buttons, holds the icon (20 px), the title (`font-display text-sm font-semibold
+line-clamp-3`) and the subtitle (`text-xs text-content-2 line-clamp-2`), the
+same on every colour. Rows and pickers draw no text: the icon alone, centred
+in a `w-9 h-9 rounded-full bg-base-1/85` disc. Cover colours are the eight
 tokens `cover-red`, `-peach`, `-yellow`, `-green`, `-teal`, `-blue`, `-mauve`,
 `-pink` (`mocha.css`), with `cover-content` (Crust) for text on them; use
 them only for covers, through `COVER_BG` / `COVER_TEXT`.
@@ -247,7 +250,15 @@ swatches, "No colour" first (`IconCircleOff`), then the palette. Each is the
 `focus-visible` ring) around a `rounded-full` dot (`w-6 h-6`, and `w-7 h-7` with
 `ring-2 ring-primary` when chosen). Each has `title` and `aria-label` with its
 name, and `aria-pressed`. Nine options, so not a segmented control. The preview
-above it is `NotebookCover` in a `w-36` 3:4 well.
+is `NotebookCover` in a `w-36` 3:4 well, beside the controls from `sm` up and
+above them below.
+
+**Cover icon grid** (the Cover dialog): "None" first (`IconCircleOff`), then
+the icons of `library/coverIcons.ts`, in `grid-cols-[repeat(auto-fill,2.75rem)]
+gap-1 max-h-48 overflow-y-auto touch-pan-y`. Each button is `w-11 h-11
+rounded-xl` with `data-cell` (the grid has `gridArrowKey`), `title` and
+`aria-label` with its name, and `aria-pressed`; the chosen one is `bg-primary/15
+text-primary`. A stored icon this build lacks shows no button as chosen.
 
 **Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
 `bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,

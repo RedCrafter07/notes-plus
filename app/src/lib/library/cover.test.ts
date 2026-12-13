@@ -12,9 +12,13 @@ import {
   coverGeometry,
   dataUrlBytes,
   fitCoverPicture,
+  coverEditDirty,
+  coverEditFor,
+  coverEditStyle,
+  coverText,
   hasCover,
+  hasCoverLook,
   type OpenNoteCover,
-  styleWithColor,
 } from "./cover";
 
 /** A cover with only a colour (and no picture or text), or the style that gives it. */
@@ -52,6 +56,120 @@ describe("hasCover", () => {
     expect(hasCover({ subtitle: "Sem 3" })).toBe(true);
     expect(hasCover({ icon: "flask" })).toBe(true);
     expect(hasCover({ color: "rosewater", subtitle: "Sem 3" })).toBe(true);
+  });
+
+  it("is not drawn for an unknown icon alone, but a title still draws it", () => {
+    expect(hasCover({ icon: "not-an-icon" })).toBe(false);
+    expect(hasCover({ icon: "not-an-icon", title: "Physik" })).toBe(true);
+  });
+});
+
+describe("hasCoverLook", () => {
+  it("is drawn for a picture, a known colour or a known icon", () => {
+    expect(hasCoverLook({ image: "data:image/jpeg;base64,AA==" })).toBe(true);
+    expect(hasCoverLook({ color: "teal" })).toBe(true);
+    expect(hasCoverLook({ icon: "flask" })).toBe(true);
+  });
+
+  it("is not drawn for text alone, so a small tile keeps its preview", () => {
+    expect(hasCoverLook({ title: "Physik" })).toBe(false);
+    expect(hasCoverLook({ title: "Physik", subtitle: "Sem 3" })).toBe(false);
+  });
+
+  it("is not drawn for an unknown colour or icon alone", () => {
+    expect(hasCoverLook({ color: "rosewater", icon: "not-an-icon" })).toBe(false);
+    expect(hasCoverLook({ color: "rosewater", title: "Physik" })).toBe(false);
+  });
+});
+
+describe("coverText", () => {
+  it("trims, and is none when empty", () => {
+    expect(coverText("  Physik  ")).toBe("Physik");
+    expect(coverText("")).toBeNull();
+    expect(coverText("   ")).toBeNull();
+  });
+
+  it("turns control characters into spaces before trimming, as the Rust side does", () => {
+    expect(coverText("Sem\t3")).toBe("Sem 3");
+    expect(coverText("\u0085Physik\n")).toBe("Physik");
+    expect(coverText("\u0000\t")).toBeNull();
+  });
+
+  it("is none for a title that repeats the notebook's name, so a rename still shows", () => {
+    expect(coverText("Physik", "Physik")).toBeNull();
+    expect(coverText(" Physik ", "Physik")).toBeNull();
+    expect(coverText("Physik 2", "Physik")).toBe("Physik 2");
+    expect(coverText("physik", "Physik")).toBe("physik");
+  });
+});
+
+describe("coverEditFor and coverEditStyle", () => {
+  it("opens with the stored parts, and an unknown icon key stays in the edit", () => {
+    const edit = coverEditFor({ cover_color: "teal", cover_title: "Physik", cover_icon: "not-an-icon" });
+    expect(edit).toEqual({ color: "teal", title: "Physik", subtitle: "", icon: "not-an-icon" });
+    expect(coverEditStyle(edit, "Notes").icon).toBe("not-an-icon");
+  });
+
+  it("opens with nothing for a notebook with no cover", () => {
+    expect(coverEditFor({})).toEqual({ color: null, title: "", subtitle: "", icon: null });
+  });
+
+  it("saves a title equal to the notebook's name as none", () => {
+    const edit = { color: null, title: "Notes", subtitle: " Sem 3 ", icon: null };
+    expect(coverEditStyle(edit, "Notes")).toEqual({ color: null, title: null, subtitle: "Sem 3", icon: null });
+  });
+
+  it("keeps an unknown colour key in the edit, so an edit of another part sends it back", () => {
+    const edit = coverEditFor({ cover_color: "rosewater", cover_subtitle: "Sem 3" });
+    expect(edit.color).toBe("rosewater");
+    expect(coverEditStyle({ ...edit, title: "Physik" }, "Notes").color).toBe("rosewater");
+  });
+});
+
+describe("coverEditDirty", () => {
+  const name = "Notes";
+  const before = coverEditFor({ cover_color: "teal", cover_title: "Physik", cover_subtitle: "Sem 3", cover_icon: "flask" });
+
+  it("is clean when the dialog holds what it opened with", () => {
+    expect(coverEditDirty(before, { ...before }, name, false)).toBe(false);
+  });
+
+  it("is dirty when any one of the five parts changes", () => {
+    expect(coverEditDirty(before, { ...before, color: "red" }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, color: null }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, title: "Physik 2" }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, title: "" }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, subtitle: "Sem 4" }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, icon: "atom" }, name, false)).toBe(true);
+    expect(coverEditDirty(before, { ...before, icon: null }, name, false)).toBe(true);
+    expect(coverEditDirty(before, before, name, true)).toBe(true);
+  });
+
+  it("ignores spaces around a title or subtitle", () => {
+    expect(coverEditDirty(before, { ...before, title: " Physik " }, name, false)).toBe(false);
+  });
+
+  it("is clean when a title typed as the notebook's name would save as none", () => {
+    const blank = coverEditFor({});
+    expect(coverEditDirty(blank, { ...blank, title: "Notes" }, name, false)).toBe(false);
+    expect(coverEditDirty(blank, { ...blank, title: "Notes 2" }, name, false)).toBe(true);
+  });
+
+  it("is clean when only control characters are typed into a text part", () => {
+    const blank = coverEditFor({});
+    expect(coverEditDirty(blank, { ...blank, subtitle: "\t" }, name, false)).toBe(false);
+  });
+
+  it("is dirty for an unchanged unknown icon only when the user picks another", () => {
+    const unknown = coverEditFor({ cover_icon: "not-an-icon" });
+    expect(coverEditDirty(unknown, { ...unknown }, name, false)).toBe(false);
+    expect(coverEditDirty(unknown, { ...unknown, icon: "atom" }, name, false)).toBe(true);
+  });
+
+  it("is clean for an unknown colour key the user does not change", () => {
+    const unknown = coverEditFor({ cover_color: "rosewater" });
+    expect(coverEditDirty(unknown, { ...unknown }, name, false)).toBe(false);
+    expect(coverEditDirty(unknown, { ...unknown, color: "red" }, name, false)).toBe(true);
   });
 });
 
@@ -222,9 +340,11 @@ describe("changeCover", () => {
   });
 
   it("a colour change keeps the title, subtitle and icon when the dialog sends them back", async () => {
-    const file = { cover_title: "Physik", cover_subtitle: "Sem 3", cover_icon: "flask" };
+    const file = { cover_color: "red", cover_title: "Physik", cover_subtitle: "Sem 3", cover_icon: "flask" };
     const { tab, log } = fakeTab({ color: "red", image: "old", title: "Physik", subtitle: "Sem 3", icon: "flask" });
-    expect(await changeCover({ style: styleWithColor(file, "teal"), picture: { kind: "Keep" } }, tab, closed(true).run)).toBe(true);
+    const edit = { ...coverEditFor(file), color: "teal" };
+    const style = coverEditStyle(edit, "Physik notes");
+    expect(await changeCover({ style, picture: { kind: "Keep" } }, tab, closed(true).run)).toBe(true);
     expect(log).toEqual([
       `save ${JSON.stringify({ color: "teal", image: "old", title: "Physik", subtitle: "Sem 3", icon: "flask" })}`,
     ]);
@@ -232,7 +352,7 @@ describe("changeCover", () => {
 
   it("removing the picture of a notebook with only text keeps the text", async () => {
     const { tab, log } = fakeTab({ color: null, image: "old", title: "Physik" });
-    const style = styleWithColor({ cover_title: "Physik" }, null);
+    const style = coverEditStyle(coverEditFor({ cover_title: "Physik" }), "Notes");
     expect(await changeCover({ style, picture: { kind: "Remove" } }, tab, closed(true).run)).toBe(true);
     expect(log).toEqual([`save ${JSON.stringify({ ...look(null), title: "Physik" })}`]);
   });

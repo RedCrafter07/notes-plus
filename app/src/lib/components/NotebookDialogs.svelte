@@ -15,17 +15,20 @@
   import {
     COVER_BG,
     COVER_COLORS,
-    type CoverColor,
+    type CoverEdit,
     type CoverSource,
     PictureTooLargeError,
     COVER_H,
     COVER_W,
-    coverColor,
+    coverEditDirty,
+    coverEditFor,
+    coverEditStyle,
     hasCover,
     loadCoverSource,
     prepareCoverImage,
-    styleWithColor,
   } from "#lib/library/cover.ts";
+  import { COVER_ICONS } from "#lib/library/coverIcons.ts";
+  import { gridArrowKey } from "#lib/util/gridNav.ts";
   import { pickFiles } from "#lib/editor/import/image.ts";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import type { CoverPicture, CropRect } from "#lib/tauri/bindings.ts";
@@ -57,8 +60,8 @@
   /* The P2P ticket has its own flag, or its label would show the file share's progress. */
   let busyTicket = $state(false);
 
-  // Cover: the colour to save, and the picture (`Keep` leaves the notebook's own).
-  let coverKey = $state<CoverColor | null>(null);
+  // Cover: the parts as edited, and the picture (`Keep` leaves the notebook's own).
+  let coverEdit = $state<CoverEdit>({ color: null, title: "", subtitle: "", icon: null });
   let coverPicture = $state<CoverPicture>({ kind: "Keep" });
 
   // Share: what the copy leaves out, and which pages it has.
@@ -85,8 +88,12 @@
           ? (d.file.cover_image ?? null)
           : null,
   );
+  // The preview is the cover as Save would store it, so the names and the icon show as typed.
+  const coverPreview = $derived(
+    d?.kind === "cover" ? { ...coverEditStyle(coverEdit, d.file.title), image: coverImage } : null,
+  );
   const coverDirty = $derived(
-    d?.kind === "cover" && (coverKey !== coverColor(d.file.cover_color) || coverPicture.kind !== "Keep"),
+    d?.kind === "cover" && coverEditDirty(coverEditFor(d.file), coverEdit, d.file.title, coverPicture.kind !== "Keep"),
   );
   const rangeValid = $derived(
     rangeDraft === undefined || rangeDraft.trim() === "" || parsePageRanges(rangeDraft, pageCount) !== null,
@@ -115,7 +122,7 @@
       folder = d.tab.note.meta.folder;
       tags = [...d.tab.note.meta.tags];
     } else if (d.kind === "cover") {
-      coverKey = coverColor(d.file.cover_color);
+      coverEdit = coverEditFor(d.file);
       coverPicture = { kind: "Keep" };
     } else if (d.kind === "share") {
       allPages = true;
@@ -196,9 +203,9 @@
       else if (d.kind === "move") await moveNotebooks(d.files, folder);
       else if (d.kind === "tags") await setNotebookTags(d.file, tags);
       else if (d.kind === "cover") {
-        if (!(await setNotebookCover(d.file, styleWithColor(d.file, coverKey), coverPicture))) return;
-      }
-      else if (d.kind === "saveToLibrary") {
+        // Enter in a text box submits the form too, so it must not save an unchanged cover.
+        if (!coverDirty || !(await setNotebookCover(d.file, coverEditStyle(coverEdit, d.file.title), coverPicture))) return;
+      } else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
       } else if (d.kind === "share") {
         const ids = allPages ? undefined : pickedIds;
@@ -225,6 +232,8 @@
 
   const coverSwatch =
     "w-10 h-10 shrink-0 grid place-items-center rounded-xl hover:bg-overlay/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-90 transition-all";
+  const iconCell =
+    "w-11 h-11 grid place-items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-90 transition-all";
 
   const confirmLabel = $derived(
     !d
@@ -406,17 +415,25 @@
       {:else if d.kind === "cover"}
         <p class="text-content-2">
           Shown in your library for <span class="font-semibold text-content-1">{d.file.title}</span>:
-          a colour, a picture, or both.
+          a colour, a picture, a title, a subtitle or an icon. Leave them all empty for no cover.
         </p>
-        <div class="mx-auto w-36 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
-          {#if hasCover({ color: coverKey, image: coverImage, title: d.file.cover_title, subtitle: d.file.cover_subtitle, icon: d.file.cover_icon })}
-            <NotebookCover color={coverKey} image={coverImage} title={d.file.title} />
+        <div class="flex flex-col sm:flex-row gap-4">
+        <div class="mx-auto sm:mx-0 w-36 shrink-0 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
+          {#if coverPreview && hasCover(coverPreview)}
+            <NotebookCover
+              color={coverPreview.color}
+              image={coverPreview.image}
+              title={coverPreview.title ?? d.file.title}
+              subtitle={coverPreview.subtitle}
+              icon={coverPreview.icon}
+            />
           {:else}
             <div class="absolute inset-0 grid place-items-center text-content-3">
               <IconNotebook size={40} />
             </div>
           {/if}
         </div>
+        <div class="flex-1 min-w-0 flex flex-col gap-4">
         <div class="flex flex-col gap-2">
           <span class="text-sm font-semibold text-content-2">Colour</span>
           <div class="flex flex-row flex-wrap gap-1" role="group" aria-label="Colour">
@@ -425,27 +442,27 @@
               class={coverSwatch}
               aria-label="No colour"
               title="No colour"
-              aria-pressed={coverKey === null}
-              onclick={() => (coverKey = null)}
+              aria-pressed={coverEdit.color === null}
+              onclick={() => (coverEdit.color = null)}
             >
               <span
                 class={[
                   "grid place-items-center rounded-full border border-content-1/30 text-content-2 transition-all",
-                  coverKey === null ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                  coverEdit.color === null ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
                 ]}
               >
                 <IconCircleOff size={14} />
               </span>
             </button>
             {#each COVER_COLORS as c (c.key)}
-              {@const active = coverKey === c.key}
+              {@const active = coverEdit.color === c.key}
               <button
                 type="button"
                 class={coverSwatch}
                 aria-label={c.name}
                 title={c.name}
                 aria-pressed={active}
-                onclick={() => (coverKey = c.key)}
+                onclick={() => (coverEdit.color = c.key)}
               >
                 <span
                   class={[
@@ -477,6 +494,63 @@
                 <IconPhotoX size={18} /> Remove picture
               </button>
             {/if}
+          </div>
+        </div>
+          <label class="flex flex-col gap-2">
+            <span class="text-sm font-semibold text-content-2">Title</span>
+            <input
+              bind:value={coverEdit.title}
+              placeholder={d.file.title}
+              maxlength={80}
+              class="h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2 focus:ring-primary"
+              autocomplete="off"
+            />
+          </label>
+          <label class="flex flex-col gap-2">
+            <span class="text-sm font-semibold text-content-2">Subtitle</span>
+            <input
+              bind:value={coverEdit.subtitle}
+              placeholder="Semester 3"
+              maxlength={80}
+              class="h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2 focus:ring-primary"
+              autocomplete="off"
+            />
+          </label>
+        </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-sm font-semibold text-content-2">Icon</span>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="grid grid-cols-[repeat(auto-fill,2.75rem)] gap-1 max-h-48 overflow-y-auto touch-pan-y p-1"
+            onkeydown={gridArrowKey}
+          >
+            <button
+              type="button"
+              data-cell
+              class={iconCell}
+              aria-label="No icon"
+              title="No icon"
+              aria-pressed={coverEdit.icon === null}
+              onclick={() => (coverEdit.icon = null)}
+            >
+              <IconCircleOff size={20} />
+            </button>
+            {#each COVER_ICONS as ci (ci.key)}
+              {@const Glyph = ci.icon}
+              {@const active = coverEdit.icon === ci.key}
+              <button
+                type="button"
+                data-cell
+                class={[iconCell, active && "bg-primary/15 text-primary"]}
+                aria-label={ci.name}
+                title={ci.name}
+                aria-pressed={active}
+                onclick={() => (coverEdit.icon = ci.key)}
+              >
+                <Glyph size={22} />
+              </button>
+            {/each}
           </div>
         </div>
       {:else}
