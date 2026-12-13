@@ -218,13 +218,25 @@ shift. At strength 0 the map is empty. It is pure; the Straighten popover
 calls it through `session.ts`.
 
 **Smooth lines** (`smooth.ts`, part 2): the wobbly strokes of the selection
-(not its letters) are smoothed between their corners, each piece going to its
-chord or to a fixed-order cubic chain. `planSmoothing` keys the plans by id,
-and a stroke none of whose pieces moves a point by more than 0.05 pen widths
-is not planned, so an already straight line gets no row. The "Smooth lines"
-row shows whenever the plan is not empty. `smoothStroke(s,
-plan, k)` blends source and target per index and stores a new stroke with
-`smoothed: true`.
+are smoothed between their corners, each piece going to its chord or to a
+fixed-order cubic chain. The letters of a line that writing found are left out
+by `session.ts`; a lone word is smoothed too. A loop (its ends within the
+larger of 2 pen widths and a tenth of its length) is read cyclically, so a
+corner by its seam is found, and the seam is pinned like an end. A loop with no
+corner is one chain, a quarter turn per segment (4 for a circle), pinned only at
+its seam and C1 at its joints and seam (`fitCubicChain(pts, k, true)`: each
+first handle mirrors the last before it). Without the C1 the free joints drop
+onto a 7-lobe wobble of 3 on r 80 (to −3.6); with it the circle comes out within
+1 (about 0.8). Corners are turns over a window of 3 pen widths or 3 % of the length,
+whichever is larger, so a tail shorter than that window merges with the corner
+beside the start and rounds it: a 12-unit tail on a 200 × 100 box is
+3.3 off its edges (a 30-unit tail, longer than the window, is 1.1). A plan that moves a point farther
+than the larger of 3 pen widths and a tenth of the length from the drawn line is
+dropped: the only size guard. `planSmoothing(strokes)` keys the plans by id, and
+a stroke none of whose pieces moves a point by more than 0.05 pen widths is not
+planned, so an already straight line gets no row. The "Smooth lines" row shows
+whenever the plan is not empty. `smoothStroke(s, plan, k)` blends source and
+target per index and stores a new stroke with `smoothed: true`.
 
 **Straighten popover** (`session.ts`, `lassoManager.straighten`): opening
 the popover plans once on the selection as it is (the base): the writing

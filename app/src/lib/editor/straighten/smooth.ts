@@ -7,7 +7,9 @@ import { centerLine, simplifyLine } from "../svg";
  * between their corners. A piece goes either to its chord (a line) or to a
  * fixed-order cubic fit (a curve). It never uses an error-driven fit, which
  * would follow the wobble. Corners and both ends stay where they are at
- * every strength.
+ * every strength. A loop (its ends meet) is read cyclically, so a corner by
+ * its seam is found, and the seam is pinned like an end. Letters of writing
+ * are kept out by the caller (`session.ts`), not here.
  */
 
 /** What part 2 does to one stroke: source and target centre lines, matched by index. */
@@ -28,24 +30,18 @@ const CORNER_TURN = 50 * DEG;
 const CURVE_MAX_TURN = 200 * DEG;
 /** One more Bézier segment per quarter turn. */
 const SEGMENT_TURN = 90 * DEG;
-/** Handwriting turns this much in total: a word, letter or bracket. */
-const HANDWRITING_TURN = 400 * DEG;
-const HANDWRITING_CORNERS = 6;
-/** Smaller than this many x-heights is writing, not a drawn line. */
-const HANDWRITING_X_HEIGHTS = 2.5;
 const CHAIN_SAMPLES = 64;
 /** A plan moving no point by more than this many pen widths changes nothing. */
 const MIN_MOVE = 0.05;
 
 /**
- * Plans the strokes part 2 may change, keyed by id. `xHeight` comes from
- * `planWriting` when the selection holds writing (else undefined: no size
- * guard, and 0 counts as undefined).
+ * Plans the strokes part 2 may change, keyed by id. The caller leaves out
+ * the letters of writing; nothing here tells writing from a drawn line.
  */
-export function planSmoothing(strokes: readonly StrokeBlock[], xHeight?: number): Map<string, SmoothPlan> {
+export function planSmoothing(strokes: readonly StrokeBlock[]): Map<string, SmoothPlan> {
   const plans = new Map<string, SmoothPlan>();
   for (const s of strokes) {
-    const plan = planStroke(s, xHeight);
+    const plan = planStroke(s);
     if (plan) plans.set(s.id, plan);
   }
   return plans;
@@ -69,7 +65,7 @@ export function blendPoints(plan: SmoothPlan, strength: number): Point[] {
   });
 }
 
-function planStroke(s: StrokeBlock, xHeight?: number): SmoothPlan | null {
+function planStroke(s: StrokeBlock): SmoothPlan | null {
   if (s.opacity < 1 || s.fill) return null;
   if (s.smoothed && s.points.length <= 2) return null;
   const t = s.thickness;
@@ -79,42 +75,54 @@ function planStroke(s: StrokeBlock, xHeight?: number): SmoothPlan | null {
   const arc = arcLengths(source);
   const L = arc[n - 1];
   if (L < 8 * t) return null;
-  // The loose closed test (writing.ts §2.2): a loop is left alone.
-  if (dist(source[0], source[n - 1]) <= Math.max(2 * t, 0.1 * L)) return null;
+  // A loop: its ends meet, and the seam between them is pinned like an end.
+  const closed = dist(source[0], source[n - 1]) <= Math.max(2 * t, 0.1 * L);
 
   // The turn is measured over arc length `w`, so the scale of the stroke
-  // decides what counts as a corner, not the density of its points.
+  // decides what counts as a corner, not the density of its points. A loop is
+  // read as three copies of itself, so the points by the seam have full
+  // windows both ways; `off` is where the stroke's own points start in them.
   const w = Math.max(3 * t, 0.03 * L);
-  const turn = windowTurns(source, arc, w);
-  const peaks = findPeaks(turn, arc, w);
-  if (Math.abs(turningOf(turn, arc, w, 0, n - 1)) > HANDWRITING_TURN) return null;
-  // Counted at window w, as the design has it: a word's end cusps are too short for 2w.
-  if (peaks.length > HANDWRITING_CORNERS) return null;
+  const off = closed ? n : 0;
+  const ring = closed ? [...source, ...source, ...source] : source;
+  const ringArc = arcLengths(ring);
+  const turn = windowTurns(ring, ringArc, w);
   // A corner must also turn over twice the window: a jitter peak does not.
-  const sharp = windowTurns(source, arc, 2 * w);
-  const corners = cornerTips(source, arc, peaks.filter((i) => Math.abs(sharp[i]) >= CORNER_TURN), w);
-  if (xHeight !== undefined && xHeight > 0 && extent(source) < HANDWRITING_X_HEIGHTS * xHeight) return null;
+  const sharp = windowTurns(ring, ringArc, 2 * w);
+  const peaks = findPeaks(turn, ringArc, w).filter((e) => e >= off && e < off + n);
+  // Back to the stroke's own indices. The seam (0 and n − 1) is already a cut.
+  const tips = peaks
+    .filter((e) => Math.abs(sharp[e]) >= CORNER_TURN)
+    .map((e) => ((cornerTip(ring, ringArc, e, w) - off) % n + n) % n);
+  const corners = [...new Set(tips)].filter((i) => i > 0 && i < n - 1).sort((a, b) => a - b);
 
   const target = source.map((p) => ({ ...p }));
   let changed = false;
-  const cuts = [0, ...corners, n - 1];
+  const own = turn.subarray(off, off + n);
+  // A loop with no corner (a circle, an ellipse) is one chain, its order set
+  // by its total turn: one segment per quarter turn, so 4 for a circle.
+  const loopTurn = closed && corners.length === 0 ? Math.abs(turningOf(turn, ringArc, w, off - 1, off + n)) : 0;
+  const cuts = loopTurn > 0 ? [0, n - 1] : [0, ...corners, n - 1];
   for (let k = 0; k + 1 < cuts.length; k++) {
     const a = cuts[k];
     const b = cuts[k + 1];
-    const piece = pieceTarget(source, arc, turn, w, a, b, t);
+    const piece = loopTurn > 0
+      ? withEnds(source, a, b, chainPoints(source, arc, a, b, Math.max(1, Math.round(loopTurn / SEGMENT_TURN)), true))
+      : pieceTarget(source, arc, own, w, a, b, t);
     if (!piece) continue;
     for (let i = a; i <= b; i++) target[i] = piece[i - a];
     // An already straight piece moves nothing: not worth a slider or a rewrite.
     if (piece.some((p, i) => dist(p, source[a + i]) > MIN_MOVE * t)) changed = true;
   }
-  if (!changed || displaces(source, target, Math.max(3 * t, 0.02 * L))) return null;
+  if (!changed || displaces(source, target, Math.max(3 * t, 0.1 * L))) return null;
   return { id: s.id, source, target };
 }
 
 /**
  * True when some moved point of `target` is farther than `cap` from the
- * source polyline. Such a stroke is a wobble or a word the guards missed,
- * and it is left whole rather than cut up.
+ * source polyline. Such a stroke is a scribble, not a drawn shape, and it is
+ * left whole rather than cut up. This is the only size guard left: a line
+ * with a wobble of 8 on 150 units moves its points by 8 at most.
  */
 function displaces(source: readonly Vec[], target: readonly Vec[], cap: number): boolean {
   for (let i = 0; i < target.length; i++) {
@@ -157,20 +165,27 @@ function pieceTarget(
   const fracs: number[] = [];
   for (let i = a; i <= b; i++) fracs.push((arc[i] - arc[a]) / span);
   const D = maxChordDistance(src, a, b, C);
+  if (D <= 0.1 * C) return withEnds(src, a, b, fracs.map((f) => lerp(src[a], src[b], f)));
 
-  let points: Vec[];
-  if (D <= 0.1 * C) {
-    points = fracs.map((f) => lerp(src[a], src[b], f));
-  } else {
-    const theta = Math.abs(turningOf(turn, arc, w, a, b));
-    if (theta > CURVE_MAX_TURN) return null;
-    // Fixed by turning, not by fit error, so the chain cannot follow a wobble.
-    const segments = 1 + Math.floor(theta / SEGMENT_TURN + 1e-9);
-    const curve = sampleChain(fitCubicChain(src.slice(a, b + 1), segments), CHAIN_SAMPLES);
-    points = pointsAtFractions(curve, fracs);
-  }
+  const theta = Math.abs(turningOf(turn, arc, w, a, b));
+  if (theta > CURVE_MAX_TURN) return null;
+  // Fixed by turning, not by fit error, so the chain cannot follow a wobble.
+  const segments = 1 + Math.floor(theta / SEGMENT_TURN + 1e-9);
+  return withEnds(src, a, b, chainPoints(src, arc, a, b, segments));
+}
+
+/** Points a..b of a fixed-segment chain fit to them, at their own arc-length fractions. */
+function chainPoints(src: readonly Vec[], arc: readonly number[], a: number, b: number, segments: number, loop = false): Vec[] {
+  const span = arc[b] - arc[a];
+  const fracs: number[] = [];
+  for (let i = a; i <= b; i++) fracs.push((arc[i] - arc[a]) / span);
+  const curve = sampleChain(fitCubicChain(src.slice(a, b + 1), segments, loop), CHAIN_SAMPLES);
+  return pointsAtFractions(curve, fracs);
+}
+
+/** A piece's target with the pressure of its source points, and its two ends exact at every strength. */
+function withEnds(src: readonly Point[], a: number, b: number, points: readonly Vec[]): Point[] {
   const out = points.map((p, i) => ({ x: p.x, y: p.y, pressure: src[a + i].pressure }));
-  // Corners and ends are exact at every strength, not just to rounding.
   out[0] = { ...src[a] };
   out[out.length - 1] = { ...src[b] };
   return out;
@@ -185,7 +200,7 @@ function pieceTarget(
  * 10 % of the points: that tangent is off by half the span's angle, which
  * left a clean semicircle 0.9 off its circle with 3 segments, against 0.04 free.
  */
-export function fitCubicChain(pts: readonly Vec[], segments: number): Vec[][] {
+export function fitCubicChain(pts: readonly Vec[], segments: number, loop = false): Vec[][] {
   const n = pts.length;
   if (n < 2) return [];
   const k = Math.max(1, Math.floor(segments));
@@ -211,8 +226,21 @@ export function fitCubicChain(pts: readonly Vec[], segments: number): Vec[][] {
   for (let j = 1; j < k; j++) joints.push(freePoint());
   joints.push({ c: last, terms: [] });
 
+  // A loop is C1 at every joint and at its seam: each first handle mirrors the
+  // last handle before it, so the tangent does not turn on the wobble.
+  const mirror = (joint: Ctl, handle: Ctl): Ctl => ({
+    c: { x: 2 * joint.c.x - handle.c.x, y: 2 * joint.c.y - handle.c.y },
+    terms: [
+      ...joint.terms.map(({ id, g }) => ({ id, g: { x: 2 * g.x, y: 2 * g.y } })),
+      ...handle.terms.map(({ id, g }) => ({ id, g: { x: -g.x, y: -g.y } })),
+    ],
+  });
+  const second = Array.from({ length: k }, () => freePoint());
   const segs: Ctl[][] = [];
-  for (let j = 0; j < k; j++) segs.push([joints[j], freePoint(), freePoint(), joints[j + 1]]);
+  for (let j = 0; j < k; j++) {
+    const before = !loop ? null : second[(j + k - 1) % k];
+    segs.push([joints[j], before ? mirror(joints[j], before) : freePoint(), second[j], joints[j + 1]]);
+  }
 
   const m = count;
   const M = Array.from({ length: m }, () => new Float64Array(m));
@@ -297,21 +325,6 @@ function findPeaks(turn: Float64Array, arc: readonly number[], w: number): numbe
     if (peak) peaks.push(i);
   }
   return peaks;
-}
-
-/**
- * The corners among `peaks`, each moved to its tip, so the index sits on the
- * vertex and not a little way down one edge.
- */
-function cornerTips(src: readonly Vec[], arc: readonly number[], peaks: readonly number[], w: number): number[] {
-  const n = src.length;
-  const corners: number[] = [];
-  for (const i of peaks) {
-    const tip = cornerTip(src, arc, i, w);
-    // Two peaks can move onto one tip; keep the cuts strictly increasing.
-    if (tip > (corners[corners.length - 1] ?? 0) && tip < n - 1) corners.push(tip);
-  }
-  return corners;
 }
 
 /**
@@ -437,20 +450,6 @@ function arcLengths(pts: readonly Vec[]): number[] {
   out[0] = 0;
   for (let i = 1; i < pts.length; i++) out[i] = out[i - 1] + dist(pts[i - 1], pts[i]);
   return out;
-}
-
-function extent(pts: readonly Vec[]): number {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const p of pts) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minY = Math.min(minY, p.y);
-    maxY = Math.max(maxY, p.y);
-  }
-  return Math.max(maxX - minX, maxY - minY);
 }
 
 const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });

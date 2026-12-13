@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Block } from "#lib/tauri/bindings.ts";
 import { mapPoint, transformBlock, type StrokeBlock } from "../blocks";
 import { centerLine } from "../svg";
-import { ink, turned, writingLine } from "./fixtures";
+import { gauss, ink, mulberry32, segment, turned, writingLine } from "./fixtures";
 import {
   NO_CHANGE,
   planStraighten,
@@ -94,6 +94,19 @@ describe("planStraighten", () => {
     expect(letters.length).toBeGreaterThan(0);
     expect(letters.filter((id) => plan.smooth.has(id))).toEqual([]);
   });
+
+  it("in a selection with a word and a box, the box is smoothed and the word is left as it is", () => {
+    const { strokes: words } = writingLine({ angle: 0, words: 3, letters: 4, noise: 0.4, seed: 5 });
+    const rand = mulberry32(7);
+    const corners = [{ x: 400, y: 0 }, { x: 600, y: 0 }, { x: 600, y: 100 }, { x: 400, y: 100 }, { x: 400, y: 0 }];
+    const edges = corners.slice(0, -1).flatMap((c, i) => segment(c, corners[i + 1], 40).slice(0, -1));
+    const box = ink([...edges, corners[0]].map((p) => ({ x: p.x + gauss(rand, 0.5), y: p.y + gauss(rand, 0.5) })));
+    const plan = planStraighten([...words, box]);
+    expect(plan.writing.lines.length).toBeGreaterThan(0);
+    expect(plan.smooth.has(box.id)).toBe(true);
+    expect(words.filter((w) => plan.smooth.has(w.id))).toEqual([]);
+    expect(straightener(plan, smoothAt(1))(words[0])).toBe(words[0]);
+  });
 });
 
 describe("releasedBlock", () => {
@@ -161,7 +174,7 @@ describe("smoothing then moving (test 39)", () => {
     const [line] = base.writing.lines;
     const plan = {
       writing: { ...base.writing, lines: [{ ...line, riders: [wobble.id] }] },
-      smooth: planSmoothing([wobble], base.writing.xHeight || undefined),
+      smooth: planSmoothing([wobble]),
     };
     const st: Strengths = { ...NO_CHANGE, writing: 1, snap: true, smooth: 1 };
     const t = previewStraighten(plan, new Map([[wobble.id, wobble]]), st).transforms.get(wobble.id);
@@ -227,7 +240,7 @@ describe("smoothing in the preview", () => {
     const [line] = base.writing.lines;
     const plan = {
       writing: { ...base.writing, lines: [{ ...line, riders: [underline.id] }] },
-      smooth: planSmoothing([underline], base.writing.xHeight || undefined),
+      smooth: planSmoothing([underline]),
     };
     const st: Strengths = { ...NO_CHANGE, writing: 1, snap: true, smooth: 1 };
     const { transforms, shapes } = previewStraighten(plan, new Map([[underline.id, underline]]), st);

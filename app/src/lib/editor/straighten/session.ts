@@ -39,8 +39,7 @@ export function planStraighten(strokes: readonly StrokeBlock[]): StraightenPlan 
   // Letters are never smoothed; underlines (riders) may be.
   const letters = new Set(writing.lines.flatMap((l) => l.words.flat()));
   const drawn = strokes.filter((s) => !letters.has(s.id));
-  // No lines means no x-height, and no size guard for the smoothing.
-  return { writing, smooth: planSmoothing(drawn, writing.xHeight || undefined) };
+  return { writing, smooth: planSmoothing(drawn) };
 }
 
 /**
