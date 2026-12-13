@@ -11,6 +11,9 @@
    *
    * `onchange` fires on every change while dragging; `oncommit` once when
    * the drag ends (or per key press), for changes that are undo steps.
+   * With `oncancel`, Escape during a drag (or the system cancelling the
+   * pointer) ends it with `oncancel` instead, and no `oncommit` follows:
+   * for a live preview that must leave things as they were.
    */
   let {
     value,
@@ -22,6 +25,7 @@
     thumb,
     onchange,
     oncommit,
+    oncancel,
   }: {
     value: number;
     min: number;
@@ -36,6 +40,7 @@
     thumb?: string;
     onchange: (v: number) => void;
     oncommit?: (v: number) => void;
+    oncancel?: () => void;
   } = $props();
 
   let el = $state<HTMLDivElement>();
@@ -63,11 +68,14 @@
   // Dragging works on an unsnapped value, so slow movements add up.
   let raw = 0;
   let lastX = 0;
+  /** The pointer dragging, to release it on Escape. */
+  let pointer: number | undefined;
 
   function down(e: PointerEvent) {
     if (!el || e.button !== 0) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
+    pointer = e.pointerId;
     el.focus();
     const r = el.getBoundingClientRect();
     raw = min + ((e.clientX - r.left) / r.width) * (max - min);
@@ -93,7 +101,26 @@
     oncommit?.(latest);
   }
 
+  /** Ends the drag without a commit. False when there is no `oncancel`
+   *  (the drag then ends as usual: its changes may already be in the note). */
+  function cancel(pointerId?: number): boolean {
+    if (!dragging || !oncancel) return false;
+    // Before the release: the `lostpointercapture` it sends must not cancel twice.
+    dragging = false;
+    if (el && pointerId !== undefined && el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+    oncancel();
+    return true;
+  }
+
   function key(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      // Kept from the window, so Escape only ends the drag.
+      if (cancel(pointer)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
     const big = step * 10;
     const next: Record<string, number> = {
       ArrowRight: value + step,
@@ -124,7 +151,8 @@
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
-  onpointercancel={up}
+  onpointercancel={(e) => cancel(e.pointerId) || up()}
+  onlostpointercapture={() => cancel()}
   onkeydown={key}
 >
   <div
