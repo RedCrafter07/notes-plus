@@ -648,17 +648,15 @@ impl<R: Read + Seek> Rnpf<R> {
         Ok(data)
     }
 
-    /// Clears a cover picture the file does not hold (hand-edited, or a bug):
-    /// every save would refuse it as missing, and autosave would keep trying.
-    /// The colour stays. The picture counts as held when the index lists it and
-    /// its entry is there, as a save that copies it needs.
+    /// Clears a cover picture a save would refuse: one the file does not hold
+    /// (hand-edited, or a bug), or one over `MAX_COVER_BYTES` or not a cover
+    /// type. Every save would refuse it, and autosave would keep trying. The
+    /// colour stays.
     fn drop_dangling_cover(&self, meta: &mut Meta) {
         let Some(id) = meta.cover_asset() else {
             return;
         };
-        let held = self.asset_index().is_ok_and(|index| index.contains_key(id))
-            && self.has_entry(&format!("assets/{id}"));
-        if held {
+        if self.cover_would_save(id) {
             return;
         }
         if let Some(cover) = meta.cover.as_mut() {
@@ -667,6 +665,18 @@ impl<R: Read + Seek> Rnpf<R> {
                 meta.cover = None;
             }
         }
+    }
+
+    /// Whether a save keeps the cover picture `id`: the index lists it as a
+    /// cover type and its entry states a size within `MAX_COVER_BYTES`, the
+    /// checks `write_assets` makes. Reads no picture data.
+    fn cover_would_save(&self, id: &str) -> bool {
+        let listed = self.asset_index().is_ok_and(|index| index.get(id).is_some_and(|m| is_cover_mime(m)));
+        listed
+            && matches!(
+                raw_entry_size(self, &format!("assets/{id}")),
+                Ok(Some(size)) if size <= MAX_COVER_BYTES
+            )
     }
 
     /// The note's pages. This is the one place that reads `data`: the manifest
@@ -2673,6 +2683,44 @@ mod tests {
         // A held picture is left alone.
         let data = Rnpf::new(&path).unwrap().build_data().unwrap();
         assert_eq!(data.meta.cover_asset(), Some("cover"));
+    }
+
+    /// A picture the save would refuse (over the cap, or not a cover type) is
+    /// dropped on open like a missing one, so the note saves again and keeps its
+    /// colour. The files are hand-built: this build never writes them.
+    #[test]
+    fn opening_clears_a_cover_picture_a_save_would_refuse() {
+        let dir = TempDir::new();
+        let cap = MAX_COVER_BYTES as usize;
+        let files = BTreeMap::from([dir.file("cover", &vec![1u8; cap], "image/jpeg")]);
+        let path = dir.0.join("note.rnpf");
+        let note = with_cover(NoteData::default(), Some("mauve"), Some("cover"));
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let entries: BTreeMap<String, Vec<u8>> =
+            raw_entries_of_bytes(&std::fs::read(&path).unwrap()).into_iter().collect();
+        // A picture of exactly the cap is held, so it is kept.
+        assert_eq!(Rnpf::new(&path).unwrap().build_data().unwrap().meta.cover_asset(), Some("cover"));
+
+        let mut over = entries.clone();
+        over.insert("assets/cover".into(), vec![2u8; cap + 1]);
+        let mut not_image = entries.clone();
+        let index = BTreeMap::from([("cover".to_string(), "application/octet-stream".to_string())]);
+        not_image.insert("assets/index".into(), serde_json::to_vec(&index).unwrap());
+
+        for (name, entries) in [("over the cap", over), ("not an image", not_image)] {
+            std::fs::write(&path, zip_owned(entries.into_iter().collect())).unwrap();
+            let data = Rnpf::new(&path).unwrap().build_data().unwrap();
+            // The save that used to fail on every autosave.
+            Rnpf::create_from_data(&path, &data, None, AssetSources::archive(&path))
+                .unwrap_or_else(|e| panic!("{name}: the save failed: {e}"));
+
+            let saved = Rnpf::new(&path).unwrap();
+            assert_eq!(saved.asset("cover").unwrap(), None, "{name}");
+            let cover = saved.build_data().unwrap().meta.cover;
+            assert_eq!(cover.as_ref().and_then(|c| c.image.as_deref()), None, "{name}");
+            assert_eq!(cover.as_ref().and_then(|c| c.color.as_deref()), Some("mauve"), "{name}");
+        }
     }
 
     #[test]

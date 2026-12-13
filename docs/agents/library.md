@@ -58,8 +58,9 @@ that is not open, `set_note_cover(path, color, picture)` sets it, where
 `picture` is a `CoverPicture` (`Keep`, `Remove`, or `Replace { data_url }`
 with an already cropped and encoded raster within `MAX_COVER_BYTES`). It
 refuses a colour that is not a palette key (1 to 32 letters a to z), a
-picture that is not a JPEG, PNG, WebP or GIF data URL, and one over the cap,
-and stores a new picture under a fresh id through
+picture that is not a JPEG, PNG, WebP or GIF data URL, one over the cap, and a
+note another live window has open (`held_elsewhere`: a save there would drop the
+cover). It stores a new picture under a fresh id through
 `Rnpf::update_meta_with_assets`. That writer copies the note raw with only
 `meta` changed when nothing is added and the picture stays (a colour change,
 and every rename, move or tag change through `update_meta`); otherwise it
@@ -80,8 +81,11 @@ picks a colour from the palette, or none, and a picture; Save calls
 `setNotebookCover` in `actions.svelte.ts`. An open notebook changes through its
 tab and is saved from there (`changeCover` in `cover.ts`, which also puts the
 old cover back if the save fails); a closed one goes through `set_note_cover`.
-A notebook another window has open is refused, since that window's save would
-not carry the picture. A picked picture is decoded first (a file the webview
+A notebook another window has open is refused by `set_note_cover` on the
+desktop, when `WindowRegistry::owner_of` names a different window that still
+exists: that window's next save would drop the cover. The dialog gets `false`
+and the command shows "Close this notebook's other windows first, then change
+its cover." The check is not in the web build. A picked picture is decoded first (a file the webview
 cannot open, and SVG, are refused), then cropped in `CropDialog` locked to 3:4
 (`aspect: COVER_W / COVER_H`): every handle keeps the ratio, and the crop starts
 as the largest centred 3:4 area. So the crop is the cover, and `coverGeometry`

@@ -14,7 +14,8 @@ NoteData { meta, content, state }
              Read leniently: a value of the wrong shape, an invalid id or a
              colour that is not a key reads as absent, so a bad cover never
              makes the note unreadable. `build_data` (every open) clears an
-             image the file does not hold, keeping the colour. Since v11.)
+             image a save would refuse (not held, not a cover type, or over
+             `MAX_COVER_BYTES`), keeping the colour. Since v11.)
   Content -> pages: Vec<Page>
     Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
              layers, width, height, pattern, pattern_scale, colors, name,
@@ -145,7 +146,11 @@ cap.
 The cover picture is capped at 1 MiB uncompressed (`MAX_COVER_BYTES`), on read
 and on write. Every writer checks it in `write_assets` (whole and partial saves,
 copies, the wasm writer): a save whose cover is over it fails with
-`RnpfError::CoverTooLarge` before the note is replaced. Listings read it with
+`RnpfError::CoverTooLarge` before the note is replaced. Opening (`build_data`)
+clears a cover picture that a save would refuse, by the same stated checks and
+without reading the picture: the index does not list it, its mime is not one of
+the four, or its entry states more than the cap. The colour stays, and the
+picture leaves the file on the next save unless a page uses it. Listings read it with
 `Rnpf::cover_image`, which reads `assets/index` and the cover's entry up to the
 cap and returns a data URL only for `image/jpeg`, `png`, `webp` or `gif`; on any
 problem (too large, missing, another type, damaged) it returns `None` and never

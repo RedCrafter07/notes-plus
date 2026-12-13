@@ -22,9 +22,13 @@ use common::{
 };
 use serde::Deserialize;
 use specta::Type;
+use tauri::Manager;
 
 use super::data::{checked_note_path, notebooks_dir};
-use crate::util::dialog::show_error;
+use crate::{
+    util::dialog::show_error,
+    windows::{OpenFile, WindowRegistry},
+};
 
 /// The checked path of a note, or `None` after telling the user why not.
 fn note(app: &tauri::AppHandle, path: &str) -> Option<PathBuf> {
@@ -47,6 +51,22 @@ fn report(result: Result<(), RnpfError>, what: &str) -> bool {
             false
         }
     }
+}
+
+/// Shown when a cover change is refused for a note another window has open.
+/// The same words as the frontend's `LINKED_COVER`.
+const OTHER_WINDOW: &str = "Close this notebook's other windows first, then change its cover.";
+
+/// The window that holds `path` open, when it is another window than `caller`
+/// and still exists (`alive`). A stale entry must not block the cover for good.
+fn held_elsewhere(
+    registry: &WindowRegistry,
+    path: &str,
+    caller: &str,
+    alive: impl Fn(&str) -> bool,
+) -> Option<OpenFile> {
+    let owner = registry.owner_of(path)?;
+    (owner.label != caller && alive(&owner.label)).then_some(owner)
 }
 
 #[tauri::command]
@@ -94,19 +114,28 @@ pub enum CoverPicture {
 /// Sets the cover of a note that is not open in a tab: `color` is a palette
 /// key or `None`. A new picture is stored under a fresh id and the old one
 /// dropped, which rewrites the whole note; a colour change alone only
-/// rewrites its meta (`Rnpf::update_meta_with_assets`).
+/// rewrites its meta (`Rnpf::update_meta_with_assets`). A note another window
+/// has open is refused: that window's next save would drop the cover.
 #[tauri::command]
 #[specta::specta]
 pub async fn set_note_cover(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     path: String,
     color: Option<String>,
     picture: CoverPicture,
 ) -> bool {
+    let caller = window.label().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let Some(file) = note(&app, &path) else {
             return false;
         };
+        let registry = app.state::<WindowRegistry>();
+        let alive = |label: &str| app.get_webview_window(label).is_some();
+        if held_elsewhere(&registry, &path, &caller, alive).is_some() {
+            show_error(OTHER_WINDOW.into());
+            return false;
+        }
         let change = match CoverChange::new(color, picture) {
             Ok(change) => change,
             Err(reason) => {
@@ -291,7 +320,8 @@ pub(crate) fn rebase(folder: &str, from: &str, to: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CoverChange, CoverPicture, rebase};
+    use super::{CoverChange, CoverPicture, held_elsewhere, rebase};
+    use crate::windows::WindowRegistry;
     use common::structs::data::NoteCover;
 
     fn cover(color: Option<&str>, image: Option<&str>) -> Option<NoteCover> {
@@ -336,5 +366,21 @@ mod tests {
         assert_eq!(rebase("Uni/Physics", "Uni", "School").as_deref(), Some("School/Physics"));
         assert_eq!(rebase("University", "Uni", "School"), None, "only whole segments");
         assert_eq!(rebase("Work", "Uni", "School"), None);
+    }
+
+    /// A cover change is refused only for a note another live window holds open;
+    /// the window that holds it, and a note nobody holds, are not refused.
+    #[test]
+    fn a_cover_change_is_refused_only_for_a_note_another_live_window_holds() {
+        let path = std::env::temp_dir().join("rn-library-cover-missing.rnpf");
+        let path = path.to_string_lossy().into_owned();
+        let reg = WindowRegistry::default();
+        let alive = |_: &str| true;
+        assert!(held_elsewhere(&reg, &path, "main", alive).is_none(), "nobody holds it");
+
+        reg.register_file("note-1", &path);
+        assert_eq!(held_elsewhere(&reg, &path, "main", alive).map(|f| f.label), Some("note-1".into()));
+        assert!(held_elsewhere(&reg, &path, "note-1", alive).is_none(), "the holder's own window");
+        assert!(held_elsewhere(&reg, &path, "main", |_| false).is_none(), "a window that is gone");
     }
 }
