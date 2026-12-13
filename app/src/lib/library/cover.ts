@@ -1,11 +1,12 @@
 /*
- * Notebook covers (`Meta.cover`): a palette key and/or a picture. The file
- * stores the key, never a colour, so a theme maps keys to its own colours.
- * `common` accepts any key of 1-32 lowercase letters; a key that is not in
- * this palette is kept in the file and drawn as no colour.
+ * Notebook covers (`Meta.cover`): a palette key, a picture, a title, a
+ * subtitle and an icon; any one of them makes a cover. The file stores the
+ * key, never a colour, so a theme maps keys to its own colours. `common`
+ * accepts any key of 1-32 lowercase letters; a key that is not in this
+ * palette is kept in the file and drawn as no colour.
  */
 import { encodeCanvas } from "#lib/util/encode.ts";
-import type { CoverPicture, CropRect, NoteCover } from "#lib/tauri/bindings.ts";
+import type { CoverPicture, CoverStyle, CropRect, NoteCover } from "#lib/tauri/bindings.ts";
 
 export const COVER_COLORS = [
   { key: "red", name: "Red" },
@@ -48,9 +49,21 @@ export const COVER_TEXT: Record<CoverColor, string> = {
   pink: "text-cover-pink",
 };
 
-/** Whether a notebook is drawn with its cover: a picture, or a colour this build knows. */
-export function hasCover(color: string | null | undefined, image: string | null | undefined): boolean {
-  return !!image || coverColor(color) !== null;
+/** The parts of a cover, as `NoteCover` has them or a listing names them. */
+export interface CoverParts {
+  color?: string | null;
+  image?: string | null;
+  title?: string | null;
+  subtitle?: string | null;
+  icon?: string | null;
+}
+
+/**
+ * Whether a notebook is drawn with its cover: any part of it, but a colour
+ * only if this build knows it (an unknown key is drawn as none).
+ */
+export function hasCover(parts: CoverParts): boolean {
+  return !!(parts.image || parts.title || parts.subtitle || parts.icon || coverColor(parts.color) !== null);
 }
 
 /** Same as `MAX_COVER_BYTES` in `common/src/io/archive.rs`: a save refuses a bigger picture. */
@@ -85,9 +98,33 @@ export function coverGeometry(
   return { sx: rx + (rw - sw) / 2, sy: ry + (rh - sh) / 2, sw, sh, dw, dh };
 }
 
-/** The cover a notebook has after a change; neither part is no cover (`CoverChange::apply` in the Rust command). */
-export function coverFor(color: string | null, image: string | null): NoteCover | null {
-  return color || image ? { color, image } : null;
+/** The cover a notebook has after a change; no part set is no cover (`CoverChange::apply` in the Rust command). */
+export function coverFor(parts: CoverParts): NoteCover | null {
+  const cover: NoteCover = {
+    color: parts.color ?? null,
+    image: parts.image ?? null,
+    title: parts.title ?? null,
+    subtitle: parts.subtitle ?? null,
+    icon: parts.icon ?? null,
+  };
+  return Object.values(cover).some((part) => part) ? cover : null;
+}
+
+/**
+ * The style of a notebook with its colour set to `color`: its title, subtitle
+ * and icon stay as they are. The cover dialog changes only the colour, so it
+ * must send the text back, or `set_note_cover` would clear it.
+ */
+export function styleWithColor(
+  file: { cover_title?: string | null; cover_subtitle?: string | null; cover_icon?: string | null },
+  color: string | null,
+): CoverStyle {
+  return {
+    color,
+    title: file.cover_title ?? null,
+    subtitle: file.cover_subtitle ?? null,
+    icon: file.cover_icon ?? null,
+  };
 }
 
 /** The decoded size of a base64 data URL: what the backend's cover cap counts. */
@@ -144,13 +181,13 @@ export interface OpenNoteCover {
  * on the next save.
  */
 export async function changeCover(
-  change: { color: string | null; picture: CoverPicture },
+  change: { style: CoverStyle; picture: CoverPicture },
   open: OpenNoteCover | undefined,
   closed: () => Promise<boolean>,
 ): Promise<boolean> {
   if (!open) return closed();
   const before = open.cover;
-  const { color, picture } = change;
+  const { style, picture } = change;
   let image: string | null;
   if (picture.kind === "Keep") image = before?.image ?? null;
   else if (picture.kind === "Remove") image = null;
@@ -158,7 +195,7 @@ export async function changeCover(
     image = await open.addPicture(picture.data_url);
     if (!image) return false;
   }
-  if (await open.setAndSave(coverFor(color, image))) return true;
+  if (await open.setAndSave(coverFor({ ...style, image }))) return true;
   open.restore(before);
   return false;
 }

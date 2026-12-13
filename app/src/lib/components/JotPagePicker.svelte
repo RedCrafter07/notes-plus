@@ -60,6 +60,9 @@
     preview: string | null;
     cover_color?: string | null;
     cover_image?: string | null;
+    cover_title?: string | null;
+    cover_subtitle?: string | null;
+    cover_icon?: string | null;
     open: boolean;
     /** The note open in this tab (listed as "This notebook"). */
     here?: boolean;
@@ -96,6 +99,9 @@
         preview: f.preview,
         cover_color: f.cover_color,
         cover_image: f.cover_image,
+        cover_title: f.cover_title,
+        cover_subtitle: f.cover_subtitle,
+        cover_icon: f.cover_icon,
         open: open.has(f.path),
         edited: f.edited_at,
       }))
@@ -314,7 +320,7 @@
           onclick={() => void choose(n)}
         >
           <div class="relative w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
-            {#if hasCover(n.cover_color, n.cover_image)}
+            {#if hasCover({ color: n.cover_color, image: n.cover_image, title: n.cover_title, subtitle: n.cover_subtitle, icon: n.cover_icon })}
               <NotebookCover color={n.cover_color} image={n.cover_image} />
             {:else if n.preview}
               <img src={n.preview} alt="" class="max-w-full max-h-full object-contain" draggable="false" />

@@ -289,10 +289,10 @@ mod tests {
         use crate::structs::data::NoteCover;
 
         let mut note = note_with(vec![page("p0")], State::default());
-        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: Some("cover".into()) });
+        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: Some("cover".into()), ..Default::default() });
         assert_eq!(note.used_assets(), ["cover".to_string()].into());
 
-        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: None });
+        note.meta.cover = Some(NoteCover { color: Some("teal".into()), image: None, ..Default::default() });
         assert!(note.used_assets().is_empty(), "a colour is no attachment");
     }
 

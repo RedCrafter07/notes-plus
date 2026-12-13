@@ -651,7 +651,7 @@ impl<R: Read + Seek> Rnpf<R> {
     /// Clears a cover picture a save would refuse: one the file does not hold
     /// (hand-edited, or a bug), or one over `MAX_COVER_BYTES` or not a cover
     /// type. Every save would refuse it, and autosave would keep trying. The
-    /// colour stays.
+    /// colour, title, subtitle and icon stay.
     fn drop_dangling_cover(&self, meta: &mut Meta) {
         let Some(id) = meta.cover_asset() else {
             return;
@@ -661,7 +661,7 @@ impl<R: Read + Seek> Rnpf<R> {
         }
         if let Some(cover) = meta.cover.as_mut() {
             cover.image = None;
-            if cover.color.is_none() {
+            if cover.is_empty() {
                 meta.cover = None;
             }
         }
@@ -2605,6 +2605,7 @@ mod tests {
         note.meta.cover = Some(crate::structs::data::NoteCover {
             color: color.map(String::from),
             image: image.map(String::from),
+            ..Default::default()
         });
         note
     }
@@ -2683,6 +2684,66 @@ mod tests {
         // A held picture is left alone.
         let data = Rnpf::new(&path).unwrap().build_data().unwrap();
         assert_eq!(data.meta.cover_asset(), Some("cover"));
+    }
+
+    /// A picture the file does not hold is dropped on open, and the colour,
+    /// title, subtitle and icon stay: only the picture goes.
+    #[test]
+    fn opening_clears_a_dangling_picture_and_keeps_the_text() {
+        use crate::structs::data::NoteCover;
+
+        let dir = TempDir::new();
+        let files = BTreeMap::from([dir.file("cover", b"jpeg", "image/jpeg")]);
+        let path = dir.0.join("note.rnpf");
+        let mut note = NoteData::default();
+        note.meta.cover = Some(NoteCover {
+            color: Some("teal".into()),
+            image: Some("cover".into()),
+            title: Some("Physik".into()),
+            subtitle: Some("Sem 3".into()),
+            icon: Some("flask".into()),
+        });
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+            .unwrap();
+        let mut entries: BTreeMap<String, Vec<u8>> =
+            raw_entries_of_bytes(&std::fs::read(&path).unwrap()).into_iter().collect();
+        entries.remove("assets/cover");
+
+        let bytes = zip_owned(entries.into_iter().collect());
+        let data = Rnpf::from_reader(std::io::Cursor::new(bytes)).unwrap().build_data().unwrap();
+        let cover = data.meta.cover.unwrap();
+        assert_eq!(cover.image, None);
+        assert_eq!(
+            (cover.color.as_deref(), cover.title.as_deref(), cover.subtitle.as_deref(), cover.icon.as_deref()),
+            (Some("teal"), Some("Physik"), Some("Sem 3"), Some("flask"))
+        );
+    }
+
+    /// A cover that is only text, or only an icon, is written and read back
+    /// as it was: a cover is a cover with any one part.
+    #[test]
+    fn a_text_or_icon_only_cover_survives_a_save_and_reopen() {
+        use crate::structs::data::NoteCover;
+
+        let dir = TempDir::new();
+        let files = BTreeMap::new();
+        for cover in [
+            NoteCover { title: Some("Physik".into()), ..Default::default() },
+            NoteCover { icon: Some("flask".into()), ..Default::default() },
+            NoteCover { subtitle: Some("Sem 3".into()), ..Default::default() },
+        ] {
+            let path = dir.0.join("note.rnpf");
+            let mut note = NoteData::default();
+            note.meta.cover = Some(cover.clone());
+            Rnpf::create_from_data(&path, &note, None, AssetSources { files: &files, archive: None })
+                .unwrap();
+            let reopened = Rnpf::new(&path).unwrap().build_data().unwrap();
+            assert_eq!(reopened.meta.cover, Some(cover.clone()));
+
+            // A save of the note as it was read keeps it too.
+            Rnpf::create_from_data(&path, &reopened, None, AssetSources::archive(&path)).unwrap();
+            assert_eq!(Rnpf::new(&path).unwrap().build_data().unwrap().meta.cover, Some(cover));
+        }
     }
 
     /// A picture the save would refuse (over the cap, or not a cover type) is
@@ -2797,6 +2858,7 @@ mod tests {
         m.cover = Some(crate::structs::data::NoteCover {
             color: color.map(String::from),
             image: image.map(String::from),
+            ..Default::default()
         });
     }
 

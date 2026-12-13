@@ -18,7 +18,7 @@ use common::{
         },
         index::{build_index, normalize_folder},
     },
-    structs::data::{NoteCover, is_valid_cover_color},
+    structs::data::{NoteCover, is_valid_cover_color, is_valid_cover_icon, normalize_cover_text},
 };
 use serde::Deserialize;
 use specta::Type;
@@ -111,18 +111,30 @@ pub enum CoverPicture {
     Replace { data_url: String },
 }
 
-/// Sets the cover of a note that is not open in a tab: `color` is a palette
-/// key or `None`. A new picture is stored under a fresh id and the old one
-/// dropped, which rewrites the whole note; a colour change alone only
-/// rewrites its meta (`Rnpf::update_meta_with_assets`). A note another window
-/// has open is refused: that window's next save would drop the cover.
+/// The cover's text and look as the caller sends them. Each part replaces the
+/// stored one, so `None` clears it; a caller that keeps a part sends it again.
+#[derive(Debug, Deserialize, Type)]
+pub struct CoverStyle {
+    /// A palette key or `None`.
+    pub color: Option<String>,
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
+    /// A Tabler icon name or `None`.
+    pub icon: Option<String>,
+}
+
+/// Sets the cover of a note that is not open in a tab. A new picture is stored
+/// under a fresh id and the old one dropped, which rewrites the whole note; a
+/// change to the look alone only rewrites its meta
+/// (`Rnpf::update_meta_with_assets`). A note another window has open is
+/// refused: that window's next save would drop the cover.
 #[tauri::command]
 #[specta::specta]
 pub async fn set_note_cover(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     path: String,
-    color: Option<String>,
+    style: CoverStyle,
     picture: CoverPicture,
 ) -> bool {
     let caller = window.label().to_string();
@@ -136,7 +148,7 @@ pub async fn set_note_cover(
             show_error(OTHER_WINDOW.into());
             return false;
         }
-        let change = match CoverChange::new(color, picture) {
+        let change = match CoverChange::new(style, picture) {
             Ok(change) => change,
             Err(reason) => {
                 show_error(format!("Could not change the cover: {reason}"));
@@ -158,6 +170,9 @@ pub async fn set_note_cover(
 /// the note is touched.
 struct CoverChange {
     color: Option<String>,
+    title: Option<String>,
+    subtitle: Option<String>,
+    icon: Option<String>,
     /// `None` keeps the note's picture; `Some(None)` removes it.
     image: Option<Option<String>>,
     /// The new picture under a fresh id, if there is one.
@@ -165,10 +180,14 @@ struct CoverChange {
 }
 
 impl CoverChange {
-    fn new(color: Option<String>, picture: CoverPicture) -> Result<Self, String> {
-        if let Some(c) = color.as_deref().filter(|c| !is_valid_cover_color(c)) {
+    fn new(style: CoverStyle, picture: CoverPicture) -> Result<Self, String> {
+        if let Some(c) = style.color.as_deref().filter(|c| !is_valid_cover_color(c)) {
             return Err(format!("\"{c}\" is not a cover colour."));
         }
+        if let Some(i) = style.icon.as_deref().filter(|i| !is_valid_cover_icon(i)) {
+            return Err(format!("\"{i}\" is not an icon name."));
+        }
+        let text = |t: Option<String>| t.as_deref().and_then(normalize_cover_text);
         let mut added = BTreeMap::new();
         let image = match picture {
             CoverPicture::Keep => None,
@@ -186,18 +205,31 @@ impl CoverChange {
                 Some(Some(id))
             }
         };
-        Ok(Self { color, image, added })
+        Ok(Self {
+            color: style.color,
+            title: text(style.title),
+            subtitle: text(style.subtitle),
+            icon: style.icon,
+            image,
+            added,
+        })
     }
 
-    /// The note's new cover, given the picture it has now. A cover with
-    /// neither part is no cover.
+    /// The note's new cover, given the picture it has now. A cover with no
+    /// part left is no cover.
     fn apply(&self, current: Option<&str>) -> Option<NoteCover> {
         let image = match &self.image {
             None => current.map(str::to_string),
             Some(image) => image.clone(),
         };
-        let color = self.color.clone();
-        (color.is_some() || image.is_some()).then_some(NoteCover { color, image })
+        let cover = NoteCover {
+            color: self.color.clone(),
+            image,
+            title: self.title.clone(),
+            subtitle: self.subtitle.clone(),
+            icon: self.icon.clone(),
+        };
+        (!cover.is_empty()).then_some(cover)
     }
 }
 
@@ -320,44 +352,95 @@ pub(crate) fn rebase(folder: &str, from: &str, to: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CoverChange, CoverPicture, held_elsewhere, rebase};
+    use super::{CoverChange, CoverPicture, CoverStyle, held_elsewhere, rebase};
     use crate::windows::WindowRegistry;
     use common::structs::data::NoteCover;
 
     fn cover(color: Option<&str>, image: Option<&str>) -> Option<NoteCover> {
-        Some(NoteCover { color: color.map(String::from), image: image.map(String::from) })
+        Some(NoteCover {
+            color: color.map(String::from),
+            image: image.map(String::from),
+            ..Default::default()
+        })
+    }
+
+    /// A style with only a colour.
+    fn color_style(color: Option<&str>) -> CoverStyle {
+        CoverStyle { color: color.map(String::from), title: None, subtitle: None, icon: None }
     }
 
     #[test]
     fn a_cover_change_keeps_replaces_or_removes_the_picture() {
-        let keep = CoverChange::new(Some("teal".into()), CoverPicture::Keep).unwrap();
+        let keep = CoverChange::new(color_style(Some("teal")), CoverPicture::Keep).unwrap();
         assert!(keep.added.is_empty());
         assert_eq!(keep.apply(Some("old")), cover(Some("teal"), Some("old")));
         assert_eq!(keep.apply(None), cover(Some("teal"), None));
 
-        let remove = CoverChange::new(None, CoverPicture::Remove).unwrap();
-        assert_eq!(remove.apply(Some("old")), None, "neither part is no cover");
+        let remove = CoverChange::new(color_style(None), CoverPicture::Remove).unwrap();
+        assert_eq!(remove.apply(Some("old")), None, "no part left is no cover");
 
         let data_url = "data:image/jpeg;base64,anBlZw==".to_string();
-        let replace = CoverChange::new(None, CoverPicture::Replace { data_url }).unwrap();
+        let replace =
+            CoverChange::new(color_style(None), CoverPicture::Replace { data_url }).unwrap();
         let (id, asset) = replace.added.iter().next().unwrap();
         assert_eq!((asset.mime.as_str(), asset.bytes.as_slice()), ("image/jpeg", &b"jpeg"[..]));
         assert_eq!(replace.apply(Some("old")), cover(None, Some(id)));
     }
 
     #[test]
+    fn a_cover_with_only_text_survives_removing_its_picture() {
+        let style = CoverStyle {
+            color: None,
+            title: Some("Physik".into()),
+            subtitle: None,
+            icon: Some("flask".into()),
+        };
+        let remove = CoverChange::new(style, CoverPicture::Remove).unwrap();
+        let text = NoteCover {
+            title: Some("Physik".into()),
+            icon: Some("flask".into()),
+            ..Default::default()
+        };
+        assert_eq!(remove.apply(Some("old")), Some(text), "the text is a cover of its own");
+    }
+
+    #[test]
+    fn a_colour_change_passes_the_text_through_and_normalises_it() {
+        let style = CoverStyle {
+            color: Some("blue".into()),
+            title: Some("  Physik\u{7}  ".into()),
+            subtitle: Some("   ".into()),
+            icon: Some("flask".into()),
+        };
+        let change = CoverChange::new(style, CoverPicture::Keep).unwrap();
+        assert_eq!(
+            change.apply(Some("old")),
+            Some(NoteCover {
+                color: Some("blue".into()),
+                image: Some("old".into()),
+                title: Some("Physik".into()),
+                subtitle: None,
+                icon: Some("flask".into()),
+            })
+        );
+    }
+
+    #[test]
     fn a_cover_change_refuses_what_the_note_would_not_keep() {
         let replace = |url: &str| CoverPicture::Replace { data_url: url.into() };
-        assert!(CoverChange::new(Some("#cba6f7".into()), CoverPicture::Keep).is_err());
-        assert!(CoverChange::new(Some(String::new()), CoverPicture::Keep).is_err());
-        assert!(CoverChange::new(None, replace("data:image/svg+xml;base64,PHN2Zy8+")).is_err());
-        assert!(CoverChange::new(None, replace("not a data url")).is_err());
+        assert!(CoverChange::new(color_style(Some("#cba6f7")), CoverPicture::Keep).is_err());
+        assert!(CoverChange::new(color_style(Some("")), CoverPicture::Keep).is_err());
+        let icon = |i: &str| CoverStyle { color: None, title: None, subtitle: None, icon: Some(i.into()) };
+        assert!(CoverChange::new(icon("Bad_Icon"), CoverPicture::Keep).is_err());
+        assert!(CoverChange::new(icon(""), CoverPicture::Keep).is_err());
+        assert!(CoverChange::new(color_style(None), replace("data:image/svg+xml;base64,PHN2Zy8+")).is_err());
+        assert!(CoverChange::new(color_style(None), replace("not a data url")).is_err());
         let big = common::io::archive::MAX_COVER_BYTES as usize + 1;
         let url = format!(
             "data:image/jpeg;base64,{}",
             base64::Engine::encode(&base64::engine::general_purpose::STANDARD, vec![0u8; big])
         );
-        assert!(CoverChange::new(None, replace(&url)).is_err());
+        assert!(CoverChange::new(color_style(None), replace(&url)).is_err());
     }
 
     #[test]

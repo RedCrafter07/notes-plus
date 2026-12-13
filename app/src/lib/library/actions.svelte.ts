@@ -7,7 +7,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import type { CoverPicture, File, NoteCover, NoteData } from "#lib/tauri/bindings.ts";
+import type { CoverPicture, CoverStyle, File, NoteCover, NoteData } from "#lib/tauri/bindings.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { notePreview } from "#lib/editor/render/page.ts";
 import { sessionAssets } from "#lib/editor/assets.ts";
@@ -143,6 +143,9 @@ export function openNoteFile(tab: Tab): File | undefined {
     tags: meta.tags ?? [],
     cover_color: meta.cover?.color ?? null,
     cover_image: image ? sessionAssets(tab.assets)(image) : null,
+    cover_title: meta.cover?.title ?? null,
+    cover_subtitle: meta.cover?.subtitle ?? null,
+    cover_icon: meta.cover?.icon ?? null,
   };
 }
 
@@ -152,7 +155,7 @@ export function openNoteFile(tab: Tab): File | undefined {
  * `set_note_cover`. A failed save or command leaves the note as it was, and
  * its own error message is what the user sees.
  */
-export async function setNotebookCover(file: File, color: string | null, picture: CoverPicture): Promise<boolean> {
+export async function setNotebookCover(file: File, style: CoverStyle, picture: CoverPicture): Promise<boolean> {
   const tab = openTab(file.path);
   if (tab && !canSetCover(file)) return false;
   // Another window holds the note; its save would not carry this picture.
@@ -175,7 +178,7 @@ export async function setNotebookCover(file: File, color: string | null, picture
         },
       }
     : undefined;
-  const ok = await changeCover({ color, picture }, open, () => commands.setNoteCover(file.path, color, picture));
+  const ok = await changeCover({ style, picture }, open, () => commands.setNoteCover(file.path, style, picture));
   if (ok) await loadNotebooks();
   return ok;
 }

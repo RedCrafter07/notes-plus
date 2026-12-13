@@ -168,8 +168,12 @@ pub async fn restore_version(app: AppHandle, path: String, id: String) -> bool {
                         added.insert(id, picture);
                     }
                     None => {
-                        let color = current.cover.take().and_then(|c| c.color);
-                        current.cover = color.map(|color| NoteCover { color: Some(color), image: None });
+                        // The colour and the text stay; only the picture goes.
+                        current.cover = current
+                            .cover
+                            .take()
+                            .map(|c| NoteCover { image: None, ..c })
+                            .filter(|c| !c.is_empty());
                     }
                 }
             }

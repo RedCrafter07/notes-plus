@@ -17,7 +17,12 @@ import {
 import { MemoryBlobStore } from "./webStorage";
 import { createWebBackend, isSafeNoteId } from "./web";
 import type { CommonWasm } from "./webWasm";
-import type { DialogData, DroppedFiles, OpenData } from "#lib/tauri/bindings.ts";
+import type { CoverStyle, DialogData, DroppedFiles, OpenData } from "#lib/tauri/bindings.ts";
+
+/** A cover style with only a colour: the title, subtitle and icon are none. */
+function colorOnly(color: string | null): CoverStyle {
+  return { color, title: null, subtitle: null, icon: null };
+}
 
 function makeFakeUrls() {
   let seq = 0;
@@ -727,31 +732,60 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
 
     const jpeg = "data:image/jpeg;base64,anBlZw==";
     expect(
-      await backend.commands.setNoteCover(path, "mauve", { kind: "Replace", data_url: jpeg }),
+      await backend.commands.setNoteCover(path, colorOnly("mauve"), { kind: "Replace", data_url: jpeg }),
     ).toBe(true);
     const set = await coverOf();
     expect(set.cover?.color).toBe("mauve");
     expect(set.image).toBe(jpeg);
 
     // A colour change keeps the picture.
-    expect(await backend.commands.setNoteCover(path, "teal", { kind: "Keep" })).toBe(true);
+    expect(await backend.commands.setNoteCover(path, colorOnly("teal"), { kind: "Keep" })).toBe(true);
     const kept = await coverOf();
     expect(kept.cover).toEqual({ color: "teal", image: set.cover?.image });
     expect(kept.image).toBe(jpeg);
 
-    expect(await backend.commands.setNoteCover(path, null, { kind: "Remove" })).toBe(true);
+    expect(await backend.commands.setNoteCover(path, colorOnly(null), { kind: "Remove" })).toBe(true);
     expect(await coverOf()).toEqual({ cover: null, image: null });
     expect(errors).toEqual([]);
 
     // A picture the format would not keep is refused, and the note stays.
     const before = await store.getNote(path);
     const svg = "data:image/svg+xml;base64,PHN2Zy8+";
-    expect(await backend.commands.setNoteCover(path, null, { kind: "Replace", data_url: svg })).toBe(
+    expect(await backend.commands.setNoteCover(path, colorOnly(null), { kind: "Replace", data_url: svg })).toBe(
       false,
     );
     expect(errors).toHaveLength(1);
     expect(await store.getNote(path)).toEqual(before);
     unlisten();
+  });
+
+  it("lists a cover's title, subtitle and icon, and keeps them when only the colour changes", async () => {
+    const wasm = await loadTestWasm();
+    const backend = createWebBackend({
+      store: new MemoryBlobStore(),
+      assets: new WebAssetManager(makeFakeUrls().api),
+      getWasm: async () => wasm,
+      channelName: null,
+    });
+    const path = (await backend.commands.saveNoteToStorage(
+      crypto.randomUUID(),
+      await backend.commands.newNote(),
+      null,
+    ))!;
+    const text = { color: null, title: "Physik", subtitle: "Sem 3", icon: "flask" };
+    expect(await backend.commands.setNoteCover(path, text, { kind: "Keep" })).toBe(true);
+    const [first] = await backend.commands.getRecentFiles();
+    expect(first.file).toMatchObject({ cover_title: "Physik", cover_subtitle: "Sem 3", cover_icon: "flask" });
+
+    // The cover dialog sends the text back with the new colour.
+    expect(await backend.commands.setNoteCover(path, { ...text, color: "teal" }, { kind: "Keep" })).toBe(true);
+    const [second] = await backend.commands.getRecentFiles();
+    expect(second.file).toMatchObject({
+      cover_color: "teal",
+      cover_title: "Physik",
+      cover_subtitle: "Sem 3",
+      cover_icon: "flask",
+    });
   });
 
   // The cover picture is referred to from meta, not from a page: every
@@ -813,9 +847,9 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
       await backend.commands.newNote(),
       null,
     ))!;
-    expect(await backend.commands.setNoteCover(path, "mauve", { kind: "Replace", data_url: jpeg })).toBe(
-      true,
-    );
+    expect(
+      await backend.commands.setNoteCover(path, colorOnly("mauve"), { kind: "Replace", data_url: jpeg }),
+    ).toBe(true);
 
     // A copy is written with no file to take attachments from: only the
     // tab's session can give it the picture.
@@ -841,9 +875,9 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
       await backend.commands.newNote(),
       null,
     ))!;
-    expect(await backend.commands.setNoteCover(path, "peach", { kind: "Replace", data_url: jpeg })).toBe(
-      true,
-    );
+    expect(
+      await backend.commands.setNoteCover(path, colorOnly("peach"), { kind: "Replace", data_url: jpeg }),
+    ).toBe(true);
 
     const [recent] = await backend.commands.getRecentFiles();
     expect(recent.file).toMatchObject({ cover_color: "peach", cover_image: jpeg });

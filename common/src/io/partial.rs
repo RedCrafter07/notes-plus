@@ -1082,6 +1082,7 @@ mod tests {
         Some(crate::structs::data::NoteCover {
             color: Some("teal".into()),
             image: Some(image.into()),
+            ..Default::default()
         })
     }
 

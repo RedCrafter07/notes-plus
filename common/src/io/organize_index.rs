@@ -3,7 +3,9 @@ use specta::Type;
 
 #[derive(Clone, Debug, Deserialize, Serialize, Type)]
 pub enum EntryType {
-    File(super::index::File),
+    /// Boxed: a `File` is large (its cover text and picture), and a folder
+    /// entry would otherwise pay for it. Serialised the same as an unboxed one.
+    File(Box<super::index::File>),
     Folder {
         content: Vec<EntryType>,
         name: String,
@@ -25,12 +27,12 @@ impl EntryType {
             if let Some(folder) = file.folder.clone() {
                 let segments: Vec<&str> = folder.split('/').filter(|s| !s.is_empty()).collect();
                 if segments.is_empty() {
-                    root_content.push(Self::File(file));
+                    root_content.push(Self::File(Box::new(file)));
                 } else {
                     Self::insert_at(&mut root_content, &segments, file);
                 }
             } else {
-                root_content.push(Self::File(file))
+                root_content.push(Self::File(Box::new(file)))
             }
         }
 
@@ -68,7 +70,7 @@ impl EntryType {
     // This part has been made with some help of Claude Sonnet 4.6
     fn insert_at(content: &mut Vec<EntryType>, path: &[&str], file: super::index::File) {
         if path.is_empty() {
-            content.push(EntryType::File(file));
+            content.push(EntryType::File(Box::new(file)));
             return;
         }
 

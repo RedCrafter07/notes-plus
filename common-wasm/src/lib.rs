@@ -12,7 +12,8 @@ use common::{
     },
     structs::{
         data::{
-            Meta, NoteCover, NoteData, is_valid_cover_color, normalize_tags as common_normalize_tags,
+            Meta, NoteCover, NoteData, is_valid_cover_color, is_valid_cover_icon,
+            normalize_cover_text, normalize_tags as common_normalize_tags,
         },
         defaults::Defaults,
     },
@@ -232,7 +233,14 @@ fn update_rnpf_meta_inner(bytes: &[u8], patch_json: &str) -> Result<Vec<u8>, Rnp
     }
     let mut assets = BTreeMap::new();
     if let Some(cover) = patch.cover {
-        data.meta.cover = cover.filter(|c| c.color.is_some() || c.image.is_some());
+        // The text is cleaned as it is on read and on write.
+        data.meta.cover = cover
+            .map(|c| NoteCover {
+                title: c.title.as_deref().and_then(normalize_cover_text),
+                subtitle: c.subtitle.as_deref().and_then(normalize_cover_text),
+                ..c
+            })
+            .filter(|c| !c.is_empty());
     }
     let cover = data.meta.cover.as_ref();
     if cover
@@ -240,6 +248,12 @@ fn update_rnpf_meta_inner(bytes: &[u8], patch_json: &str) -> Result<Vec<u8>, Rnp
         .is_some_and(|c| !is_valid_cover_color(c))
     {
         return Err(bad_patch("the cover colour is not a palette key"));
+    }
+    if cover
+        .and_then(|c| c.icon.as_deref())
+        .is_some_and(|i| !is_valid_cover_icon(i))
+    {
+        return Err(bad_patch("the cover icon is not an icon name"));
     }
     if let Some(input) = patch.cover_image {
         // A picture nothing would use, or under an id the patch does not name,
@@ -749,7 +763,8 @@ mod tests {
         use common::structs::data::NoteCover;
 
         let mut note = NoteData::default();
-        note.meta.cover = Some(NoteCover { color: Some("mauve".into()), image: Some("cover".into()) });
+        note.meta.cover =
+            Some(NoteCover { color: Some("mauve".into()), image: Some("cover".into()), ..Default::default() });
         let assets = serde_json::json!({ "cover": { "mime": "image/jpeg", "base64": "anBlZw==" } });
         let bytes =
             write_rnpf_inner(&serde_json::to_string(&note).unwrap(), None, &assets.to_string(), None)

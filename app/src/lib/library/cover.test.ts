@@ -14,7 +14,11 @@ import {
   fitCoverPicture,
   hasCover,
   type OpenNoteCover,
+  styleWithColor,
 } from "./cover";
+
+/** A cover with only a colour (and no picture or text), or the style that gives it. */
+const look = (color: string | null) => ({ color, image: null, title: null, subtitle: null, icon: null });
 
 describe("coverColor", () => {
   it("knows the palette's keys and nothing else", () => {
@@ -35,11 +39,19 @@ describe("coverColor", () => {
 
 describe("hasCover", () => {
   it("is drawn for a picture or a known colour, not for an unknown key alone", () => {
-    expect(hasCover("teal", null)).toBe(true);
-    expect(hasCover(null, "data:image/jpeg;base64,AA==")).toBe(true);
-    expect(hasCover("rosewater", "data:image/jpeg;base64,AA==")).toBe(true);
-    expect(hasCover("rosewater", null)).toBe(false);
-    expect(hasCover(null, null)).toBe(false);
+    expect(hasCover({ color: "teal" })).toBe(true);
+    expect(hasCover({ image: "data:image/jpeg;base64,AA==" })).toBe(true);
+    expect(hasCover({ color: "rosewater", image: "data:image/jpeg;base64,AA==" })).toBe(true);
+    expect(hasCover({ color: "rosewater" })).toBe(false);
+    expect(hasCover({ color: null, image: null })).toBe(false);
+    expect(hasCover({})).toBe(false);
+  });
+
+  it("is drawn for any of the text and the icon, with or without a colour", () => {
+    expect(hasCover({ title: "Physik" })).toBe(true);
+    expect(hasCover({ subtitle: "Sem 3" })).toBe(true);
+    expect(hasCover({ icon: "flask" })).toBe(true);
+    expect(hasCover({ color: "rosewater", subtitle: "Sem 3" })).toBe(true);
   });
 });
 
@@ -87,14 +99,20 @@ describe("coverGeometry", () => {
 });
 
 describe("coverFor", () => {
-  it("is no cover when neither part is set", () => {
-    expect(coverFor(null, null)).toBeNull();
+  it("is no cover when no part is set", () => {
+    expect(coverFor({ color: null, image: null })).toBeNull();
+    expect(coverFor({})).toBeNull();
   });
 
   it("keeps a colour alone, a picture alone, or both", () => {
-    expect(coverFor("teal", null)).toEqual({ color: "teal", image: null });
-    expect(coverFor(null, "img-1")).toEqual({ color: null, image: "img-1" });
-    expect(coverFor("teal", "img-1")).toEqual({ color: "teal", image: "img-1" });
+    expect(coverFor({ color: "teal", image: null })).toEqual(look("teal"));
+    expect(coverFor({ color: null, image: "img-1" })).toEqual({ ...look(null), image: "img-1" });
+    expect(coverFor({ color: "teal", image: "img-1" })).toEqual({ ...look("teal"), image: "img-1" });
+  });
+
+  it("keeps text alone: a cover with only a title, or only an icon, is a cover", () => {
+    expect(coverFor({ title: "Physik" })).toEqual({ ...look(null), title: "Physik" });
+    expect(coverFor({ icon: "flask" })).toEqual({ ...look(null), icon: "flask" });
   });
 });
 
@@ -173,53 +191,72 @@ describe("changeCover", () => {
     return { run: async () => (called++, ok), count: () => called };
   };
 
+  /** A style with only a colour, as the cover dialog sends it for a notebook with no text. */
+  const colorStyle = (color: string | null) => ({ color, title: null, subtitle: null, icon: null });
+
+  /** The cover a save is given: the colour and picture, with no text. */
+  const saved = (color: string | null, image: string | null) => JSON.stringify({ ...look(color), image });
+
   it("uses the command, and not the tab, when the notebook is closed", async () => {
     const c = closed(true);
-    expect(await changeCover({ color: "teal", picture: { kind: "Keep" } }, undefined, c.run)).toBe(true);
+    expect(await changeCover({ style: colorStyle("teal"), picture: { kind: "Keep" } }, undefined, c.run)).toBe(true);
     expect(c.count()).toBe(1);
   });
 
   it("returns the command's failure for a closed notebook", async () => {
-    expect(await changeCover({ color: null, picture: { kind: "Remove" } }, undefined, closed(false).run)).toBe(false);
+    expect(await changeCover({ style: colorStyle(null), picture: { kind: "Remove" } }, undefined, closed(false).run)).toBe(false);
   });
 
   it("a colour change keeps the open tab's picture without adding one", async () => {
     const { tab, log } = fakeTab({ color: "red", image: "old" });
     const c = closed(true);
-    expect(await changeCover({ color: "teal", picture: { kind: "Keep" } }, tab, c.run)).toBe(true);
-    expect(log).toEqual([`save ${JSON.stringify({ color: "teal", image: "old" })}`]);
+    expect(await changeCover({ style: colorStyle("teal"), picture: { kind: "Keep" } }, tab, c.run)).toBe(true);
+    expect(log).toEqual([`save ${saved("teal", "old")}`]);
     expect(c.count()).toBe(0);
   });
 
   it("removing the picture keeps the colour", async () => {
     const { tab, log } = fakeTab({ color: "red", image: "old" });
-    await changeCover({ color: "red", picture: { kind: "Remove" } }, tab, closed(true).run);
-    expect(log).toEqual([`save ${JSON.stringify({ color: "red", image: null })}`]);
+    await changeCover({ style: colorStyle("red"), picture: { kind: "Remove" } }, tab, closed(true).run);
+    expect(log).toEqual([`save ${saved("red", null)}`]);
+  });
+
+  it("a colour change keeps the title, subtitle and icon when the dialog sends them back", async () => {
+    const file = { cover_title: "Physik", cover_subtitle: "Sem 3", cover_icon: "flask" };
+    const { tab, log } = fakeTab({ color: "red", image: "old", title: "Physik", subtitle: "Sem 3", icon: "flask" });
+    expect(await changeCover({ style: styleWithColor(file, "teal"), picture: { kind: "Keep" } }, tab, closed(true).run)).toBe(true);
+    expect(log).toEqual([
+      `save ${JSON.stringify({ color: "teal", image: "old", title: "Physik", subtitle: "Sem 3", icon: "flask" })}`,
+    ]);
+  });
+
+  it("removing the picture of a notebook with only text keeps the text", async () => {
+    const { tab, log } = fakeTab({ color: null, image: "old", title: "Physik" });
+    const style = styleWithColor({ cover_title: "Physik" }, null);
+    expect(await changeCover({ style, picture: { kind: "Remove" } }, tab, closed(true).run)).toBe(true);
+    expect(log).toEqual([`save ${JSON.stringify({ ...look(null), title: "Physik" })}`]);
   });
 
   it("stores a new picture and saves it with the colour", async () => {
     const { tab, log } = fakeTab({ color: null, image: "old" });
-    expect(await changeCover({ color: "blue", picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run)).toBe(
-      true,
-    );
-    expect(log).toEqual([
-      "add data:image/jpeg;base64,AA==",
-      `save ${JSON.stringify({ color: "blue", image: "new-id" })}`,
-    ]);
+    expect(
+      await changeCover({ style: colorStyle("blue"), picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run),
+    ).toBe(true);
+    expect(log).toEqual(["add data:image/jpeg;base64,AA==", `save ${saved("blue", "new-id")}`]);
   });
 
   it("when the picture cannot be stored, leaves the note alone and saves nothing", async () => {
     const { tab, log } = fakeTab({ color: "red", image: "old" }, { addId: null });
-    expect(await changeCover({ color: "blue", picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run)).toBe(
-      false,
-    );
+    expect(
+      await changeCover({ style: colorStyle("blue"), picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run),
+    ).toBe(false);
     expect(log).toEqual(["add data:image/jpeg;base64,AA=="]);
     expect(tab.now).toEqual({ color: "red", image: "old" });
   });
 
   it("when the save fails, puts the old cover back in the tab", async () => {
     const { tab, log } = fakeTab({ color: "red", image: "old" }, { saved: false });
-    expect(await changeCover({ color: "blue", picture: { kind: "Remove" } }, tab, closed(true).run)).toBe(false);
+    expect(await changeCover({ style: colorStyle("blue"), picture: { kind: "Remove" } }, tab, closed(true).run)).toBe(false);
     expect(log.at(-1)).toBe("restore");
     expect(tab.now).toEqual({ color: "red", image: "old" });
   });

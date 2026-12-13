@@ -83,7 +83,7 @@
       class="relative w-full aspect-[3/4] rounded-lg overflow-hidden bg-base-1 grid place-items-center shadow-sm"
       aria-busy={opening.has(file.path)}
     >
-      {#if hasCover(file.cover_color, file.cover_image)}
+      {#if hasCover({ color: file.cover_color, image: file.cover_image, title: file.cover_title, subtitle: file.cover_subtitle, icon: file.cover_icon })}
         <NotebookCover color={file.cover_color} image={file.cover_image} title={file.title} />
       {:else if file.preview}
         <img

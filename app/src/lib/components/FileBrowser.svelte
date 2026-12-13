@@ -244,7 +244,7 @@
         </span>
       {/if}
       <span class="relative w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
-        {#if hasCover(file.cover_color, file.cover_image)}
+        {#if hasCover({ color: file.cover_color, image: file.cover_image, title: file.cover_title, subtitle: file.cover_subtitle, icon: file.cover_icon })}
           <NotebookCover color={file.cover_color} image={file.cover_image} small />
         {:else if file.preview}
           <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />

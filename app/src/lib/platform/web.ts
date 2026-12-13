@@ -1,6 +1,7 @@
 import type {
   Backlink,
   CoverPicture,
+  CoverStyle,
   Defaults,
   DialogData,
   DroppedFile,
@@ -653,6 +654,9 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
               tags: inspected.meta.tags,
               cover_color: inspected.meta.cover?.color ?? null,
               cover_image: inspected.cover_image ?? null,
+              cover_title: inspected.meta.cover?.title ?? null,
+              cover_subtitle: inspected.meta.cover?.subtitle ?? null,
+              cover_icon: inspected.meta.cover?.icon ?? null,
             },
             external: false,
           });
@@ -699,7 +703,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
   // with a new picture under a fresh id and the old one dropped.
   async function setCover(
     path: string,
-    color: string | null,
+    style: CoverStyle,
     picture: CoverPicture,
   ): Promise<boolean> {
     const what = "change the cover";
@@ -720,8 +724,10 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         image = crypto.randomUUID();
         coverImage = { mime: parts[1], base64: parts[2] };
       }
-      const cover = color || image ? { color, image } : null;
-      const patch = JSON.stringify({ cover, cover_image: coverImage });
+      // No part set is no cover, as `coverFor` decides on the desktop.
+      const cover = { ...style, image };
+      const hasPart = Object.values(cover).some((part) => part);
+      const patch = JSON.stringify({ cover: hasPart ? cover : null, cover_image: coverImage });
       await store.putNote(path, wasm.update_rnpf_meta(bytes, patch));
       return true;
     } catch (err) {
@@ -882,6 +888,9 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
               tags: inspected.meta.tags,
               cover_color: inspected.meta.cover?.color ?? null,
               cover_image: inspected.cover_image ?? null,
+              cover_title: inspected.meta.cover?.title ?? null,
+              cover_subtitle: inspected.meta.cover?.subtitle ?? null,
+              cover_icon: inspected.meta.cover?.icon ?? null,
             });
           } catch {
             const problemJson = wasm.classify_rnpf_error(path, bytes);
@@ -988,8 +997,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     setNoteTags: (path: string, tags: string[]) =>
       patchMeta(path, { tags }, "change the tags"),
 
-    setNoteCover: (path: string, color: string | null, picture: CoverPicture) =>
-      setCover(path, color, picture),
+    setNoteCover: (path: string, style: CoverStyle, picture: CoverPicture) =>
+      setCover(path, style, picture),
 
     duplicateNote: async (path: string): Promise<string | null> => {
       const store = await requireReadyStore("duplicate the note");

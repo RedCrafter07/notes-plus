@@ -24,6 +24,7 @@
     hasCover,
     loadCoverSource,
     prepareCoverImage,
+    styleWithColor,
   } from "#lib/library/cover.ts";
   import { pickFiles } from "#lib/editor/import/image.ts";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
@@ -195,7 +196,7 @@
       else if (d.kind === "move") await moveNotebooks(d.files, folder);
       else if (d.kind === "tags") await setNotebookTags(d.file, tags);
       else if (d.kind === "cover") {
-        if (!(await setNotebookCover(d.file, coverKey, coverPicture))) return;
+        if (!(await setNotebookCover(d.file, styleWithColor(d.file, coverKey), coverPicture))) return;
       }
       else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
@@ -408,7 +409,7 @@
           a colour, a picture, or both.
         </p>
         <div class="mx-auto w-36 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
-          {#if hasCover(coverKey, coverImage)}
+          {#if hasCover({ color: coverKey, image: coverImage, title: d.file.cover_title, subtitle: d.file.cover_subtitle, icon: d.file.cover_icon })}
             <NotebookCover color={coverKey} image={coverImage} title={d.file.title} />
           {:else}
             <div class="absolute inset-0 grid place-items-center text-content-3">

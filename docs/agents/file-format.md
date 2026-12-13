@@ -7,15 +7,21 @@
 ```
 NoteData { meta, content, state }
   Meta    -> id, title, folder, tags, created_at, edited_at,
-             cover (optional NoteCover { color, image }: color is a palette
+             cover (optional NoteCover { color, image, title, subtitle, icon },
+             every part optional; no part set is no cover. color is a palette
              key, 1-32 letters a-z, never a colour value, and a key the app
              does not know is kept and drawn as none; image is the attachment
-             id of the cover picture. Absent when the note has no cover.
-             Read leniently: a value of the wrong shape, an invalid id or a
-             colour that is not a key reads as absent, so a bad cover never
-             makes the note unreadable. `build_data` (every open) clears an
-             image a save would refuse (not held, not a cover type, or over
-             `MAX_COVER_BYTES`), keeping the colour. Since v11.)
+             id of the cover picture; title and subtitle are text, cleaned by
+             `normalize_cover_text` (control characters become spaces, trimmed,
+             cut at 80 characters, empty is absent); icon is a Tabler name in
+             kebab case, 1-48 of `[a-z0-9-]`, kept when unknown and drawn as
+             none. Absent when the note has no cover.
+             Read leniently: each part is read on its own, and a value of the
+             wrong shape, an invalid id, a colour or icon that is not a key, or
+             empty text reads as absent, so a bad cover never makes the note
+             unreadable. `build_data` (every open) clears an image a save would
+             refuse (not held, not a cover type, or over `MAX_COVER_BYTES`),
+             keeping the other parts. Since v11.)
   Content -> pages: Vec<Page>
     Page  -> id (unique, stable), section: Option<PageSection { id, name }>,
              layers, width, height, pattern, pattern_scale, colors, name,
@@ -149,13 +155,14 @@ copies, the wasm writer): a save whose cover is over it fails with
 `RnpfError::CoverTooLarge` before the note is replaced. Opening (`build_data`)
 clears a cover picture that a save would refuse, by the same stated checks and
 without reading the picture: the index does not list it, its mime is not one of
-the four, or its entry states more than the cap. The colour stays, and the
+the four, or its entry states more than the cap. The other parts stay, and the
 picture leaves the file on the next save unless a page uses it. Listings read it with
 `Rnpf::cover_image`, which reads `assets/index` and the cover's entry up to the
 cap and returns a data URL only for `image/jpeg`, `png`, `webp` or `gif`; on any
 problem (too large, missing, another type, damaged) it returns `None` and never
 an error, so a bad cover never moves a note to the Problems page. `index::File`
-carries `cover_color` and `cover_image` (both `#[serde(default)]`), and the
+carries `cover_color`, `cover_image`, `cover_title`, `cover_subtitle` and `cover_icon`
+(all `#[serde(default)]`, so a stored `File` from before them still loads), and the
 wasm `inspect_rnpf` / `inspect_rnpf_meta` return `cover_image` beside `meta`. Earlier versions (v5 added
 page ids and sections; v6 the paper patterns
 Isometric, Staff, Cornell and Margin; v7 shape fills; v8 the Weekly planner

@@ -50,6 +50,14 @@ pub struct File {
     /// The cover picture as a data URL, if it reads within `MAX_COVER_BYTES`.
     #[serde(default)]
     pub cover_image: Option<String>,
+    /// The cover's title, subtitle and icon, as the note stores them. A
+    /// stored `File` from before them has none.
+    #[serde(default)]
+    pub cover_title: Option<String>,
+    #[serde(default)]
+    pub cover_subtitle: Option<String>,
+    #[serde(default)]
+    pub cover_icon: Option<String>,
 }
 
 pub type IndexErrorResult = Vec<(String, IndexError)>;
@@ -189,7 +197,7 @@ pub fn index_file(path: &Path) -> Result<File, IndexError> {
 
     // Get data from file by opening the data file in the archive
     let archive = Rnpf::new(path)?;
-    let meta = archive.get_meta()?;
+    let mut meta = archive.get_meta()?;
 
     // Redefine data as the actual data, or error otherwise
     let path_str = if let Some(path) = path.to_str() {
@@ -199,9 +207,13 @@ pub fn index_file(path: &Path) -> Result<File, IndexError> {
     };
 
     let cover_image = archive.cover_image(&meta);
+    let cover = meta.cover.take().unwrap_or_default();
     Ok(File {
-        cover_color: meta.cover.and_then(|c| c.color),
+        cover_color: cover.color,
         cover_image,
+        cover_title: cover.title,
+        cover_subtitle: cover.subtitle,
+        cover_icon: cover.icon,
         id: meta.id,
         path: path_str,
         title: meta.title,
@@ -303,6 +315,36 @@ mod tests {
         assert_eq!(file.id, "");
         assert_eq!(file.title, "Old");
         assert_eq!((file.cover_color, file.cover_image), (None, None), "stored before covers");
+        assert_eq!((file.cover_title, file.cover_subtitle, file.cover_icon), (None, None, None));
+    }
+
+    /// The listing carries the cover's title, subtitle and icon beside its colour.
+    #[test]
+    fn a_listing_carries_the_cover_text_and_icon() {
+        use crate::io::archive::AssetSources;
+        use crate::structs::data::{NoteCover, NoteData};
+        use std::collections::BTreeMap;
+
+        let dir = std::env::temp_dir().join(format!("rn-index-text-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("text.rnpf");
+        let mut note = NoteData::default();
+        note.meta.cover = Some(NoteCover {
+            title: Some("Physik".into()),
+            subtitle: Some("Sem 3".into()),
+            icon: Some("flask".into()),
+            ..Default::default()
+        });
+        Rnpf::create_from_data(&path, &note, None, AssetSources { files: &BTreeMap::new(), archive: None })
+            .unwrap();
+
+        let file = index_file(&path).unwrap();
+        assert_eq!(file.cover_color, None);
+        assert_eq!(
+            (file.cover_title.as_deref(), file.cover_subtitle.as_deref(), file.cover_icon.as_deref()),
+            (Some("Physik"), Some("Sem 3"), Some("flask"))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A cover picture a listing cannot show leaves the note listed, with its
@@ -366,6 +408,7 @@ mod tests {
         meta.cover = Some(crate::structs::data::NoteCover {
             color: Some("peach".into()),
             image: Some(image.into()),
+            ..Default::default()
         });
         let bytes = std::fs::read(path).unwrap();
         let mut src = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();

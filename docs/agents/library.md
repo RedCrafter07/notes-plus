@@ -52,12 +52,16 @@ from there instead, or the tab's next save would undo the change. Folders
 exist only as `Meta.folder` of the notes in them, so renaming a folder rewrites
 every note below it (`rename_folder`).
 
-A notebook's **cover** (`Meta.cover`: a palette key and/or a picture; see
-`file-format.md`) is metadata like its title: no undo entry. On a notebook
-that is not open, `set_note_cover(path, color, picture)` sets it, where
-`picture` is a `CoverPicture` (`Keep`, `Remove`, or `Replace { data_url }`
-with an already cropped and encoded raster within `MAX_COVER_BYTES`). It
-refuses a colour that is not a palette key (1 to 32 letters a to z), a
+A notebook's **cover** (`Meta.cover`: a palette key, a picture, a title, a
+subtitle and an icon; any one of them is a cover; see `file-format.md`) is
+metadata like its title: no undo entry. On a notebook that is not open,
+`set_note_cover(path, style, picture)` sets it. `style` is a `CoverStyle`
+(`color`, `title`, `subtitle`, `icon`), and each part replaces the stored one,
+so `None` clears it: a caller that keeps the text sends it back. `picture` is
+a `CoverPicture` (`Keep`, `Remove`, or `Replace { data_url }` with an already
+cropped and encoded raster within `MAX_COVER_BYTES`). It refuses a colour that
+is not a palette key (1 to 32 letters a to z) or an icon that is not a Tabler
+name (`[a-z0-9-]`, 1 to 48), normalises the title and subtitle, refuses a
 picture that is not a JPEG, PNG, WebP or GIF data URL, one over the cap, and a
 note another live window has open (`held_elsewhere`: a save there would drop the
 cover). It stores a new picture under a fresh id through
@@ -71,14 +75,17 @@ that would name a picture the note does not hold fails with `MissingAsset`
 and leaves the note as it was. The web build does the same with `update_rnpf_meta`, whose patch takes `cover`
 (omitted, `null` or a cover) and `cover_image` (`{ mime, base64 }`, stored
 under the patch's `cover.image`, which the caller picks); `setNoteCover` in
-`platform/web.ts` builds it. The web listings fill `File.cover_color` and
-`cover_image` from `inspect_rnpf_meta`, as `index_file` does on desktop.
+`platform/web.ts` builds it. The web listings fill `File.cover_color`,
+`cover_image`, `cover_title`, `cover_subtitle` and `cover_icon` from
+`inspect_rnpf_meta`, as `index_file` does on desktop.
 
 **Cover…** (also a button in Notebook settings, which takes external notebooks
 too; not in the external-file menu, nor for a notebook a view-only guest
 has open) opens the cover dialog, a `NotebookDialogs.svelte` `cover` dialog. It
-picks a colour from the palette, or none, and a picture; Save calls
-`setNotebookCover` in `actions.svelte.ts`. An open notebook changes through its
+picks a colour from the palette, or none, and a picture; the dialog changes
+only the colour, so Save sends the notebook's title, subtitle and icon back
+(`styleWithColor` in `cover.ts`) and calls `setNotebookCover` in
+`actions.svelte.ts`. An open notebook changes through its
 tab and is saved from there (`changeCover` in `cover.ts`, which also puts the
 old cover back if the save fails); a closed one goes through `set_note_cover`.
 A notebook another window has open is refused by `set_note_cover` on the
