@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import type { Block } from "#lib/tauri/bindings.ts";
+import { mapPoint, type StrokeBlock } from "../blocks";
+import { centerLine } from "../svg";
+import { writingLine } from "./fixtures";
+import {
+  NO_CHANGE,
+  planStraighten,
+  previewStraighten,
+  releasedBlock,
+  sameStrengths,
+  straightener,
+  straightenShown,
+  withRelease,
+  type Strengths,
+} from "./session";
+
+const deg = (d: number) => (d * Math.PI) / 180;
+const link = { id: "g", label: "Page 2", page: "p2" };
+
+function tiltedWriting() {
+  const { strokes } = writingLine({ angle: deg(3), words: 4, letters: 5, noise: 0.4, seed: 5 });
+  return strokes.map((s, i) => (i === 0 ? { ...s, link } : s));
+}
+
+const at = (writing: number, snap = false): Strengths => ({ ...NO_CHANGE, writing, snap });
+
+describe("straightener", () => {
+  it("changes nothing at NO_CHANGE: the same objects, no moves", () => {
+    const strokes = tiltedWriting();
+    const plan = planStraighten(strokes);
+    expect(plan.writing.lines).toHaveLength(1);
+    expect(previewStraighten(plan, NO_CHANGE).transforms.size).toBe(0);
+    const make = straightener(plan, NO_CHANGE);
+    for (const s of strokes) expect(make(s)).toBe(s);
+  });
+
+  it("gives every changed stroke a new id and keeps its link; text stays", () => {
+    const strokes = tiltedWriting();
+    const text: Block = { type: "Text", id: "t", x: 0, y: -40, width: 100, text: "Note", font_size: 16, color: "#000" };
+    const make = straightener(planStraighten(strokes), at(1, true));
+    expect(make(text)).toBe(text);
+    const out = strokes.map(make);
+    for (let i = 0; i < strokes.length; i++) expect(out[i].id).not.toBe(strokes[i].id);
+    expect(out[0].type === "Stroke" && out[0].link).toEqual(link);
+    // Raw ink that turned is stored as its centre line (bake.ts).
+    expect(out.every((b) => b.type === "Stroke" && b.smoothed)).toBe(true);
+  });
+
+  it("commits what the preview draws: the base's centre line, moved", () => {
+    const strokes = tiltedWriting();
+    const plan = planStraighten(strokes);
+    const st = at(0.6, true);
+    const { transforms } = previewStraighten(plan, st);
+    const make = straightener(plan, st);
+    for (const s of strokes) {
+      const t = transforms.get(s.id)!;
+      expect(t).toBeDefined();
+      const drawn = centerLine(s.points, s.thickness).map((p) => mapPoint(t, p));
+      const stored = (make(s) as StrokeBlock).points;
+      // The stored points are a thinned subset of the drawn line.
+      for (const p of stored) {
+        const d = Math.min(...drawn.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+        expect(d).toBeLessThanOrEqual(1e-6);
+      }
+    }
+  });
+
+  it("is absolute against the base: 50 % then 80 % is 80 %", () => {
+    const strokes = tiltedWriting();
+    const plan = planStraighten(strokes);
+    // A release always maps the base, never the last result.
+    const direct = strokes.map(straightener(plan, at(0.8)));
+    const again = strokes.map(straightener(plan, at(0.8)));
+    const half = strokes.map(straightener(plan, at(0.5)));
+    direct.forEach((b, i) => {
+      const a = (b as StrokeBlock).points;
+      const c = (again[i] as StrokeBlock).points;
+      expect(c).toEqual(a);
+      expect((half[i] as StrokeBlock).points).not.toEqual(a);
+    });
+  });
+});
+
+describe("releasedBlock", () => {
+  it("going back to 0 after a release restores the base block and its id", () => {
+    const strokes = tiltedWriting();
+    const plan = planStraighten(strokes);
+    const base = strokes[0];
+    const moved = straightener(plan, at(0.5))(base);
+    expect(moved).not.toBe(base);
+    expect(releasedBlock(moved, base, straightener(plan, NO_CHANGE)(base))).toBe(base);
+    expect(releasedBlock(moved, base, straightener(plan, at(0.8))(base))).not.toBe(base);
+  });
+});
+
+describe("session lookup", () => {
+  const base = new Set(["a", "b"]);
+  const r1 = { ids: new Set(["a1", "b1"]), st: at(0.5) };
+  const r2 = { ids: new Set(["a2", "b2"]), st: at(0.8) };
+  const session = { baseIds: base, releases: [r1, r2] };
+
+  it("walks back with undo: release 2, release 1, the base", () => {
+    expect(straightenShown(session, new Set(["b2", "a2"]))).toEqual(at(0.8));
+    expect(straightenShown(session, new Set(["a1", "b1"]))).toEqual(at(0.5));
+    expect(straightenShown(session, new Set(["a", "b"]))).toBe(NO_CHANGE);
+  });
+
+  it("is stale for any other selection", () => {
+    expect(straightenShown(session, new Set(["a"]))).toBe("stale");
+    expect(straightenShown(session, new Set(["a", "b", "c"]))).toBe("stale");
+    expect(straightenShown(session, new Set(["x", "y"]))).toBe("stale");
+  });
+
+  it("drops the undone releases when a new one follows", () => {
+    const r3 = withRelease(session, r1.ids, new Set(["a3", "b3"]), at(0.3));
+    expect(r3.map((r) => r.st.writing)).toEqual([0.5, 0.3]);
+    const fromBase = withRelease(session, base, new Set(["a4", "b4"]), at(1));
+    expect(fromBase.map((r) => r.st.writing)).toEqual([1]);
+    const onTop = withRelease(session, r2.ids, new Set(["a5", "b5"]), at(0.2));
+    expect(onTop.map((r) => r.st.writing)).toEqual([0.5, 0.8, 0.2]);
+  });
+
+  it("treats snap as no change while the writing slider is at 0", () => {
+    expect(sameStrengths(at(0, true), at(0, false))).toBe(true);
+    expect(sameStrengths(at(0.5, true), at(0.5, false))).toBe(false);
+    expect(sameStrengths(at(0.5), { ...at(0.5), smooth: 0.2 })).toBe(false);
+  });
+});

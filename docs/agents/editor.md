@@ -214,8 +214,22 @@ by `strength` of its tilt and, with `snap`, moves each word across the line
 by `strength` of its offset from the fitted baseline: one rigid
 `Similarity` per word, so letters never change shape, dots stay on their
 i and descenders are never pulled up on their own. Riders turn and never
-shift. At strength 0 the map is empty. It is pure; nothing in the UI calls
-it yet.
+shift. At strength 0 the map is empty. It is pure; the Straighten popover
+calls it through `session.ts`.
+
+**Straighten popover** (`session.ts`, `lassoManager.straighten`): opening
+the popover plans once on the selection as it is (the base). A writing
+slider drag only sets `straightenDrag`: `canvasManager.#paintStraightenPreview`
+draws the base blocks moved rigidly on the selection canvas, and the note
+is not touched until release, so Escape or a cancelled pointer
+(`Slider`'s `oncancel`) writes nothing. Each release is one undo step
+("Straighten writing") computed from the base, so the sliders are absolute:
+50 % and then 80 % is 80 %, and 0 puts the base blocks back with their ids
+(`releasedBlock`). `straightenShown` maps the selection to the release that
+left it, so undo and redo walk the slider back; any other selection (a
+move, Level, an edit from elsewhere) starts the session again. `reset()`
+keeps the session, because undo resets before it restores the selection.
+The snap toggle ("Move words onto the line") is remembered in `workspace.ts`.
 
 ## Formulas (`editor/math/`, `render/math.ts`)
 

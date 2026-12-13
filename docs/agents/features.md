@@ -62,7 +62,8 @@ What is done and how it was built (see `ROADMAP.md` for the plan), the zoom writ
       settings, "Tags…" in the menu, dashboard filter (`library/tags.ts`)
 - [ ] Stroke eraser vs pixel eraser; erase-by-lasso
 - [x] Selection transforms: move, scale, rotate, flip, level (turn on to the
-      nearest page axis, `editor/straighten/level.ts`), move to another page
+      nearest page axis, `editor/straighten/level.ts`; lines of writing
+      lined up by a slider, `editor/straighten/writing.ts`), move to another page
       (`movePage.ts`), copy/cut/paste also between notes (`blockClipboard`);
       text and images keep a stored rotation, images also flips and a crop
       (see `pages.md`)

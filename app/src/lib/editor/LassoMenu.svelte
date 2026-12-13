@@ -39,7 +39,7 @@
   import { lassoManager } from "./state/lassoManager.svelte";
   import { fade } from "svelte/transition";
   import ColorPicker from "#lib/components/ColorPicker.svelte";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -54,6 +54,8 @@
   import { followLink } from "#lib/util/notes.svelte.ts";
   import { linkMenuOffer } from "./links";
   import { LEVEL_MIN_TURN } from "./straighten/level";
+  import type { Strengths } from "./straighten/session";
+  import { besideBox, overlaps } from "./popoverPlace";
 
 
   let height = $state(0);
@@ -239,7 +241,10 @@
   /*
    * Straighten: Level turns the whole selection on to the nearest page axis
    * in one tap (one undo step, `lassoManager.levelSelection`). Offered for
-   * ink, which may be tilted, and for blocks that have a rotation.
+   * ink, which may be tilted, and for blocks that have a rotation. The
+   * sliders preview on the selection canvas while held and write one undo
+   * step on release (`lassoManager.commitStraighten`); Escape drops the
+   * preview.
    */
   let straightenOpen = $state(false);
   const canStraighten = $derived(
@@ -256,6 +261,51 @@
   function openStraighten() {
     straightenOpen = !straightenOpen;
     widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = false;
+    if (straightenOpen) lassoManager.openStraighten();
+  }
+  // The session lives while the popover is open, and starts again on a
+  // selection it does not know (a move, Level, an edit from elsewhere).
+  $effect(() => {
+    if (!straightenOpen) {
+      untrack(() => lassoManager.closeStraighten());
+      return;
+    }
+    void lassoManager.selectedIds;
+    untrack(() => lassoManager.syncStraighten());
+  });
+  // Not an effect cleanup: that would run on every selection change too.
+  onDestroy(() => lassoManager.closeStraighten());
+  const writing = $derived(lassoManager.straighten?.plan.writing);
+  /** The slider positions: the held one's preview, else what the note holds. */
+  const straightenValues = $derived(lassoManager.straightenDrag ?? lassoManager.straightenShown);
+  /** The writing slider is held: the rest of the popover steps aside if it covers the ink. */
+  let straightenHeld = $state(false);
+  const hasFrames = $derived(
+    Object.values(lassoManager.selection ?? {}).some((e) => e.some(({ block }) => block.type !== "Stroke")),
+  );
+  /** The strengths with the writing slider at `v` % (a whole number): words move as the toggle says. */
+  const withWriting = (v: number): Strengths => ({
+    ...lassoManager.straightenShown,
+    writing: Math.round(v) / 100,
+    snap: lassoManager.straightenSnap,
+  });
+  function dragWriting(v: number) {
+    straightenHeld = true;
+    lassoManager.previewStraighten(withWriting(v));
+  }
+  function commitWriting(v: number) {
+    straightenHeld = false;
+    lassoManager.commitStraighten(withWriting(v), "Straighten writing");
+  }
+  function cancelStraighten() {
+    straightenHeld = false;
+    lassoManager.cancelStraightenPreview();
+  }
+  /** A tap re-applies the writing slider with words moved, or not, as one undo step. */
+  function toggleSnap() {
+    lassoManager.straightenSnap = !lassoManager.straightenSnap;
+    const shown = lassoManager.straightenShown;
+    if (shown.writing > 0) lassoManager.commitStraighten({ ...shown, snap: lassoManager.straightenSnap }, "Straighten writing");
   }
 
   function changeWidth(v: number) {
@@ -295,6 +345,36 @@
     ),
   );
 
+  /*
+   * The Straighten popover previews on the selection, so it must not hide
+   * it. Where the shared spot would cover the selection it goes beside it;
+   * where neither side has room, everything but the held slider fades
+   * while it is held (as does a menu bar that sits over the selection).
+   */
+  const STRAIGHTEN_CLEAR = 24;
+  const straightenSpot = $derived.by(() => {
+    const shared = { x: leftOffset + popoverLeft, y: topOffset + popoverTop, w: popoverWidth, h: popoverHeight };
+    if (!straightenOpen || !overlaps(shared, box)) return null;
+    const bar = { x: leftOffset, y: topOffset, w: width, h: height };
+    const view = { width: canvasManager.width, floor };
+    const size = { w: popoverWidth, h: popoverHeight };
+    return besideBox(box, size, view, GAP, STRAIGHTEN_CLEAR, bar);
+  });
+  const straightenTop = $derived(straightenSpot ? straightenSpot.y - topOffset : popoverTop);
+  const straightenLeft = $derived(straightenSpot ? straightenSpot.x - leftOffset : popoverLeft);
+  const straightenCovers = $derived(
+    overlaps(
+      { x: leftOffset + straightenLeft, y: topOffset + straightenTop, w: popoverWidth, h: popoverHeight },
+      box,
+    ),
+  );
+  /** The menu bar covers the selection (the "over" position, a selection taller than the view). */
+  const barCovers = $derived(overlaps({ x: leftOffset, y: topOffset, w: width, h: height }, box));
+  /** A slider is held and the popover covers the selection (no side had room): the rest steps aside. */
+  const straightenFade = $derived(!!lassoManager.straightenDrag && straightenHeld && straightenCovers);
+  /** The held slider's preview is under the menu bar: the bar steps aside too. */
+  const barFade = $derived(!!lassoManager.straightenDrag && straightenHeld && barCovers);
+
   // Close the popovers with the selection.
   $effect(() => {
     if (!lassoManager.selection) widthOpen = arrangeOpen = moveOpen = colorOpen = fillOpen = straightenOpen = false;
@@ -321,7 +401,10 @@
       bind:clientHeight={height}
       bind:clientWidth={width}
       style:max-width="{Math.max(0, canvasManager.width - 2 * GAP)}px"
-      class="p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-row flex-wrap gap-1 items-center w-max"
+      class={[
+        "p-2 rounded-xl bg-base-1/80 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-row flex-wrap gap-1 items-center w-max",
+        barFade && "opacity-30",
+      ]}
       role="group"
     >
     <!--
@@ -456,7 +539,7 @@
         onclick={openStraighten}
         aria-label="Straighten"
         aria-expanded={straightenOpen}
-        title="Straighten: level the selection"
+        title="Straighten: level the selection, line up writing"
       >
         <IconBaseline />
       </button>
@@ -758,9 +841,14 @@
     {/if}
     {#if straightenOpen && canStraighten}
       <div
-        class="absolute w-72 p-3 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 pointer-events-auto flex flex-col gap-3 overflow-y-auto"
-        style:top="{popoverTop}px"
-        style:left="{popoverLeft}px"
+        class={[
+          "absolute w-72 p-3 rounded-xl pointer-events-auto flex flex-col gap-3 overflow-y-auto",
+          straightenFade
+            ? "bg-transparent border border-transparent"
+            : "bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10",
+        ]}
+        style:top="{straightenTop}px"
+        style:left="{straightenLeft}px"
         style:max-height="{maxPopover}px"
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
@@ -770,7 +858,10 @@
       >
         <!-- One undo step; the popover stays open on the levelled selection. -->
         <button
-          class="h-11 px-3 rounded-xl flex items-center gap-3 text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class={[
+            "h-11 px-3 rounded-xl flex items-center gap-3 text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            straightenFade && "opacity-30",
+          ]}
           disabled={!levelReady}
           onclick={() => lassoManager.levelSelection()}
           title={levelReady
@@ -785,6 +876,44 @@
             <span class="ml-auto tabular-nums text-content-3">{levelDegrees.toFixed(1)}°</span>
           {/if}
         </button>
+        <div class="border-t border-content-1/10"></div>
+        {#if writing && writing.lines.length > 0}
+          <div class="flex flex-col gap-3">
+            <div class="flex flex-row justify-between text-sm text-content-2">
+              <span>Straighten writing</span>
+              <span class="tabular-nums">{Math.round(straightenValues.writing * 100)} %</span>
+            </div>
+            <Slider
+              label="Straighten writing, percent"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(straightenValues.writing * 100)}
+              onchange={dragWriting}
+              oncommit={commitWriting}
+              oncancel={cancelStraighten}
+            />
+            <button
+              class={[
+                "h-11 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                lassoManager.straightenSnap ? "bg-primary/15 text-primary" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
+                straightenFade && "opacity-30",
+              ]}
+              aria-pressed={lassoManager.straightenSnap}
+              title="Also lift or lower each word onto its line, not only level the line"
+              onclick={toggleSnap}
+            >
+              Move words onto the line
+            </button>
+          </div>
+        {:else if lassoManager.straighten}
+          <p class="text-xs text-content-3">No lines of writing found</p>
+        {/if}
+        {#if hasFrames}
+          <p class={["text-xs text-content-3", straightenFade && "opacity-30"]}>
+            Text, pictures and formulas stay as they are; Level turns them too.
+          </p>
+        {/if}
       </div>
     {/if}
     {#if widthOpen && hasInk}

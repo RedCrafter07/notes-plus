@@ -20,7 +20,7 @@ import {
   pageExtent,
   sheetBounds,
 } from "../pageFormats";
-import { drawBlock, drawBlocks, type Assets, type InkColor } from "../render/draw";
+import { drawBlock, drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "../render/draw";
 import { plainBlocks } from "../plain.svelte";
 import { assetEpoch } from "#lib/editor/assetRevisions.svelte.ts";
 import { inkGeneration, onPaint, requestRedraw } from "../render/scheduler";
@@ -44,6 +44,7 @@ import { along, pointOn, type EdgeLine } from "../ruler";
 import { rulerManager } from "./rulerManager.svelte";
 import { PRESSURE_THINNING } from "../pressure";
 import { lassoManager } from "./lassoManager.svelte";
+import type { StraightenPreview } from "../straighten/session";
 import { isCurrentPreset } from "../presets";
 import { loadWorkspace, saveWorkspace } from "./workspace";
 import { DEFAULT_FILL, fillFields, fillPathData, isClosedShape, withoutFill, type ShapeFill } from "../fills";
@@ -196,6 +197,7 @@ class CanvasManager {
     if (w.lassoMode) lassoManager.lassoMode = w.lassoMode;
     if (w.lassoTypes) lassoManager.lassoTypes = w.lassoTypes;
     if (w.rotationLock !== undefined) lassoManager.rotationLock = w.rotationLock;
+    if (w.straightenSnap !== undefined) lassoManager.straightenSnap = w.straightenSnap;
     if (w.figure) this.figure = w.figure;
     if (w.shapeFill) this.shapeFill = w.shapeFill;
     if (w.tapeShape) this.tapeShape = w.tapeShape;
@@ -214,6 +216,7 @@ class CanvasManager {
           lassoMode: lassoManager.lassoMode,
           lassoTypes: $state.snapshot(lassoManager.lassoTypes),
           rotationLock: lassoManager.rotationLock,
+          straightenSnap: lassoManager.straightenSnap,
           figure: this.figure,
           shapeFill: $state.snapshot(this.shapeFill),
           tapeShape: this.tapeShape,
@@ -262,6 +265,7 @@ class CanvasManager {
     void this.height;
     void this.dpr;
     void lassoManager.selectedIds;
+    void lassoManager.straightenDrag;
     void textEditor.hiddenId;
     void mathEditor.hiddenId;
     void this.paperShown.background;
@@ -375,7 +379,11 @@ class CanvasManager {
       const selected = Object.values(lassoManager.selection ?? {}).flatMap((e) =>
         e.map((s) => s.block),
       );
-      if (
+      const straighten = lassoManager.straightenPreview;
+      const base = lassoManager.straighten?.baseBlocks;
+      if (straighten && base) {
+        this.#paintStraightenPreview(sel, base, straighten, assets, ink, !!look.darkPaper);
+      } else if (
         lassoManager.scaling &&
         this.#paintScaledSelection(sel, selected, assets, ink, !!look.darkPaper)
       ) {
@@ -429,6 +437,45 @@ class CanvasManager {
     }
     sel.restore();
     return true;
+  }
+
+  /**
+   * Draws a Straighten slider's preview: the session's base blocks (the
+   * plan is keyed by their ids; the current selection, which the layers
+   * leave out, may already hold a release's new ids), each moved by its
+   * rigid transform. A moved stroke draws its cached outline under a canvas
+   * transform, so a paragraph costs a few hundred fills per frame, not new
+   * outlines.
+   */
+  #paintStraightenPreview(
+    sel: CanvasRenderingContext2D,
+    base: readonly Block[],
+    preview: StraightenPreview,
+    assets: Assets,
+    ink: InkColor,
+    darkPaper: boolean,
+  ) {
+    const hidden = this.#hiddenSet();
+    sel.resetTransform();
+    sel.clearRect(0, 0, sel.canvas.width, sel.canvas.height);
+    sel.save();
+    this.#toContent(sel);
+    for (const b of base) {
+      // Tape is drawn last, over the ink, as the selection cache does.
+      if (hidden.has(b.id) || b.type === "Tape") continue;
+      const t = preview.transforms.get(b.id);
+      if (t) {
+        // The matrix of `mapPoint` at scale 1.
+        const c = Math.cos(t.angle);
+        const s = Math.sin(t.angle);
+        sel.save();
+        sel.transform(c, s, -s, c, t.to.x - c * t.from.x + s * t.from.y, t.to.y - s * t.from.x - c * t.from.y);
+      }
+      drawBlock(sel, b, assets, ink, darkPaper);
+      if (t) sel.restore();
+    }
+    drawCoveredTapes(sel, base, undefined, hidden);
+    sel.restore();
   }
 
   /** Device-pixel transform for the bitmap-blit fallback during handle scaling. */

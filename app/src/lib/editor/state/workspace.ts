@@ -36,6 +36,8 @@ export interface Workspace {
   lassoTypes: BlockType[];
   /** Two-finger gestures do not rotate selections. */
   rotationLock: boolean;
+  /** Straighten writing also moves each word on to its line. */
+  straightenSnap: boolean;
   /** What the shape tool draws. */
   figure: Figure;
   /** How new closed shapes are filled. */
@@ -66,6 +68,7 @@ export function loadWorkspace(tools: ToolInfo): Partial<Workspace> {
   const lassoTypes = parseTypes(w.lassoTypes);
   if (lassoTypes) out.lassoTypes = lassoTypes;
   if (typeof w.rotationLock === "boolean") out.rotationLock = w.rotationLock;
+  if (typeof w.straightenSnap === "boolean") out.straightenSnap = w.straightenSnap;
   if (FIGURES.includes(w.figure as Figure)) out.figure = w.figure as Figure;
   const fill = parseShapeFill(w.shapeFill);
   if (fill) out.shapeFill = fill;

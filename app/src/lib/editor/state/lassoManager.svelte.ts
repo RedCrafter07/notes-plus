@@ -45,6 +45,21 @@ import { isSelectionTap } from "../selectionTap";
 import { LEVEL_MIN_TURN, levelBlock, levelTurn as measureLevel } from "../straighten/level";
 import { planWriting } from "../straighten/writing";
 import { bakeForRotation } from "../straighten/bake";
+import {
+  NO_CHANGE,
+  planStraighten,
+  previewStraighten,
+  sameIds,
+  releasedBlock,
+  sameStrengths,
+  straightener,
+  straightenShown,
+  withRelease,
+  type Release,
+  type StraightenPlan,
+  type StraightenPreview,
+  type Strengths,
+} from "../straighten/session";
 
 /** How close (in screen pixels) a press must be to a handle to grab it. */
 const HANDLE_HIT_PX = 16;
@@ -479,6 +494,136 @@ export class LassoManager {
     }
   }
 
+  /*
+   * The Straighten popover's sliders (`straighten/session.ts`). Opening it
+   * plans once on the selection as it is (the base). A slider drag sets
+   * only `straightenDrag`: the selection canvas draws the base moved by it
+   * (`canvasManager`), and the note is untouched until release, so Escape
+   * has nothing to undo. Each release is one undo step, computed from the
+   * base, so the sliders are absolute and going back to 0 puts the base
+   * blocks back. Undo and redo restore selections by id, landing on a
+   * release or the base, so the session survives them (`reset` keeps it);
+   * any other selection makes it stale, and `syncStraighten` starts again.
+   */
+  straighten = $state.raw<{
+    baseIds: ReadonlySet<string>;
+    /** The base blocks by id, and in selection order for drawing. */
+    base: ReadonlyMap<string, Block>;
+    baseBlocks: readonly Block[];
+    plan: StraightenPlan;
+    /** The base id of each block a release wrote, so a later release maps from the base. */
+    origin: ReadonlyMap<string, string>;
+    releases: readonly Release[];
+  }>();
+  /** The strengths a slider shows while it is dragged; never in the note. */
+  straightenDrag = $state.raw<Strengths>();
+  /** Straighten writing also moves each word on to its line (remembered, see workspace.ts). */
+  straightenSnap = $state(false);
+
+  /** Starts a session on the selection as it is now. */
+  openStraighten() {
+    this.straightenDrag = undefined;
+    if (!this.selection) {
+      this.straighten = undefined;
+      return;
+    }
+    const all = Object.values(this.selection).flatMap((e) => e.map(({ block }) => block));
+    const strokes = this.#changeable.blocks.filter((b) => b.type === "Stroke");
+    this.straighten = {
+      baseIds: new Set(all.map((b) => b.id)),
+      base: new Map(all.map((b) => [b.id, b])),
+      baseBlocks: all,
+      plan: planStraighten(strokes),
+      origin: new Map(),
+      releases: [],
+    };
+  }
+
+  /** Shows a slider position while it is dragged. The note is not changed. */
+  previewStraighten(st: Strengths) {
+    if (this.straighten) this.straightenDrag = st;
+  }
+
+  /** Drops the drag's preview (Escape, or the pointer cancelled). */
+  cancelStraightenPreview() {
+    this.straightenDrag = undefined;
+  }
+
+  /** Starts again when the selection is no longer the session's (see above). */
+  syncStraighten() {
+    const s = this.straighten;
+    if (!s || straightenShown(s, this.selectedIds) === "stale") this.openStraighten();
+  }
+
+  closeStraighten() {
+    this.straighten = undefined;
+    this.straightenDrag = undefined;
+  }
+
+  /** What the note holds now, relative to the session's base. */
+  get straightenShown(): Strengths {
+    const s = this.straighten;
+    const shown = s ? straightenShown(s, this.selectedIds) : "stale";
+    return shown === "stale" ? NO_CHANGE : shown;
+  }
+
+  #preview?: { plan: StraightenPlan; st: Strengths; preview: StraightenPreview };
+  /** The drag's preview, computed when the canvas paints (once a frame) and kept while it holds. */
+  get straightenPreview(): StraightenPreview | undefined {
+    const plan = this.straighten?.plan;
+    const st = this.straightenDrag;
+    if (!plan || !st) return undefined;
+    if (this.#preview?.plan !== plan || this.#preview.st !== st)
+      this.#preview = { plan, st, preview: previewStraighten(plan, st) };
+    return this.#preview.preview;
+  }
+
+  /**
+   * Writes the selection at `st` as one undo step `label`: each block from
+   * its base, so a release replaces the last one's result. Nothing happens
+   * when the note already holds `st` (a tap on the slider) or the session
+   * is stale. Blocks on layers locked or hidden since are left, with a
+   * warning.
+   */
+  commitStraighten(st: Strengths, label: string) {
+    this.straightenDrag = undefined;
+    const s = this.straighten;
+    if (!s || !this.selection) return;
+    const before = this.selectedIds;
+    const shown = straightenShown(s, before);
+    if (shown === "stale" || sameStrengths(shown, st)) return;
+
+    const { blocks, frozen } = this.#changeable;
+    const change = new Set(blocks.map((b) => b.id));
+    const make = straightener(s.plan, st);
+    const origin = new Map(s.origin);
+    let skipped = false;
+    tabManager.transact(label, () => {
+      this.mapSelection((block) => {
+        const baseId = origin.get(block.id) ?? block.id;
+        const base = s.base.get(baseId);
+        if (!base) return block;
+        const next = make(base);
+        if (!change.has(block.id)) {
+          if (next !== base) skipped = true;
+          return block;
+        }
+        const out = releasedBlock(block, base, next);
+        origin.set(out.id, baseId);
+        return out;
+      });
+    });
+    const after = this.selectedIds;
+    // Recorded now, before the effect that checks the session sees the new ids.
+    if (!sameIds(before, after)) this.straighten = { ...s, origin, releases: withRelease(s, before, after, st) };
+    if (skipped && frozen) {
+      popupManager.add({
+        type: "warning",
+        message: `"${frozen.name}" is ${frozen.locked ? "locked" : "hidden"}, so its ink was left as it is.`,
+      });
+    }
+  }
+
   /** Mirrors the selection horizontally ("x") or vertically ("y") around its centre. */
   mirrorSelection(axis: "x" | "y") {
     const b = this.boundingBox;
@@ -580,6 +725,8 @@ export class LassoManager {
   reset() {
     this.endWidthChange();
     this.endRecolor();
+    // The session stays: undo and redo reset before restoring a selection.
+    this.straightenDrag = undefined;
     this.points = [];
     this.isSelecting = true;
     this.dragOffsetX = 0;
@@ -789,6 +936,8 @@ export class LassoManager {
   }
 
   begin(point: Point) {
+    // A press on the canvas ends a slider's preview (it never reached the note).
+    this.straightenDrag = undefined;
     if (this.isSelecting) {
       this.points = [point];
     } else if (this.#startRotate(point) || this.#startScale(point)) {
