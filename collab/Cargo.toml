@@ -1,6 +1,6 @@
 [package]
 name = "collab"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 edition = "2024"
 authors = ["RedCrafter07"]
 description = "Real-time CRDT collaboration and iroh P2P sharing for RedNotes Plus"

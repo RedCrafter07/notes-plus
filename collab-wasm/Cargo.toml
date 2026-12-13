@@ -1,6 +1,6 @@
 [package]
 name = "collab-wasm"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 edition = "2024"
 authors = ["RedCrafter07"]
 description = "Lazy-loaded WASM collaboration & P2P module for RedNotes Plus web target"
