@@ -73,7 +73,8 @@ under the patch's `cover.image`, which the caller picks); `setNoteCover` in
 `platform/web.ts` builds it. The web listings fill `File.cover_color` and
 `cover_image` from `inspect_rnpf_meta`, as `index_file` does on desktop.
 
-**Cover…** (not in the external-file menu, nor for a notebook a view-only guest
+**Cover…** (also a button in Notebook settings, which takes external notebooks
+too; not in the external-file menu, nor for a notebook a view-only guest
 has open) opens the cover dialog, a `NotebookDialogs.svelte` `cover` dialog. It
 picks a colour from the palette, or none, and a picture; Save calls
 `setNotebookCover` in `actions.svelte.ts`. An open notebook changes through its

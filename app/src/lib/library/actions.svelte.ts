@@ -126,6 +126,27 @@ export function canSetCover(file: File): boolean {
 }
 
 /**
+ * The library entry of the notebook open in `tab`, for the cover dialog, taken
+ * from the tab so that an external or just renamed note is right too.
+ */
+export function openNoteFile(tab: Tab): File | undefined {
+  if (!tab.path) return undefined;
+  const meta = tab.note.meta;
+  const image = meta.cover?.image;
+  return {
+    path: tab.path,
+    title: meta.title,
+    folder: meta.folder ?? null,
+    created_at: meta.created_at,
+    edited_at: meta.edited_at,
+    preview: null,
+    tags: meta.tags ?? [],
+    cover_color: meta.cover?.color ?? null,
+    cover_image: image ? sessionAssets(tab.assets)(image) : null,
+  };
+}
+
+/**
  * Sets a notebook's cover (the cover dialog's Save). An open notebook changes
  * through its tab and is saved from there; a closed one through
  * `set_note_cover`. A failed save or command leaves the note as it was, and
