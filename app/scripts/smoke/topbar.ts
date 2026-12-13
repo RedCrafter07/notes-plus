@@ -57,9 +57,9 @@ await page.eval(`(async () => {
     ${m("/src/lib/state/popupManager.svelte.ts")},
     ${m("/src/lib/platform/index.ts")},
   ]);
-  window.__topbar = { notes, tabs: tabs.tabManager, popups: popups.popupManager, caps: platform.capabilities };
+  window.T = { notes, tabs: tabs.tabManager, popups: popups.popupManager, caps: platform.capabilities };
 })()`);
-const s = <T>(expr: string) => page.eval(`(() => { const T = window.__topbar; return ${expr}; })()`) as Promise<T>;
+const s = <T>(expr: string) => page.eval(`(() => { const T = window.T; return ${expr}; })()`) as Promise<T>;
 const presenterOn = await s<boolean>(`T.caps.presenter`);
 const collabOn = await s<boolean>(`T.caps.collab`);
 
@@ -85,7 +85,7 @@ const expectedBadge = unread > 9 ? "9+" : String(unread);
 /** The bar at the current width: placements, the active tab, the drag area and the window controls. */
 const measure = () =>
   page.eval(`(() => {
-    const T = window.__topbar;
+    const T = window.T;
     const r = (el) => el.getBoundingClientRect();
     const bar = document.querySelector("#tab-bar");
     const strip = r(bar);
