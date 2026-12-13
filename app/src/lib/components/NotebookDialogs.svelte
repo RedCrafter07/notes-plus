@@ -568,7 +568,8 @@
           autocomplete="off"
         />
       {/if}
-      <div class="flex flex-row justify-end gap-2 flex-wrap">
+      <!-- Stays at the bottom of the scrolling dialog, so a long one (cover, share) shows its buttons. -->
+      <div class="sticky -bottom-4 z-10 -mx-4 -mb-4 px-4 py-3 flex flex-row justify-end gap-2 flex-wrap bg-base-1 border-t border-content-1/10">
         <button
           type="button"
           class="h-11 px-4 rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"

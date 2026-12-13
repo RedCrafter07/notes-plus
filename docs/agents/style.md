@@ -182,7 +182,9 @@ an icon, one sentence, and its action as `h-8 px-3 rounded-lg font-semibold text
 **Overlay / dialog**: `Overlay.svelte` (title, close button, scrolling
 body), opened through `overlayManager` (`setOpen` replaces, `push` stacks)
 so Escape closes it. Inside, controls that must not scroll away are
-`shrink-0`, or `sticky` at the top of the body. A confirm for something
+`shrink-0`, or `sticky` at the top of the body. A form that can outgrow the
+dialog keeps its buttons in view with a `sticky -bottom-4` footer
+(`NotebookDialogs.svelte`). A confirm for something
 that cannot be undone is one of these with the question as its title, a
 secondary Cancel and a `bg-destructive text-destructive-content` button for
 the action (`PluginsSettings.svelte`, like `UnsavedClose.svelte`).
