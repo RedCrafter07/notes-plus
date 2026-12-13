@@ -38,6 +38,13 @@
 
   let copied = $state(false);
 
+  // The notices are a large text file: read it the first time the section opens.
+  let notices = $state<string>();
+  async function loadNotices(e: Event) {
+    if (!(e.currentTarget as HTMLDetailsElement).open || notices !== undefined) return;
+    notices = (await import("#lib/licenses/third-party-notices.txt?raw")).default;
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(await debugInfo());
@@ -59,6 +66,8 @@
       "Copy debug info",
       "Source code",
       "GitHub",
+      "Third-party licences",
+      "Licenses",
     ),
   );
   const showUpdates = $derived(
@@ -125,6 +134,12 @@
             <IconBrandGithub size={20} /> Source code
           </button>
         </div>
+        <details class="text-sm text-content-2" ontoggle={loadNotices}>
+          <summary class="cursor-pointer select-none font-semibold text-content-1">Third-party licences</summary>
+          <pre
+            class="mt-2 max-h-64 overflow-y-auto p-3 rounded-xl bg-base-1 font-mono text-xs whitespace-pre-wrap break-words select-text"
+          >{notices ?? "…"}</pre>
+        </details>
       </div>
     {/if}
 
