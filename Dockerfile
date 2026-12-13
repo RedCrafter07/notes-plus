@@ -55,8 +55,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && wasm-bindgen --target web --out-dir app/src/lib/collab/wasm \
       target/wasm32-unknown-unknown/release/collab_wasm.wasm
 
-# No .git in the context, so vite.config.ts reads the commit as "unknown".
-RUN cd app && TARGET=web bunx vite build
+# No .git in the context, so the commit is passed in (without it: "unknown").
+# Declared here, so a new commit does not rebuild the layers above.
+ARG RNP_COMMIT=""
+RUN cd app && TARGET=web RNP_COMMIT="${RNP_COMMIT}" bunx vite build
 
 # ---------------------------------------------------------------------------
 # compress: a .gz and a .br next to each text file and each wasm file. The

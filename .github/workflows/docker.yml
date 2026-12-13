@@ -95,6 +95,10 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          # The context has no .git, so the app's build info takes the commit
+          # from here; a pull request names its own head, not the merge commit.
+          build-args: |
+            RNP_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
           push: ${{ github.event_name != 'pull_request' }}
           load: ${{ github.event_name == 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}

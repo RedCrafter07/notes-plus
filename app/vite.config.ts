@@ -14,8 +14,12 @@ import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 
-/** The commit being built, `-dirty` with uncommitted changes (`lib/buildInfo.ts`). */
+/**
+ * The commit being built, `-dirty` with uncommitted changes (`lib/buildInfo.ts`).
+ * A build without `.git`, such as the Docker one, passes it in `RNP_COMMIT`.
+ */
 function commit(): string {
+  if (process.env.RNP_COMMIT) return process.env.RNP_COMMIT.slice(0, 7);
   const git = (args: string) => execSync(`git ${args}`, { encoding: "utf8" }).trim();
   try {
     return git("rev-parse --short HEAD") + (git("status --porcelain") ? "-dirty" : "");

@@ -113,7 +113,10 @@ attaches them to a draft release. Commits follow Conventional Commits.
 
 **Web image** (`Dockerfile`, `docker/web-server/`): `docker build -t rednotes-plus-web .`
 builds the web PWA (the `build-web` steps, without mise) and packs it with a
-stdlib Go server into a distroless `nonroot` image with no shell. Run it with
+stdlib Go server into a distroless `nonroot` image with no shell. The context
+has no `.git`, so the commit shown in the app comes from
+`--build-arg RNP_COMMIT=$(git rev-parse --short HEAD)` (CI passes it; without
+it the build says "unknown"). Run it with
 `docker run --rm -p 8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges:true rednotes-plus-web`.
 It serves the web build only: collaboration is off there, per `capabilities`.
 A service worker needs HTTPS or localhost, so production use needs a
