@@ -4,7 +4,8 @@
  * `common` accepts any key of 1-32 lowercase letters; a key that is not in
  * this palette is kept in the file and drawn as no colour.
  */
-import type { CropRect } from "#lib/tauri/bindings.ts";
+import { encodeCanvas } from "#lib/util/encode.ts";
+import type { CoverPicture, CropRect, NoteCover } from "#lib/tauri/bindings.ts";
 
 export const COVER_COLORS = [
   { key: "red", name: "Red" },
@@ -82,4 +83,125 @@ export function coverGeometry(
   const dw = Math.max(1, Math.round(Math.min(COVER_W, sw)));
   const dh = Math.max(1, Math.round((dw * COVER_H) / COVER_W));
   return { sx: rx + (rw - sw) / 2, sy: ry + (rh - sh) / 2, sw, sh, dw, dh };
+}
+
+/** The cover a notebook has after a change; neither part is no cover (`CoverChange::apply` in the Rust command). */
+export function coverFor(color: string | null, image: string | null): NoteCover | null {
+  return color || image ? { color, image } : null;
+}
+
+/** The decoded size of a base64 data URL: what the backend's cover cap counts. */
+export function dataUrlBytes(url: string): number {
+  const b64 = url.slice(url.indexOf(",") + 1);
+  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.floor((b64.length * 3) / 4) - padding;
+}
+
+/** The encodings a picture is tried in, in order, until one fits: size, then JPEG quality. */
+export const COVER_ENCODINGS = [
+  { scale: 1, quality: 0.85 },
+  { scale: 1, quality: 0.7 },
+  { scale: 0.85, quality: 0.7 },
+  { scale: 0.7, quality: 0.6 },
+  { scale: 0.5, quality: 0.6 },
+] as const;
+
+/** Even the smallest encoding of a picture is over `MAX_COVER_BYTES`. */
+export class PictureTooLargeError extends Error {}
+
+/**
+ * The first encoding of a picture that fits `cap`. `encode` returns a JPEG
+ * data URL for one step; the picture is only refused when the last step is
+ * still too large.
+ */
+export async function fitCoverPicture(
+  encode: (step: { scale: number; quality: number }) => Promise<string>,
+  cap = MAX_COVER_BYTES,
+): Promise<string> {
+  for (const step of COVER_ENCODINGS) {
+    const url = await encode(step);
+    if (dataUrlBytes(url) <= cap) return url;
+  }
+  throw new PictureTooLargeError("The picture is too large for a cover.");
+}
+
+/** A notebook open in a tab, as `changeCover` needs it. */
+export interface OpenNoteCover {
+  /** The tab's cover now. A Keep takes its picture from here. */
+  cover: NoteCover | null;
+  /** Stores a picture in the tab's session: its asset id, or null if that failed. */
+  addPicture: (dataUrl: string) => Promise<string | null>;
+  /** Sets the cover in the tab and saves it; false if the save failed. */
+  setAndSave: (cover: NoteCover | null) => Promise<boolean>;
+  /** Puts `cover` back in the tab, without saving, after a failed save. */
+  restore: (cover: NoteCover | null) => void;
+}
+
+/**
+ * Applies a cover change through the open tab (`open`), or with `closed`
+ * (`set_note_cover`) when the notebook is not open. A failure leaves the note
+ * as it was: the tab gets its old cover back and the new picture is dropped
+ * on the next save.
+ */
+export async function changeCover(
+  change: { color: string | null; picture: CoverPicture },
+  open: OpenNoteCover | undefined,
+  closed: () => Promise<boolean>,
+): Promise<boolean> {
+  if (!open) return closed();
+  const before = open.cover;
+  const { color, picture } = change;
+  let image: string | null;
+  if (picture.kind === "Keep") image = before?.image ?? null;
+  else if (picture.kind === "Remove") image = null;
+  else {
+    image = await open.addPicture(picture.data_url);
+    if (!image) return false;
+  }
+  if (await open.setAndSave(coverFor(color, image))) return true;
+  open.restore(before);
+  return false;
+}
+
+/** A picked picture, decoded and ready to crop. */
+export interface CoverSource {
+  src: string;
+  img: HTMLImageElement;
+}
+
+/** Reads and decodes a picked file. Throws if this webview cannot open it. */
+export async function loadCoverSource(file: Blob): Promise<CoverSource> {
+  if (file.type === "image/svg+xml") throw new Error("SVG is not a cover picture");
+  const src = await blobToDataUrl(file);
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  if (!(img.naturalWidth > 0 && img.naturalHeight > 0)) throw new Error("The picture has no size");
+  return { src, img };
+}
+
+/** The part of `source` inside `crop` (null: all of it), as a JPEG data URL that fits the cap. */
+export function prepareCoverImage(source: CoverSource, crop: CropRect | null): Promise<string> {
+  const g = coverGeometry(source.img.naturalWidth, source.img.naturalHeight, crop);
+  return fitCoverPicture(async ({ scale, quality }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(g.dw * scale));
+    canvas.height = Math.max(1, Math.round(g.dh * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("No canvas to draw the cover on");
+    // A JPEG has no transparency, so a transparent picture is drawn on white.
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source.img, g.sx, g.sy, g.sw, g.sh, 0, 0, canvas.width, canvas.height);
+    return encodeCanvas(canvas, "image/jpeg", quality);
+  });
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }

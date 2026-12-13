@@ -2,6 +2,7 @@ import {
   IconBooks,
   IconClockX,
   IconCopy,
+  IconPalette,
   IconPin,
   IconPinnedOff,
   IconShare,
@@ -17,6 +18,7 @@ import { capabilities } from "#lib/platform/index.ts";
 import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
 import type { File } from "#lib/tauri/bindings.ts";
 import {
+  canSetCover,
   duplicateNotebook,
   isPinned,
   libraryDialog,
@@ -89,6 +91,17 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
         libraryDialog.current = { kind: "tags", file };
       },
     },
+    ...(canSetCover(file)
+      ? [
+          {
+            label: "Cover…",
+            icon: IconPalette,
+            onSelect: () => {
+              libraryDialog.current = { kind: "cover", file };
+            },
+          },
+        ]
+      : []),
     { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },
     ...tail,
     ...(capabilities.revealInFolder

@@ -1,16 +1,32 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { IconCheck, IconCopy, IconShare } from "@tabler/icons-svelte";
+  import { IconCheck, IconCircleOff, IconCopy, IconNotebook, IconPhoto, IconPhotoX, IconShare } from "@tabler/icons-svelte";
   import {
     libraryDialog,
     moveNotebooks,
     renameFolder,
     renameNotebook,
     saveToLibrary,
+    setNotebookCover,
     setNotebookTags,
     shareNotebook,
     shareNotebookViaTicket,
   } from "#lib/library/actions.svelte.ts";
+  import {
+    COVER_BG,
+    COVER_COLORS,
+    type CoverColor,
+    type CoverSource,
+    PictureTooLargeError,
+    coverColor,
+    hasCover,
+    loadCoverSource,
+    prepareCoverImage,
+  } from "#lib/library/cover.ts";
+  import { pickFiles } from "#lib/editor/import/image.ts";
+  import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
+  import type { CoverPicture, CropRect } from "#lib/tauri/bindings.ts";
+  import NotebookCover from "./NotebookCover.svelte";
   import { qrCodeSvg } from "#lib/collab/qr.ts";
   import { capabilities, commands } from "#lib/platform/index.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
@@ -26,7 +42,7 @@
 
   /*
    * The dialogs behind the notebook context menu: rename a notebook, move it
-   * to a folder, rename a folder. Enter confirms, Escape cancels.
+   * to a folder, rename a folder, set a cover. Enter confirms, Escape cancels.
    */
   const d = $derived(libraryDialog.current);
 
@@ -37,6 +53,10 @@
   let busy = $state(false);
   /* The P2P ticket has its own flag, or its label would show the file share's progress. */
   let busyTicket = $state(false);
+
+  // Cover: the colour to save, and the picture (`Keep` leaves the notebook's own).
+  let coverKey = $state<CoverColor | null>(null);
+  let coverPicture = $state<CoverPicture>({ kind: "Keep" });
 
   // Share: what the copy leaves out, and which pages it has.
   let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false, links: true });
@@ -51,6 +71,19 @@
   const pageCount = $derived(sharePages.length);
   const pickedNumbers = $derived(
     sharePages.flatMap((p, i) => (pickedIds.includes(p.id) ? [i + 1] : [])),
+  );
+  // The picture the cover shows: the one picked, the notebook's own, or none.
+  const coverImage = $derived(
+    d?.kind !== "cover"
+      ? null
+      : coverPicture.kind === "Replace"
+        ? coverPicture.data_url
+        : coverPicture.kind === "Keep"
+          ? (d.file.cover_image ?? null)
+          : null,
+  );
+  const coverDirty = $derived(
+    d?.kind === "cover" && (coverKey !== coverColor(d.file.cover_color) || coverPicture.kind !== "Keep"),
   );
   const rangeValid = $derived(
     rangeDraft === undefined || rangeDraft.trim() === "" || parsePageRanges(rangeDraft, pageCount) !== null,
@@ -78,6 +111,9 @@
       text = d.tab.note.meta.title;
       folder = d.tab.note.meta.folder;
       tags = [...d.tab.note.meta.tags];
+    } else if (d.kind === "cover") {
+      coverKey = coverColor(d.file.cover_color);
+      coverPicture = { kind: "Keep" };
     } else if (d.kind === "share") {
       allPages = true;
       rangeDraft = undefined;
@@ -89,6 +125,42 @@
   });
 
   const close = () => (libraryDialog.current = undefined);
+
+  const PICTURE_TYPES = "image/png,image/jpeg,image/webp,image/gif,image/bmp";
+
+  /** Picks a picture and opens the crop on it; the cover is then the centred 3:4 part of the crop. */
+  async function choosePicture() {
+    const [file] = await pickFiles(PICTURE_TYPES);
+    if (!file) return;
+    let source: CoverSource;
+    try {
+      source = await loadCoverSource(file);
+    } catch {
+      popupManager.add({ type: "warning", message: `"${file.name}" is not a picture that can be opened.` });
+      return;
+    }
+    cropDialog.open({
+      title: "Crop cover",
+      src: source.src,
+      initial: null,
+      onApply: (crop) => {
+        void encodePicture(source, crop);
+      },
+    });
+  }
+
+  async function encodePicture(source: CoverSource, crop: CropRect | null) {
+    try {
+      const data_url = await prepareCoverImage(source, crop);
+      if (libraryDialog.current?.kind === "cover") coverPicture = { kind: "Replace", data_url };
+    } catch (e) {
+      const message =
+        e instanceof PictureTooLargeError
+          ? "The picture is too large for a cover. Choose a smaller one."
+          : "The picture could not be prepared for a cover.";
+      popupManager.add({ type: "warning", message });
+    }
+  }
 
   async function sendViaTicket() {
     if (!d || d.kind !== "share" || busyTicket) return;
@@ -119,6 +191,9 @@
       if (d.kind === "rename") await renameNotebook(d.file, text);
       else if (d.kind === "move") await moveNotebooks(d.files, folder);
       else if (d.kind === "tags") await setNotebookTags(d.file, tags);
+      else if (d.kind === "cover") {
+        if (!(await setNotebookCover(d.file, coverKey, coverPicture))) return;
+      }
       else if (d.kind === "saveToLibrary") {
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
       } else if (d.kind === "share") {
@@ -138,17 +213,21 @@
     rename: "Rename notebook",
     move: "Move to folder",
     tags: "Tags",
+    cover: "Cover",
     renameFolder: "Rename folder",
     saveToLibrary: "Save to library",
     share: "Share notebook",
   } as const;
+
+  const coverSwatch =
+    "w-10 h-10 shrink-0 grid place-items-center rounded-xl hover:bg-overlay/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-90 transition-all";
 
   const confirmLabel = $derived(
     !d
       ? ""
       : d.kind === "move"
         ? "Move"
-        : d.kind === "tags"
+        : d.kind === "tags" || d.kind === "cover"
           ? "Save"
           : d.kind === "saveToLibrary"
             ? "Save to library"
@@ -161,7 +240,9 @@
       ? false
       : d.kind === "share"
         ? allPages || (rangeValid && pickedIds.length > 0)
-        : d.kind === "move" || d.kind === "tags" || !!text.trim(),
+        : d.kind === "cover"
+          ? coverDirty
+          : d.kind === "move" || d.kind === "tags" || !!text.trim(),
   );
 </script>
 
@@ -318,6 +399,82 @@
           suggestions={allTags(fsStore.store.allFiles)}
           onChange={(t) => (tags = t)}
         />
+      {:else if d.kind === "cover"}
+        <p class="text-content-2">
+          Shown in your library for <span class="font-semibold text-content-1">{d.file.title}</span>:
+          a colour, a picture, or both.
+        </p>
+        <div class="mx-auto w-36 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
+          {#if hasCover(coverKey, coverImage)}
+            <NotebookCover color={coverKey} image={coverImage} title={d.file.title} />
+          {:else}
+            <div class="absolute inset-0 grid place-items-center text-content-3">
+              <IconNotebook size={40} />
+            </div>
+          {/if}
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-sm font-semibold text-content-2">Colour</span>
+          <div class="flex flex-row flex-wrap gap-1" role="group" aria-label="Colour">
+            <button
+              type="button"
+              class={coverSwatch}
+              aria-label="No colour"
+              title="No colour"
+              aria-pressed={coverKey === null}
+              onclick={() => (coverKey = null)}
+            >
+              <span
+                class={[
+                  "grid place-items-center rounded-full border border-content-1/30 text-content-2 transition-all",
+                  coverKey === null ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                ]}
+              >
+                <IconCircleOff size={14} />
+              </span>
+            </button>
+            {#each COVER_COLORS as c (c.key)}
+              {@const active = coverKey === c.key}
+              <button
+                type="button"
+                class={coverSwatch}
+                aria-label={c.name}
+                title={c.name}
+                aria-pressed={active}
+                onclick={() => (coverKey = c.key)}
+              >
+                <span
+                  class={[
+                    "rounded-full border border-content-1/30 transition-all",
+                    COVER_BG[c.key],
+                    active ? "w-7 h-7 ring-2 ring-primary ring-offset-2 ring-offset-base-1" : "w-6 h-6",
+                  ]}
+                ></span>
+              </button>
+            {/each}
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-sm font-semibold text-content-2">Picture</span>
+          <div class="flex flex-row flex-wrap gap-2">
+            <button
+              type="button"
+              class="h-10 px-3 flex flex-row items-center gap-2 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95 transition-all"
+              onclick={choosePicture}
+            >
+              <IconPhoto size={18} /> Choose picture…
+            </button>
+            {#if coverImage}
+              <button
+                type="button"
+                class="h-10 px-3 flex flex-row items-center gap-2 rounded-xl text-content-2 hover:text-destructive hover:bg-destructive/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95 transition-all"
+                onclick={() => (coverPicture = { kind: "Remove" })}
+              >
+                <IconPhotoX size={18} /> Remove picture
+              </button>
+            {/if}
+          </div>
+        </div>
       {:else}
         {#if d.kind === "renameFolder"}
           <p class="text-content-2">

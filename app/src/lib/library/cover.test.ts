@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { COVER_BG, COVER_COLORS, COVER_H, COVER_TEXT, COVER_W, coverColor, coverGeometry, hasCover } from "./cover";
+import {
+  COVER_BG,
+  COVER_COLORS,
+  COVER_H,
+  COVER_TEXT,
+  COVER_W,
+  PictureTooLargeError,
+  changeCover,
+  coverColor,
+  coverFor,
+  coverGeometry,
+  dataUrlBytes,
+  fitCoverPicture,
+  hasCover,
+  type OpenNoteCover,
+} from "./cover";
 
 describe("coverColor", () => {
   it("knows the palette's keys and nothing else", () => {
@@ -68,5 +83,144 @@ describe("coverGeometry", () => {
     const g = coverGeometry(1, 1, { x: 0, y: 0, width: 0.02, height: 0.02 });
     expect(g.dw).toBeGreaterThanOrEqual(1);
     expect(g.dh).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("coverFor", () => {
+  it("is no cover when neither part is set", () => {
+    expect(coverFor(null, null)).toBeNull();
+  });
+
+  it("keeps a colour alone, a picture alone, or both", () => {
+    expect(coverFor("teal", null)).toEqual({ color: "teal", image: null });
+    expect(coverFor(null, "img-1")).toEqual({ color: null, image: "img-1" });
+    expect(coverFor("teal", "img-1")).toEqual({ color: "teal", image: "img-1" });
+  });
+});
+
+describe("dataUrlBytes", () => {
+  it("counts the decoded bytes, minus base64 padding", () => {
+    expect(dataUrlBytes("data:image/jpeg;base64,AAAA")).toBe(3);
+    expect(dataUrlBytes("data:image/jpeg;base64,AAA=")).toBe(2);
+    expect(dataUrlBytes("data:image/jpeg;base64,AA==")).toBe(1);
+    expect(dataUrlBytes("data:image/jpeg;base64,AAAAAAAA")).toBe(6);
+  });
+});
+
+/** A JPEG data URL of exactly `bytes` bytes (a multiple of 3, so no padding). */
+const jpeg = (bytes: number) => `data:image/jpeg;base64,${"A".repeat((bytes / 3) * 4)}`;
+
+describe("fitCoverPicture", () => {
+  it("takes the first encoding that fits and makes no more", async () => {
+    const sizes = [3000, 1200, 999, 600];
+    let calls = 0;
+    const url = await fitCoverPicture(async () => jpeg(sizes[calls++]), 1000);
+    expect(url).toBe(jpeg(999));
+    expect(calls).toBe(3);
+  });
+
+  it("accepts a picture exactly at the cap", async () => {
+    expect(await fitCoverPicture(async () => jpeg(999), 999)).toBe(jpeg(999));
+  });
+
+  it("walks down the steps in order, from full size to a smaller picture", async () => {
+    const steps: { scale: number; quality: number }[] = [];
+    await fitCoverPicture(async (step) => {
+      steps.push(step);
+      return steps.length < 3 ? jpeg(3000) : jpeg(300);
+    }, 1000);
+    expect(steps.map((s) => s.scale)).toEqual([1, 1, 0.85]);
+    expect(steps[0].quality).toBeGreaterThan(steps[1].quality);
+  });
+
+  it("refuses a picture that is still too large at the smallest step", async () => {
+    let calls = 0;
+    await expect(fitCoverPicture(async () => (calls++, jpeg(3000)), 1000)).rejects.toBeInstanceOf(
+      PictureTooLargeError,
+    );
+    expect(calls).toBe(5);
+  });
+});
+
+describe("changeCover", () => {
+  const picture = (data_url: string) => ({ kind: "Replace" as const, data_url });
+
+  /** An open tab whose save can be made to fail, with calls recorded. */
+  function fakeTab(cover: OpenNoteCover["cover"], o: { addId?: string | null; saved?: boolean } = {}) {
+    const log: string[] = [];
+    const tab: OpenNoteCover & { now: OpenNoteCover["cover"] } = {
+      cover,
+      now: cover,
+      addPicture: async (url) => {
+        log.push(`add ${url}`);
+        return o.addId === undefined ? "new-id" : o.addId;
+      },
+      setAndSave: async (next) => {
+        log.push(`save ${JSON.stringify(next)}`);
+        tab.now = next;
+        return o.saved ?? true;
+      },
+      restore: (back) => {
+        log.push("restore");
+        tab.now = back;
+      },
+    };
+    return { tab, log };
+  }
+
+  const closed = (ok: boolean) => {
+    let called = 0;
+    return { run: async () => (called++, ok), count: () => called };
+  };
+
+  it("uses the command, and not the tab, when the notebook is closed", async () => {
+    const c = closed(true);
+    expect(await changeCover({ color: "teal", picture: { kind: "Keep" } }, undefined, c.run)).toBe(true);
+    expect(c.count()).toBe(1);
+  });
+
+  it("returns the command's failure for a closed notebook", async () => {
+    expect(await changeCover({ color: null, picture: { kind: "Remove" } }, undefined, closed(false).run)).toBe(false);
+  });
+
+  it("a colour change keeps the open tab's picture without adding one", async () => {
+    const { tab, log } = fakeTab({ color: "red", image: "old" });
+    const c = closed(true);
+    expect(await changeCover({ color: "teal", picture: { kind: "Keep" } }, tab, c.run)).toBe(true);
+    expect(log).toEqual([`save ${JSON.stringify({ color: "teal", image: "old" })}`]);
+    expect(c.count()).toBe(0);
+  });
+
+  it("removing the picture keeps the colour", async () => {
+    const { tab, log } = fakeTab({ color: "red", image: "old" });
+    await changeCover({ color: "red", picture: { kind: "Remove" } }, tab, closed(true).run);
+    expect(log).toEqual([`save ${JSON.stringify({ color: "red", image: null })}`]);
+  });
+
+  it("stores a new picture and saves it with the colour", async () => {
+    const { tab, log } = fakeTab({ color: null, image: "old" });
+    expect(await changeCover({ color: "blue", picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run)).toBe(
+      true,
+    );
+    expect(log).toEqual([
+      "add data:image/jpeg;base64,AA==",
+      `save ${JSON.stringify({ color: "blue", image: "new-id" })}`,
+    ]);
+  });
+
+  it("when the picture cannot be stored, leaves the note alone and saves nothing", async () => {
+    const { tab, log } = fakeTab({ color: "red", image: "old" }, { addId: null });
+    expect(await changeCover({ color: "blue", picture: picture("data:image/jpeg;base64,AA==") }, tab, closed(true).run)).toBe(
+      false,
+    );
+    expect(log).toEqual(["add data:image/jpeg;base64,AA=="]);
+    expect(tab.now).toEqual({ color: "red", image: "old" });
+  });
+
+  it("when the save fails, puts the old cover back in the tab", async () => {
+    const { tab, log } = fakeTab({ color: "red", image: "old" }, { saved: false });
+    expect(await changeCover({ color: "blue", picture: { kind: "Remove" } }, tab, closed(true).run)).toBe(false);
+    expect(log.at(-1)).toBe("restore");
+    expect(tab.now).toEqual({ color: "red", image: "old" });
   });
 });

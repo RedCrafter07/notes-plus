@@ -44,7 +44,7 @@ until the note is saved.
 
 Notebooks have a context menu (`use:contextMenu` action: right-click, or a
 long press with pen/touch; plus a ⋯ button) with Open, Rename, Move to folder,
-Tags, Duplicate, Show in file manager and Move to trash; folders have Open and
+Tags, Cover…, Duplicate, Show in file manager and Move to trash; folders have Open and
 Rename. Commands live in `commands/library.rs` and rewrite metadata with
 `Rnpf::update_meta`, after checking the path is a note in the notebooks
 folder. A notebook that is **open in a tab** is changed in the tab and saved
@@ -72,6 +72,21 @@ and leaves the note as it was. The web build does the same with `update_rnpf_met
 under the patch's `cover.image`, which the caller picks); `setNoteCover` in
 `platform/web.ts` builds it. The web listings fill `File.cover_color` and
 `cover_image` from `inspect_rnpf_meta`, as `index_file` does on desktop.
+
+**Cover…** (not in the external-file menu, nor for a notebook a view-only guest
+has open) opens the cover dialog, a `NotebookDialogs.svelte` `cover` dialog. It
+picks a colour from the palette, or none, and a picture; Save calls
+`setNotebookCover` in `actions.svelte.ts`. An open notebook changes through its
+tab and is saved from there (`changeCover` in `cover.ts`, which also puts the
+old cover back if the save fails); a closed one goes through `set_note_cover`.
+A notebook another window has open is refused, since that window's save would
+not carry the picture. A picked picture is decoded first (a file the webview
+cannot open, and SVG, are refused), then cropped in `CropDialog`. The crop is
+free for now, and `coverGeometry` takes the centred 3:4 part of it. The result is
+encoded as JPEG, and `fitCoverPicture` steps its size and quality down until it
+is within `MAX_COVER_BYTES`. A failure leaves the note as it was: the reason is
+the one the command or the save reports, and a picture the frontend could not
+prepare gets its own toast.
 
 The frontend's palette is `library/cover.ts` (`COVER_COLORS`: red, peach,
 yellow, green, teal, blue, mauve, pink). A key outside it is kept in the file

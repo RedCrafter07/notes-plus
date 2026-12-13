@@ -240,6 +240,14 @@ tokens `cover-red`, `-peach`, `-yellow`, `-green`, `-teal`, `-blue`, `-mauve`,
 `-pink` (`mocha.css`), with `cover-content` (Crust) for text on them; use
 them only for covers, through `COVER_BG` / `COVER_TEXT`.
 
+**Cover colour row** (the Cover dialog, `NotebookDialogs.svelte`): nine
+swatches, "No colour" first (`IconCircleOff`), then the palette. Each is the
+`FillPicker` swatch (`w-10 h-10 rounded-xl`, `active:scale-90`, a
+`focus-visible` ring) around a `rounded-full` dot (`w-6 h-6`, and `w-7 h-7` with
+`ring-2 ring-primary` when chosen). Each has `title` and `aria-label` with its
+name, and `aria-pressed`. Nine options, so not a segmented control. The preview
+above it is `NotebookCover` in a `w-36` 3:4 well.
+
 **Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
 `bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,
 with a 56 px thumbnail well (`bg-base-3`, `aspect-[1/1.41]`) and a title over a

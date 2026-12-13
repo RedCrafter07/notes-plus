@@ -4,14 +4,16 @@ import { SvelteSet } from "svelte/reactivity";
 import { LINKED_NEW_NOTE, saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { folderOrdersStore, fsStore, loadLibraryLists, loadNotebooks, pinnedStore } from "#lib/state/fsStore.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
+import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
-import type { File, NoteData } from "#lib/tauri/bindings.ts";
+import type { CoverPicture, File, NoteCover, NoteData } from "#lib/tauri/bindings.ts";
 import { snapshotNote } from "#lib/editor/plain.svelte.ts";
 import { notePreview } from "#lib/editor/render/page.ts";
 import { sessionAssets } from "#lib/editor/assets.ts";
 import { rebaseFolder } from "#lib/util/fileSystem.svelte.ts";
 import { normalizeTags } from "./tags";
+import { changeCover } from "./cover";
 import { shareCopy, type ShareOptions } from "./share";
 
 /*
@@ -26,6 +28,7 @@ export const libraryDialog = $state<{
     | { kind: "rename"; file: File }
     | { kind: "move"; files: File[] }
     | { kind: "tags"; file: File }
+    | { kind: "cover"; file: File }
     | { kind: "renameFolder"; folder: string }
     | { kind: "saveToLibrary"; tab: Tab }
     | { kind: "share"; tab: Tab };
@@ -113,6 +116,47 @@ export async function setNotebookTags(file: File, tags: string[]) {
     ? await viaTab(tab, () => (tab.note.meta.tags = next))
     : await commands.setNoteTags(file.path, next);
   if (ok) await loadNotebooks();
+}
+
+const LINKED_COVER = "Close this notebook's other windows first, then change its cover.";
+
+/** Whether "Cover…" is offered: not for a notebook a view-only guest has open. */
+export function canSetCover(file: File): boolean {
+  return !collabManager.isViewOnlyTab(openTab(file.path));
+}
+
+/**
+ * Sets a notebook's cover (the cover dialog's Save). An open notebook changes
+ * through its tab and is saved from there; a closed one through
+ * `set_note_cover`. A failed save or command leaves the note as it was, and
+ * its own error message is what the user sees.
+ */
+export async function setNotebookCover(file: File, color: string | null, picture: CoverPicture): Promise<boolean> {
+  const tab = openTab(file.path);
+  if (tab && !canSetCover(file)) return false;
+  // Another window holds the note; its save would not carry this picture.
+  if (tab?.isLinked) {
+    popupManager.add({ type: "warning", message: LINKED_COVER });
+    return false;
+  }
+  if (tab?.savePromise) await tab.savePromise;
+  const open = tab
+    ? {
+        cover: ($state.snapshot(tab.note.meta.cover) ?? null) as NoteCover | null,
+        addPicture: async (dataUrl: string) => {
+          const id = await contentManager.addAsset(dataUrl, tab);
+          if (!id) popupManager.add({ type: "destructive", message: "The picture could not be added to the notebook." });
+          return id;
+        },
+        setAndSave: (cover: NoteCover | null) => viaTab(tab, () => (tab.note.meta.cover = cover)),
+        restore: (cover: NoteCover | null) => {
+          tab.note.meta.cover = cover;
+        },
+      }
+    : undefined;
+  const ok = await changeCover({ color, picture }, open, () => commands.setNoteCover(file.path, color, picture));
+  if (ok) await loadNotebooks();
+  return ok;
 }
 
 export async function duplicateNotebook(file: File) {
