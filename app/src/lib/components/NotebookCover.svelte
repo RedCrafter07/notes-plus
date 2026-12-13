@@ -55,7 +55,7 @@
   {:else if glyph}
     {@const Glyph = glyph.icon}
     <span class="absolute inset-0 grid place-items-center pointer-events-none">
-      <span class="grid place-items-center w-9 h-9 rounded-full bg-base-1/85 backdrop-blur-sm text-content-1">
+      <span class={["grid place-items-center rounded-full bg-base-1/85 backdrop-blur-sm text-content-1", small ? "w-7 h-7" : "w-9 h-9"]}>
         <Glyph size={small ? 16 : 20} />
       </span>
     </span>

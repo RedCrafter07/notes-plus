@@ -243,15 +243,22 @@
           {#if isSelected}<IconCheck size={14} stroke={3} />{/if}
         </span>
       {/if}
-      <span class="relative w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
-        {#if hasCoverLook({ color: file.cover_color, image: file.cover_image, icon: file.cover_icon })}
-          <NotebookCover color={file.cover_color} image={file.cover_image} icon={file.cover_icon} small />
-        {:else if file.preview}
-          <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />
-        {:else}
-          <IconNotebook size={20} class="text-primary/70" />
-        {/if}
-      </span>
+      {#if hasCoverLook({ color: file.cover_color, image: file.cover_image, icon: file.cover_icon })}
+        <!-- 3:4 like the card, or the picture is cropped; the outer box keeps the rows aligned. -->
+        <span class="w-10 h-12 shrink-0 grid place-items-center">
+          <span class="relative w-9 h-12 rounded-md overflow-hidden">
+            <NotebookCover color={file.cover_color} image={file.cover_image} icon={file.cover_icon} small />
+          </span>
+        </span>
+      {:else}
+        <span class="w-10 h-12 shrink-0 rounded-md overflow-hidden bg-base-1 grid place-items-center">
+          {#if file.preview}
+            <img src={file.preview} alt="" draggable="false" class="w-full h-full object-contain" />
+          {:else}
+            <IconNotebook size={20} class="text-primary/70" />
+          {/if}
+        </span>
+      {/if}
       <span class="flex-1 min-w-0 flex flex-col">
         <span class="font-semibold truncate">{file.title}</span>
         {#if file.tags.length}

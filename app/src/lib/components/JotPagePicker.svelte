@@ -321,7 +321,10 @@
         >
           <div class="relative w-full aspect-[1/1.41] rounded-md overflow-hidden bg-base-3 grid place-items-center">
             {#if hasCoverLook({ color: n.cover_color, image: n.cover_image, icon: n.cover_icon })}
-              <NotebookCover color={n.cover_color} image={n.cover_image} icon={n.cover_icon} />
+              <!-- Covers are 3:4, the page well is A4: the cover keeps its shape. -->
+              <div class="relative w-full aspect-[3/4]">
+                <NotebookCover color={n.cover_color} image={n.cover_image} icon={n.cover_icon} />
+              </div>
             {:else if n.preview}
               <img src={n.preview} alt="" class="max-w-full max-h-full object-contain" draggable="false" />
             {:else}
