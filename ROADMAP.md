@@ -239,7 +239,6 @@ all earlier releases.
 3. `[Linux]` Check pen pressure and eraser end on WebKitGTK.
 
 **Before tagging a release:**
-- Ship the MathJax Apache-2.0 licence text and the attribution for its New Computer Modern glyphs (GUST Font License) with the app, as a notice file next to the binaries or on the About page (`docs/agents/release.md`, Third-party notices).
 - Run the release smoke test above on the installed builds.
 - Check with a real pen: pressure, eraser end, barrel button, and taps on tape and on link buttons.
 
@@ -258,14 +257,11 @@ all earlier releases.
 - ✅ **Faster presenting** — Page changes go to the audience as patches (in a debug build, a finished stroke arrives in about 0.1 s instead of 1.7–1.9 s), and the audience backdrop is drawn on the CPU, which stops white flashes on Intel graphics.
 - ✅ **Fixes & speed** — Loaded blocks double as their plain copies (heap after the first save of a dense note: 229 → 30 MB), blank thumbnails are never cached or saved, a lasso selection survives a small move, "Show toolbars" sits at the bottom left, and the top-bar icons are one size.
 - ✅ **Breaking:** the "Pen / highlighter" double-press action is gone; "Two tools" does the same with any pair, and stored settings are migrated.
-
-**Planned for this alpha:**
-
-- 📋 **Straighten selection** `(M)` — Level a tilted selection, straighten written text, and a slider for how much to smooth wobbly lines.
-- 📋 **Notebook covers** `(M)`
-- 📋 **Slimmer top-bar buttons** `(S)` — Smaller buttons next to the window controls, so tabs are not crammed in small windows.
-- 📋 **Segmented control component** `(S)` — One shared component, first used on the Export page.
-- 📋 **Web build shows its commit** `(S)`
+- ✅ **Straighten selection** — Level a tilted selection, straighten written lines with a slider, and smooth wobbly lines and shapes (recognised writing is left alone); one undo step per release of a slider.
+- ✅ **Notebook covers** — A colour, a 3:4 picture, a title, a subtitle and an icon, set from the library or the notebook settings.
+- ✅ **Slimmer top-bar buttons** next to the window controls.
+- ✅ **Segmented control** — One shared component for the sidebar and the Export page.
+- ✅ **Web build shows its commit.**
 
 **Postponed past this alpha:** plugin work (the export hook, GoodNotes export, a OneNote importer), scribble to delete, editing shape points, and the Linux / WebKitGTK parity pass (needs real hardware). See their phases above.
 
