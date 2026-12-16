@@ -14,8 +14,8 @@
       html, body {
         margin: 0;
         height: 100%;
-        background: #1e1e2e;
-        color: #cdd6f4;
+        background: var(--base-1, #1e1e2e);
+        color: var(--content-1, #cdd6f4);
         font-family: system-ui, -apple-system, sans-serif;
         touch-action: pan-x pan-y;
       }
@@ -28,7 +28,7 @@
         align-items: center;
         justify-content: center;
         gap: 16px;
-        background: #1e1e2e;
+        background: var(--base-1, #1e1e2e);
         transition: opacity 160ms ease;
         touch-action: none;
       }
@@ -49,6 +49,24 @@
         }
       }
     </style>
+    <script>
+      /*
+       * The colour theme of the last session (lib/theme/appearance.svelte.ts
+       * keeps it under this key), set before the first paint so a custom theme
+       * does not flash Mocha. The app applies the stored one once it has loaded.
+       */
+      (function () {
+        try {
+          var look = JSON.parse(localStorage.getItem("rednotes-plus.look") || "null");
+          if (!look) return;
+          var rootStyle = document.documentElement.style;
+          for (var variable in look.vars) rootStyle.setProperty(variable, look.vars[variable]);
+          rootStyle.setProperty("color-scheme", look.scheme);
+        } catch (e) {
+          /* Storage blocked or a damaged entry: Mocha, as before. */
+        }
+      })();
+    </script>
     <script>
       (function () {
         var dismissed = false;

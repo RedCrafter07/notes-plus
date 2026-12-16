@@ -53,6 +53,7 @@
   import { invalidateInk } from "#lib/editor/render/scheduler.ts";
   import { enablePenWindowDrag } from "#lib/util/penWindowDrag.ts";
   import { installUnloadGuard } from "#lib/editor/unloadGuard.ts";
+  import { followAppearance, settleAppearance } from "#lib/theme/appearance.svelte.ts";
 
   const { children } = $props();
 
@@ -154,6 +155,7 @@
       // Settings first, so the tab bar matches the window's title bar (which
       // the backend created from the same setting) before ready() shows it.
       settingsStore.store = await commands.getSettings();
+      settleAppearance();
       titleBar.init();
       // ready() also emits files from "Open with"; a plugin's file type needs
       // its importer registered by then, or it is refused as unknown.
@@ -166,6 +168,9 @@
 
     return listeners.stop;
   });
+
+  // The colour theme of this window follows the settings (see `theme/appearance.svelte.ts`).
+  onMount(() => followAppearance());
 
   // Follow the title bar setting when it is changed at runtime.
   $effect(() => {

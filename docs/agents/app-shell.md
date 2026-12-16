@@ -80,6 +80,46 @@ are components in `lib/components/settings/`. A search box filters the
 settings and dims sections without a match (`library/settingsSearch.ts`,
 tested), and the sidebar follows the scroll (`pickActiveCategory`).
 
+## Colour themes
+
+Settings > Appearance (`components/settings/AppearanceSettings.svelte`, the
+editor `ThemeEditor.svelte`) chooses the colours of the whole app. The settings
+hold `theme` (a built-in id, or the id of a custom theme) and `custom_themes`
+(`CustomTheme`: id, name, `scheme` dark or light, and token colours). Rust
+(`structs/theme.rs`) keeps them well formed on load and on save: at most 20
+themes, names at most 40 characters, ids of letters, digits, `-` and `_`, and
+only the 28 tokens of `mocha.css` with `#rrggbb` values. A custom theme may not
+take a built-in id (`BUILTIN_THEME_IDS`), so such a theme is dropped. A theme
+that fails is dropped alone, and a `theme` that names no theme is Mocha. A test
+checks the token list against `mocha.css`, and a test checks `BUILTIN_THEME_IDS`
+against the table in `builtinThemes.ts`.
+
+Built-in themes: Mocha (`mocha.css`) and eleven palettes (one a true-black OLED theme) in
+`lib/theme/builtinThemes.ts` (Macchiato, Frappé, Nord, Dracula, Gruvbox Dark and
+Tokyo Night are dark; Latte, Gruvbox Light, Solarized Light and Rosé Pine Dawn
+are light). They are read-only. The Appearance list shows them first, grouped
+Dark and Light, then "Your themes". The editor of a built-in theme shows its
+colours without controls and offers "Duplicate to edit", which makes a custom
+copy with its colours and scheme. Where a palette fails the contrast checks,
+its colour is nudged and the comment on that line says so; `builtinThemes.test.ts`
+checks every built-in has all tokens, valid hex, no `contrastWarnings`, and
+content-1 and content-2 at 4.5:1 on all three surfaces.
+
+`lib/theme/theme.ts` is pure: the token table and its groups, the Mocha table,
+`BUILT_IN_THEMES` (Mocha and the built-ins in the shape of a custom theme),
+`lookFor` (which looks at the built-ins first), `takenThemeIds` (the ids a new
+theme must avoid), `themeStyle` (the variable overrides), `contrastWarnings`
+(text on its background below 4.5:1), and the theme file (`.json`, with a format
+marker, imported and exported through the platform's `pickFiles` and
+`commands.exportFile`).
+`appearance.svelte.ts` puts the look on `documentElement` in every app window:
+`AppShell` follows it once the settings have loaded (`settleAppearance`), sets
+`color-scheme`, and keeps the look in localStorage (`rednotes-plus.look`), which
+the inline script in `app.html` applies before the first paint. The editor sets
+the store at once, so a colour shows while it is picked, and writes the settings
+after a 400 ms pause. The presenter's audience window (`/present`) runs no app
+shell and keeps the Mocha colours of `mocha.css`.
+
 ## Languages
 
 Interface text comes from a small catalogue in `lib/i18n/`. `en.ts` is the

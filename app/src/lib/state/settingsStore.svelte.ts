@@ -41,6 +41,8 @@ export const settingsStore = new Store<Settings>({
   collab_relay_url: null,
   collab_name: "",
   export_name: "{notebook}",
+  theme: "mocha",
+  custom_themes: [],
 });
 
 /**

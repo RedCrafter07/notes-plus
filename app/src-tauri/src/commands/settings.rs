@@ -16,6 +16,8 @@ pub(crate) fn load_settings(app: &tauri::AppHandle) -> Settings {
     notes
 }
 fn save_settings(app: &tauri::AppHandle, settings: Settings) {
+    // Stored and broadcast in the same form that loads, so every window agrees.
+    let settings = settings.sanitized();
     let Ok(store) = paths::open_store(app) else {
         show_error("Failed to open store while saving settings".into());
         return;

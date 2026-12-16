@@ -18,6 +18,7 @@
   import SegmentedControl from "#lib/components/SegmentedControl.svelte";
   import type { SegmentOption } from "#lib/components/segmented.ts";
   import Switch from "#lib/components/Switch.svelte";
+  import AppearanceSettings from "#lib/components/settings/AppearanceSettings.svelte";
   import AboutSettings from "#lib/components/settings/AboutSettings.svelte";
   import PenSettings from "#lib/components/settings/PenSettings.svelte";
   import PluginsSettings from "#lib/components/settings/PluginsSettings.svelte";
@@ -65,6 +66,7 @@
   // Search matches the English and the current-language text (`searchTerms`).
   const showLanguage = $derived(
     matchesSetting(
+  let appearanceHasMatch = $state(true);
       query,
       ...searchTerms("settings.category.general", "settings.language.label"),
       ...languageOptions.map((o) => o.label),
@@ -440,6 +442,7 @@
           void jumpTo(c.id, "smooth", true);
         }}
         class={[
+    appearance: appearanceHasMatch,
           "flex flex-row gap-3 items-center px-3 h-11 rounded-lg font-semibold transition-all active:scale-95",
           active ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
           dimmed && "opacity-40",
@@ -617,6 +620,8 @@
           {/if}
           {#if showVersionHistory}
             <Switch
+    <AppearanceSettings {query} bind:hasMatch={appearanceHasMatch} />
+
               id="version-history"
               label={t("settings.saving.versions.label")}
               description={t("settings.saving.versions.description")}

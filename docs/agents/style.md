@@ -33,6 +33,14 @@ Catppuccin Mocha. Never hard-code a palette hex in a component.
 | `primary` | Selected, active, links, focus rings |
 | `info` / `success` / `warning` / `destructive` | Status only, with their `-content` text colours |
 
+Themes: Mocha and eleven built-in palettes (one true black) (dark and light; `lib/theme/builtinThemes.ts`)
+are read-only, and the user can copy one and replace any token (Settings > Appearance,
+`lib/theme/`). A theme sets the same CSS variables as `mocha.css`, on the document,
+so a component's colour is always a token and never a hex, and it must read well on
+a light base as well as the dark one. The fixed exceptions are the ones that
+must not change with the theme: QR codes stay on `bg-white`, and the page paper
+and its ink are not UI (`inkColor.ts`).
+
 Tints: `bg-primary/15` for a selected or tagged item, `bg-destructive/10`
 for a destructive hover. Borders are `border-content-1/10`; a stronger
 `border-2 border-primary` marks focus or an open control.
@@ -282,6 +290,21 @@ gap-1 max-h-48 overflow-y-auto touch-pan-y`. Each button is `w-11 h-11
 rounded-xl` with `data-cell` (the grid has `gridArrowKey`), `title` and
 `aria-label` with its name, and `aria-pressed`; the chosen one is `bg-primary/15
 text-primary`. A stored icon this build lacks shows no button as chosen.
+
+**Theme card** (`settings/AppearanceSettings.svelte`, in a `role="radiogroup"`
+grid `grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]`): a `role="radio"` button
+with `rounded-xl border-2 p-2`, chosen = `border-primary bg-primary/15`, other =
+`border-content-1/10 bg-base-1`. Its strip of six colours is a `h-8 rounded-lg`
+row of spans whose `background` comes from the theme's data; that is the one
+place a colour is set inline, because the colour is user data, not a token.
+
+**Colour row** (`settings/ThemeEditor.svelte`): the colours of one theme, grouped
+under `text-xs uppercase` labels in a `bg-base-2` well. Each row is a `min-h-11`
+button with a 24 px swatch, the token's name and its hex (`text-xs tabular-nums`),
+`aria-expanded`, and `active:scale-95`; a colour that differs from the built-in
+one shows a reset (`IconArrowBackUp`, `w-9 h-9`, with `title` and `aria-label`).
+The open row shows `ColorPicker` under it. A contrast warning is a `bg-warning/15`
+box with `IconAlertTriangle`, one line per failing pair.
 
 **Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
 `bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,

@@ -105,6 +105,8 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 const MAX_RECENT = 20;
+  theme: "mocha",
+  custom_themes: [],
 const SEED_RECENT = 6;
 const KV_SETTINGS = "settings";
 const KV_RECENT = "recent";

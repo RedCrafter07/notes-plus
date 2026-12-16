@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use specta::Type;
 
+use super::theme::{take_custom_themes, CustomTheme, MOCHA_THEME};
+
 /// Which edge of the editor the toolbar is docked to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Type, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -185,6 +187,12 @@ pub struct Settings {
     /// The file name of exports, as a template: `{notebook}`, `{page}` and
     /// `{date}` are filled in, other text stays (see `fileName.ts`).
     pub export_name: String,
+    /// The colour theme in use: `"mocha"` or another built-in id (see
+    /// `BUILTIN_THEME_IDS`), otherwise the id of one of `custom_themes`. An id
+    /// that matches none is Mocha.
+    pub theme: String,
+    /// The colour themes the user made (Settings > Appearance).
+    pub custom_themes: Vec<CustomTheme>,
 }
 
 impl Settings {
@@ -193,7 +201,10 @@ impl Settings {
     /// the whole object and reset every setting. `None` if it does not parse.
     pub fn from_stored(mut value: Value) -> Option<Self> {
         migrate_legacy(&mut value);
-        serde_json::from_value(value).ok()
+        let custom_themes = take_custom_themes(&mut value);
+        let mut settings: Self = serde_json::from_value(value).ok()?;
+        settings.custom_themes = custom_themes;
+        Some(settings.sanitized())
     }
 }
 
@@ -252,6 +263,8 @@ impl Default for Settings {
             collab_relay_url: None,
             collab_name: String::new(),
             export_name: "{notebook}".into(),
+            theme: MOCHA_THEME.into(),
+            custom_themes: Vec::new(),
         }
     }
 }

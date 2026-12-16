@@ -4,6 +4,7 @@ import {
   IconFileText,
   IconInfoCircle,
   IconLanguage,
+  IconPalette,
   IconPencil,
   IconPointer,
   IconPresentation,
@@ -21,6 +22,7 @@ import { t } from "#lib/i18n/index.svelte.ts";
  */
 export const SETTINGS_CATEGORIES = [
   { id: "general", get label() { return t("settings.category.general"); }, icon: IconLanguage },
+  { id: "appearance", get label() { return t("settings.category.appearance"); }, icon: IconPalette },
   { id: "pen", get label() { return t("settings.category.pen"); }, icon: IconPencil },
   { id: "editing", get label() { return t("settings.category.editing"); }, icon: IconPointer },
   { id: "pages", get label() { return t("settings.category.pages"); }, icon: IconFileText },
