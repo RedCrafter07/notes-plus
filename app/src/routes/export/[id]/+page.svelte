@@ -137,6 +137,8 @@
   let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false, links: true });
   let busy = $state(false);
 
+  // Off by default: the cover's picture is large. Shown only when the notebook has a cover.
+  let embedCover = $state(false);
   let previewPage = $state(contentManager.currentPage);
   const page = $derived(contentManager.pages[previewPage]);
   /** Regions on the previewed page, in export order. */
@@ -250,6 +252,7 @@
       copying = false;
     }
   }
+        embedCover,
 
   const count = $derived(jobs.length);
   const summary = $derived(
@@ -541,6 +544,17 @@
             onclick={doExport}
           >
             {#if busy}
+            {#if tab?.note.meta.cover}
+              <Switch
+                id="export-embed-cover"
+                label={t("exporting.embed.cover")}
+                description={t("exporting.embed.cover.description")}
+                checked={embedCover}
+                onChange={(v) => {
+                  embedCover = v;
+                }}
+              />
+            {/if}
               <IconLoader2 class="animate-spin" /> {t("exporting.page.exporting")}
             {:else}
               <IconCheck /> <span class="truncate">{summary}</span>

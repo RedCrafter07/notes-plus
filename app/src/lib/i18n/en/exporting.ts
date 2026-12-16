@@ -82,6 +82,8 @@ export const exporting = {
   "exporting.embed.regions": "Leave out export regions",
   "exporting.embed.links": "Leave out links to other notebooks",
   "exporting.embed.links.description": "Links to your other notebooks, with their titles. Links within this notebook stay.",
+  "exporting.embed.cover": "Include the cover",
+  "exporting.embed.cover.description": "Adds the notebook's cover to the embedded copy. The picture is large, so the file grows.",
   "exporting.resolution": "Resolution",
 
   // The region list and the region canvas.

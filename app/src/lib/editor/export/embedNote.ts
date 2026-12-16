@@ -13,6 +13,8 @@ export interface EmbedOptions {
   includePaper: boolean;
   /** What the copy leaves out, as the share dialog does (dates, bookmarks, regions, links to other notebooks). */
   privacy: PrivacyOptions;
+  /** Keep the notebook's cover (its picture is large, so it is off unless asked). */
+  cover: boolean;
 }
 
 /**
@@ -49,8 +51,8 @@ export function embeddedNote(full: NoteData, jobs: EmbedJob[], o: EmbedOptions, 
 
   const kept = withoutPrivate(exported, full.meta, o.privacy, now);
   return {
-    // No cover: an export is some pages, not the notebook, and the picture is large.
-    meta: { ...kept.meta, id: crypto.randomUUID(), folder: null, tags: [], cover: null },
+    // Without `cover`, no cover: an export is some pages, not the notebook, and the picture is large.
+    meta: { ...kept.meta, id: crypto.randomUUID(), folder: null, tags: [], cover: o.cover ? (full.meta.cover ?? null) : null },
     content: { pages: kept.pages },
     state: {
       zoom: 1,

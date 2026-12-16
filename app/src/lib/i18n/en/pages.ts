@@ -75,6 +75,8 @@ export const pages = {
   "pages.notebook-dialogs.share.save-copy": "Save copy…",
   "pages.notebook-dialogs.share.intro-before": "Saves a copy of",
   "pages.notebook-dialogs.share.intro-after": " to send to someone. It gets its own identity and opens on the first page; your notebook is not changed.",
+  "pages.notebook-dialogs.share.include-cover": "Include the cover",
+  "pages.notebook-dialogs.share.include-cover.note": "Its colour, title and picture. The picture makes the file larger.",
   "pages.notebook-dialogs.share.leave-folder": "Leave out the folder",
   "pages.notebook-dialogs.share.leave-tags": "Leave out the tags",
   "pages.notebook-dialogs.share.leave-dates": "Leave out dates",

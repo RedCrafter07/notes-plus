@@ -24,6 +24,8 @@ export interface PrivacyOptions {
 export interface ShareOptions extends PrivacyOptions {
   folder: boolean;
   tags: boolean;
+  /** Keep the cover (its colour, title and picture); off clears `meta.cover`. */
+  cover: boolean;
   /** Only these pages (ids); all when undefined. */
   pages?: string[];
 }
@@ -73,7 +75,8 @@ export function withoutPrivate(
  * A clean copy of a note for someone else: a fresh id (it is their note
  * now), the view reset to the first page, and what is private to you
  * (folder, tags, and optionally dates, bookmarks, export regions) left out.
- * Pure, so it is tested.
+ * The cover is kept only with `o.cover`: the backend writes its picture only
+ * when `meta.cover` points at it. Pure, so it is tested.
  */
 export function shareCopy(note: NoteData, o: ShareOptions, freshState: NoteData["state"], now: string): NoteData {
   const kept = withoutPrivate(
@@ -88,6 +91,7 @@ export function shareCopy(note: NoteData, o: ShareOptions, freshState: NoteData[
       id: crypto.randomUUID(),
       folder: o.folder ? null : note.meta.folder,
       tags: o.tags ? [] : note.meta.tags,
+      cover: o.cover ? note.meta.cover : null,
     },
     content: { ...note.content, pages: kept.pages },
     // Study progress is the sender's own: a copy starts with none.

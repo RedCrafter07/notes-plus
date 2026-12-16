@@ -76,6 +76,8 @@ export const pages: Record<keyof typeof enPages, Message> = {
   "pages.notebook-dialogs.share.save-copy": "Kopie speichern…",
   "pages.notebook-dialogs.share.intro-before": "Speichert eine Kopie von",
   "pages.notebook-dialogs.share.intro-after": " zum Verschicken an jemanden. Sie bekommt eine eigene Kennung und öffnet sich auf der ersten Seite. Dein Notizbuch bleibt unverändert.",
+  "pages.notebook-dialogs.share.include-cover": "Deckblatt einbeziehen",
+  "pages.notebook-dialogs.share.include-cover.note": "Farbe, Titel und Bild des Deckblatts. Das Bild macht die Datei größer.",
   "pages.notebook-dialogs.share.leave-folder": "Ordner weglassen",
   "pages.notebook-dialogs.share.leave-tags": "Tags weglassen",
   "pages.notebook-dialogs.share.leave-dates": "Datumsangaben weglassen",

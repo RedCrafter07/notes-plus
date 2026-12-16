@@ -13,7 +13,7 @@ const note = {
 } as unknown as NoteData;
 const fresh = { zoom: 1, pan_x: 0, pan_y: 0, current_page: 0, current_layer: 0, collapsed_sections: [] } as unknown as NoteData["state"];
 
-const none = { folder: false, tags: false, timestamps: false, bookmarks: false, regions: false, links: false };
+const none = { folder: false, tags: false, cover: true, timestamps: false, bookmarks: false, regions: false, links: false };
 
 describe("shareCopy", () => {
   it("gets a fresh id and a reset view, nothing else changes by default", () => {
@@ -27,7 +27,7 @@ describe("shareCopy", () => {
   });
 
   it("leaves out what is asked", () => {
-    const c = shareCopy(note, { folder: true, tags: true, timestamps: true, bookmarks: true, regions: true, links: true }, fresh, "9");
+    const c = shareCopy(note, { folder: true, tags: true, cover: false, timestamps: true, bookmarks: true, regions: true, links: true }, fresh, "9");
     expect(c.meta.folder).toBeNull();
     expect(c.meta.tags).toEqual([]);
     expect(c.meta.created_at).toBe("9");
@@ -40,9 +40,21 @@ describe("shareCopy", () => {
   it("keeps the cover, so the receiver recognises the notebook", () => {
     const cover = { color: "teal", image: "cover-1" };
     const covered = { ...note, meta: { ...note.meta, cover } };
-    const all = { folder: true, tags: true, timestamps: true, bookmarks: true, regions: true, links: true };
+    const all = { folder: true, tags: true, cover: true, timestamps: true, bookmarks: true, regions: true, links: true };
     expect(shareCopy(covered, none, fresh, "9").meta.cover).toEqual(cover);
     expect(shareCopy(covered, all, fresh, "9").meta.cover).toEqual(cover);
+  });
+
+  it("removes the cover when the switch is off, and leaves the notebook's own", () => {
+    const cover = { color: "teal", image: "cover-1" };
+    const covered = { ...note, meta: { ...note.meta, cover } };
+    expect(shareCopy(covered, { ...none, cover: false }, fresh, "9").meta.cover).toBeNull();
+    expect(covered.meta.cover).toEqual(cover);
+  });
+
+  it("a notebook without a cover gets none, with the switch on or off", () => {
+    expect(shareCopy(note, none, fresh, "9").meta.cover).toBeUndefined();
+    expect(shareCopy(note, { ...none, cover: false }, fresh, "9").meta.cover).toBeNull();
   });
 
   it("keeps only the picked pages, and does not change the original", () => {

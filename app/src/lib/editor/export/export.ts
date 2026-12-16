@@ -61,6 +61,8 @@ export interface ExportOptions {
   /** What the embedded copy leaves out; the share dialog's defaults (links to other notebooks). */
   embedOptions?: PrivacyOptions;
 }
+  /** Keep the notebook's cover in the embedded copy. Off unless chosen: the picture is large. */
+  embedCover?: boolean;
 
 /**
  * The background a page is exported on in this format. PDF and JPEG have no
@@ -169,6 +171,7 @@ async function packEmbeddedRnpf(jobs: EmbedJob[], o: ExportOptions): Promise<{ b
   };
   const now = String(Math.floor(Date.now() / 1000));
   const trimmed = embeddedNote(snapshotNote(tab.note), jobs, embed, now);
+    cover: o.embedCover ?? false,
 
   const b64 = await commands.packNoteBytes(tab.assets, trimmed);
   if (!b64) return null;

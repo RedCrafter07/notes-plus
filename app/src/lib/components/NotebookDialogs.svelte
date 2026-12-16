@@ -67,6 +67,9 @@
 
   // Share: what the copy leaves out, and which pages it has.
   let strip = $state({ folder: true, tags: true, timestamps: false, bookmarks: false, regions: false, links: true });
+  // Kept by default, as the copy always was; the switch only shows for a notebook with a cover.
+  let shareCover = $state(true);
+  const shareHasCover = $derived(d?.kind === "share" && !!d.tab.note.meta.cover);
   let allPages = $state(true);
   let pickedIds = $state<string[]>([]);
   let rangeDraft = $state<string>();
@@ -179,7 +182,7 @@
     busyTicket = true;
     try {
       const ids = allPages ? undefined : pickedIds;
-      p2pTicket = await shareNotebookViaTicket(d.tab, { ...strip, pages: ids });
+      p2pTicket = await shareNotebookViaTicket(d.tab, { ...strip, cover: shareCover, pages: ids });
     } finally {
       busyTicket = false;
     }
@@ -210,7 +213,7 @@
         if (!(await saveToLibrary(d.tab, { title: text, folder, tags }))) return;
       } else if (d.kind === "share") {
         const ids = allPages ? undefined : pickedIds;
-        if (!(await shareNotebook(d.tab, { ...strip, pages: ids }))) return;
+        if (!(await shareNotebook(d.tab, { ...strip, cover: shareCover, pages: ids }))) return;
       } else {
         const to = text.split("/").map((s) => s.trim()).filter(Boolean).join("/");
         if (to && to !== d.folder) await renameFolder(d.folder, to);
@@ -293,6 +296,15 @@
           {t("pages.notebook-dialogs.share.intro-before")} <span class="font-semibold text-content-1">{d.tab.note.meta.title}</span>{t("pages.notebook-dialogs.share.intro-after")}
         </p>
         <div class="flex flex-col gap-3">
+          {#if shareHasCover}
+            <Switch
+              id="share-cover"
+              label={t("pages.notebook-dialogs.share.include-cover")}
+              description={t("pages.notebook-dialogs.share.include-cover.note")}
+              checked={shareCover}
+              onChange={(v) => { shareCover = v; }}
+            />
+          {/if}
           <Switch id="share-folder" label={t("pages.notebook-dialogs.share.leave-folder")} checked={strip.folder} onChange={(v) => { strip.folder = v; }} />
           <Switch id="share-tags" label={t("pages.notebook-dialogs.share.leave-tags")} checked={strip.tags} onChange={(v) => { strip.tags = v; }} />
           <Switch

@@ -82,6 +82,8 @@ export const exporting: Record<keyof typeof enExporting, Message> = {
   "exporting.embed.regions": "Exportbereiche weglassen",
   "exporting.embed.links": "Links zu anderen Notizbüchern weglassen",
   "exporting.embed.links.description": "Links zu deinen anderen Notizbüchern mit ihren Titeln. Links innerhalb dieses Notizbuchs bleiben.",
+  "exporting.embed.cover": "Deckblatt einbeziehen",
+  "exporting.embed.cover.description": "Fügt das Deckblatt des Notizbuchs zur eingebetteten Kopie hinzu. Das Bild ist groß, daher wird die Datei größer.",
   "exporting.resolution": "Auflösung",
 
   "exporting.list.reorder": "{name} neu sortieren (Alt+Up/Down)",
