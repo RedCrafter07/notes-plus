@@ -52,6 +52,6 @@
       if (e.key === "Enter") commit(draft.trim());
     }}
   >
-    <ColorSwatch value={draft} onchange={commit} />
+    <ColorSwatch bind:value={draft} onchange={commit} />
   </Input>
 </div>

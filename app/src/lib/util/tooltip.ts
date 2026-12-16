@@ -28,8 +28,9 @@ export function splitShortcut(text: string): { label: string; shortcut?: string 
 }
 
 /**
- * Places a tooltip near `anchor`, preferring below unless there is not enough
- * room, and clamping inside `viewport`.
+ * Places a tooltip (or a small popover, such as the colour picker) near
+ * `anchor`, preferring below unless there is not enough room, and clamping
+ * inside `viewport`.
  */
 export function placeTooltip(
   anchor: RectLike,

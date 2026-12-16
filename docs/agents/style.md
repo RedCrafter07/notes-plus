@@ -41,6 +41,8 @@ a light base as well as the dark one. The fixed exceptions are the ones that
 must not change with the theme: QR codes stay on `bg-white`, and the page paper
 and its ink are not UI (`inkColor.ts`).
 
+A colour is always picked with `ColorPicker` (`ColorSwatch` opens it in a popover; `ColorInput` is a hex field with one), never a native `<input type="color">`.
+
 Tints: `bg-primary/15` for a selected or tagged item, `bg-destructive/10`
 for a destructive hover. Borders are `border-content-1/10`; a stronger
 `border-2 border-primary` marks focus or an open control.
