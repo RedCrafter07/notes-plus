@@ -188,11 +188,18 @@
   const plan = $derived(
     planBar(barWidth || Infinity, { compact, fixed: barChromeWidth({ compact, merged }) }, [
       { id: "pages", available: hasActiveTab, pinned: false, always: "inline" },
-      { id: "export", available: hasActiveTab, pinned: false, always: "menu" },
       { id: "settings", available: hasActiveTab, pinned: false, always: "menu" },
-      { id: "collab", available: hasTabs && capabilities.collab, pinned: collabManager.active, always: "auto" },
+      // Collaborate lives in More actions, except while a session is live.
+      {
+        id: "collab",
+        available: hasTabs && capabilities.collab,
+        pinned: collabManager.active,
+        always: collabManager.active ? "auto" : "menu",
+      },
       { id: "present", available: hasActiveTab && capabilities.presenter, pinned: presenter.active, always: "auto" },
       { id: "bell", available: hasTabs, pinned: false, always: "auto" },
+      // Last in line, so it is the last action to leave the bar.
+      { id: "export", available: hasActiveTab, pinned: false, always: "auto" },
     ]),
   );
   const inBar = (id: string) => plan.inline.includes(id);
@@ -218,7 +225,7 @@
     await presenter.toggle();
   }
 
-  /** The actions that left the bar, then Export and Notebook settings, which always live here. */
+  /** The actions that left the bar, then Notebook settings, which always lives here. */
   function moreItems(): MenuItem[] {
     const items: MenuItem[] = [];
     if (inMore("present")) {
@@ -239,15 +246,16 @@
         onSelect: () => popupManager.toggleCenter(),
       });
     }
+    if (inMore("export")) {
+      items.push({ label: "Export… (Ctrl+E)", icon: IconFileExport, onSelect: exportTab });
+    }
     if (hasActiveTab) {
-      items.push(
-        { label: "Export… (Ctrl+E)", icon: IconFileExport, separator: items.length > 0, onSelect: exportTab },
-        {
-          label: "Notebook settings…",
-          icon: IconSettings,
-          onSelect: () => overlayManager.setOpen("notebook-settings"),
-        },
-      );
+      items.push({
+        label: "Notebook settings…",
+        icon: IconSettings,
+        separator: items.length > 0,
+        onSelect: () => overlayManager.setOpen("notebook-settings"),
+      });
     }
     return items;
   }
@@ -432,6 +440,16 @@
       <IconNotebook size={BAR_ICON} />
     {/if}
   </button>
+  {#if inBar("export")}
+  <button
+    class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    onclick={exportTab}
+    aria-label="Export"
+    title="Export (Ctrl+E)"
+  >
+    <IconFileExport size={BAR_ICON} />
+  </button>
+  {/if}
   {#if inBar("present")}
   <button
     class={[

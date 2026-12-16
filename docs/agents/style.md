@@ -168,10 +168,10 @@ open, items move to the dashboard sidebar (the notification bell does).
 The tab strip fades the edge where tabs are hidden (`scrollFade`,
 `scroll-fade-x`), and a tab is never wider than the strip. Actions that are
 rare or do not fit live in **More actions** (⋯, a context menu below the
-bar): Export and Notebook settings always, and Present, Collaborate and the
-bell when the strip would drop below 320 px (`planBar`, tested). Buttons that
-show live state stay inline while it is on (Present while presenting,
-Collaborate in a live session). When the bell is inside ⋯, ⋯ carries its
+bar): Notebook settings and Collaborate always, and Present, the bell and
+Export (the last to leave) when the strip would drop below 320 px (`planBar`,
+tested). Buttons that show live state stay inline while it is on (Present
+while presenting, Collaborate in a live session). When the bell is inside ⋯, ⋯ carries its
 unread badge, with the same count and tone. The drag strip is 24 px below
 640 px and 56 px above, so there is always a place to grab the window.
 

@@ -29,17 +29,18 @@ describe("revealOffset", () => {
   });
 });
 
-// The editor's actions in leave-first order: Collaborate, Present, then the bell.
+// The editor's actions in leave-first order: Present, the bell, then Export. Collaborate is
+// in More actions unless a session is live.
 function editor(
   { presenting = false, live = false, collab = true, presenter = true }: { presenting?: boolean; live?: boolean; collab?: boolean; presenter?: boolean } = {},
 ): BarAction[] {
   return [
     { id: "pages", available: true, pinned: false, always: "inline" },
-    { id: "export", available: true, pinned: false, always: "menu" },
     { id: "settings", available: true, pinned: false, always: "menu" },
-    { id: "collab", available: collab, pinned: live, always: "auto" },
+    { id: "collab", available: collab, pinned: live, always: live ? "auto" : "menu" },
     { id: "present", available: presenter, pinned: presenting, always: "auto" },
     { id: "bell", available: true, pinned: false, always: "auto" },
+    { id: "export", available: true, pinned: false, always: "auto" },
   ];
 }
 
@@ -48,12 +49,12 @@ const WIDE_MERGED = { compact: false, fixed: barChromeWidth({ compact: false, me
 describe("planBar, the editor on the merged title bar", () => {
   // Thresholds: 328 fixed + Pages (48) + More (48) + 48 per auto action + 320.
   it.each([
-    [888, ["pages", "collab", "present", "bell"], ["export", "settings"]],
-    [887, ["pages", "present", "bell"], ["export", "settings", "collab"]],
-    [840, ["pages", "present", "bell"], ["export", "settings", "collab"]],
-    [839, ["pages", "bell"], ["export", "settings", "collab", "present"]],
-    [792, ["pages", "bell"], ["export", "settings", "collab", "present"]],
-    [791, ["pages"], ["export", "settings", "collab", "present", "bell"]],
+    [888, ["pages", "present", "bell", "export"], ["settings", "collab"]],
+    [887, ["pages", "bell", "export"], ["settings", "collab", "present"]],
+    [840, ["pages", "bell", "export"], ["settings", "collab", "present"]],
+    [839, ["pages", "export"], ["settings", "collab", "present", "bell"]],
+    [792, ["pages", "export"], ["settings", "collab", "present", "bell"]],
+    [791, ["pages"], ["settings", "collab", "present", "bell", "export"]],
   ])("at %i px keeps %j inline", (width, inline, menu) => {
     const plan = planBar(width, WIDE_MERGED, editor());
     expect(plan.inline).toEqual(inline);
@@ -83,22 +84,22 @@ describe("planBar, the editor on the merged title bar", () => {
 
 describe("planBar, other layouts", () => {
   it("uses 40 px slots below 640 px", () => {
-    // 700 - 244 with four 40 px buttons and More (200) is 256 < 320: Collaborate leaves,
-    // giving 296 < 320: Present leaves, giving 336 ≥ 320.
+    // 700 - 244 with four 40 px buttons and More (200) is 256 < 320: Present leaves,
+    // giving 296 < 320: the bell leaves, giving 336 ≥ 320. Export stays.
     const plan = planBar(700, { compact: true, fixed: barChromeWidth({ compact: true, merged: true }) }, editor());
-    expect(plan.inline.sort()).toEqual(["bell", "pages"]);
+    expect(plan.inline.sort()).toEqual(["export", "pages"]);
   });
 
   it("drops every threshold by the window controls and drag strip on the system title bar", () => {
     const system = { compact: false, fixed: barChromeWidth({ compact: false, merged: false }) };
-    expect(planBar(600, system, editor()).inline.sort()).toEqual(["bell", "pages"]);
-    expect(planBar(700, system, editor()).inline.sort()).toEqual(["bell", "collab", "pages", "present"]);
+    expect(planBar(600, system, editor()).inline.sort()).toEqual(["export", "pages"]);
+    expect(planBar(700, system, editor()).inline.sort()).toEqual(["bell", "export", "pages", "present"]);
   });
 
-  it("on the web, with no collaboration or presenter, only the bell takes part", () => {
+  it("on the web, with no collaboration or presenter, only the bell and Export take part", () => {
     const web = { compact: false, fixed: barChromeWidth({ compact: false, merged: false }) };
     const plan = planBar(700, web, editor({ collab: false, presenter: false }));
-    expect(plan).toEqual({ inline: ["pages", "bell"], menu: ["export", "settings"] });
+    expect(plan).toEqual({ inline: ["pages", "bell", "export"], menu: ["settings"] });
   });
 
   it("on the dashboard with tabs open, the first move only adds the More slot, so both leave", () => {
