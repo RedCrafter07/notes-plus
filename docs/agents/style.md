@@ -72,8 +72,9 @@ for a destructive hover. Borders are `border-content-1/10`; a stronger
   `motionMs()` (`util/motion.ts`), which is 0 under reduced motion. Overlays that
   open and close often (Quick Open) animate in only: closing at once keeps a
   picked result from waiting on the fade. Entrances are 120 to 180 ms with
-  `quintOut`, as the context menu's. Pages only fade in (260 ms, no movement) when
-  the route changes (`AppShell`), and dialogs scale in (`Overlay`).
+  `quintOut`, as the context menu's. A route change cross-fades the page area (180 ms, no movement): the old and the new page share one grid cell in `AppShell`, the new
+  one fades in above the old, which stays opaque until it ends (`hold` in
+  `util/motion.ts`); each page is `isolate`d, so its own z-indexes stay inside it. Dialogs scale in (`Overlay`).
 - Disabled: `disabled:opacity-30` (toolbar) or `opacity-45 cursor-not-allowed`
   (forms, see `Switch.svelte`), and `pointer-events-none` where needed.
 - Results of an action: a toast via `popupManager.add({ type, message })`.

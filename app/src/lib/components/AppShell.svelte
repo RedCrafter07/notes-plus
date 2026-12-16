@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { page } from "$app/state";
-  import { motionMs } from "#lib/util/motion.ts";
+  import { hold, motionMs } from "#lib/util/motion.ts";
   import { t } from "#lib/i18n/index.svelte.ts";
   import { updater } from "#lib/library/updater.svelte.ts";
   import { capabilities, commands, events, platformWindow } from "#lib/platform/index.ts";
@@ -259,20 +259,29 @@
       <Tabs />
     {/if}
     <div class={["flex-1 relative min-h-0", !hideChrome && "border-t border-content-1/10"]}>
-      <!-- Keyed on the route id, not the path, so moving between notebooks keeps the editor mounted. -->
-      {#key page.route.id}
-        <div
-          class="h-full overflow-y-auto"
-          in:fade={{ duration: motionMs(260) }}
-        >
-          <svelte:boundary onerror={(e) => console.error(e)}>
-            {@render children()}
-            {#snippet failed(error, reset)}
-              <ErrorPanel {error} {reset} where={t("shell.error.where-page")} />
-            {/snippet}
-          </svelte:boundary>
-        </div>
-      {/key}
+      <!--
+        One grid cell, so the page being replaced and the new one lie on top of
+        each other while the new one fades in. Keyed on the route id, not the
+        path, so moving between notebooks keeps the editor mounted.
+        `isolate` gives each page its own stacking context, so the z-index of an
+        old page's toolbars cannot rise above the new page.
+      -->
+      <div class="h-full grid grid-cols-1 grid-rows-1 overflow-hidden">
+        {#key page.route.id}
+          <div
+            class="col-start-1 row-start-1 h-full min-h-0 overflow-y-auto isolate"
+            in:fade={{ duration: motionMs(180) }}
+            out:hold={{ duration: motionMs(180) }}
+          >
+            <svelte:boundary onerror={(e) => console.error(e)}>
+              {@render children()}
+              {#snippet failed(error, reset)}
+                <ErrorPanel {error} {reset} where={t("shell.error.where-page")} />
+              {/snippet}
+            </svelte:boundary>
+          </div>
+        {/key}
+      </div>
       {#if tabManager.activeTab !== -1}
         <PageOverview />
       {/if}
