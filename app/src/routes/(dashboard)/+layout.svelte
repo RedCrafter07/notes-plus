@@ -3,7 +3,8 @@
   import { page } from "$app/state";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
-  import { sidebarItems, type SidebarItem } from "#lib/slots/slots.svelte.ts";
+  import { live, sidebarItems, type SidebarItem } from "#lib/slots/slots.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { onMount } from "svelte";
   import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-svelte";
   import logo from "#lib/components/notes_static.svg?raw";
@@ -41,8 +42,8 @@
             : "text-content-2 hover:text-content-1 hover:bg-overlay/30",
       ]}
       onclick={() => item.run()}
-      title={item.title ?? item.label}
-      aria-label={collapsed ? item.label : undefined}
+      title={live(item.title ?? item.label)}
+      aria-label={collapsed ? live(item.label) : undefined}
       aria-current={active ? "page" : undefined}
     >
       <item.icon class="shrink-0" />
@@ -53,7 +54,7 @@
           collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
         ]}
       >
-        {item.label}
+        {live(item.label)}
       </p>
       {#if badge}
         <span
@@ -108,7 +109,7 @@
         class={["flex flex-row items-center px-3 py-2 rounded-xl whitespace-nowrap text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary", settingsStore.store.sidebar_collapsed ? "gap-0" : "gap-2"]}
         onclick={() =>
           updateSettings({ sidebar_collapsed: !settingsStore.store.sidebar_collapsed })}
-        aria-label={settingsStore.store.sidebar_collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-label={settingsStore.store.sidebar_collapsed ? t("sidebar.expand.aria") : t("sidebar.collapse.aria")}
       >
         {#if settingsStore.store.sidebar_collapsed}
           <IconLayoutSidebarLeftExpand class="shrink-0" />
@@ -121,7 +122,7 @@
             settingsStore.store.sidebar_collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
           ]}
         >
-          Collapse
+          {t("sidebar.collapse")}
         </p>
       </button>
     </div>

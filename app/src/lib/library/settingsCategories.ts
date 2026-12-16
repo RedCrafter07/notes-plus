@@ -3,6 +3,7 @@ import {
   IconDeviceFloppy,
   IconFileText,
   IconInfoCircle,
+  IconLanguage,
   IconPencil,
   IconPointer,
   IconPresentation,
@@ -17,6 +18,7 @@ import { capabilities } from "#lib/platform/index.ts";
  * offers one command per category.
  */
 export const SETTINGS_CATEGORIES = [
+  { id: "general", label: "General", icon: IconLanguage },
   { id: "pen", label: "Pen and touch", icon: IconPencil },
   { id: "editing", label: "Editing", icon: IconPointer },
   { id: "pages", label: "Pages", icon: IconFileText },

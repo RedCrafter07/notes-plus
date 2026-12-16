@@ -29,6 +29,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { capabilities, commands } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { newNote, openNotes } from "#lib/util/notes.svelte.ts";
 import { sidebarItems, toolbarItems } from "./slots.svelte.ts";
 
@@ -39,24 +40,30 @@ export function registerBuiltinSlots(): () => void {
       // Same as the app.quick-open command (Ctrl+K), which is also Ctrl+P.
       id: "search",
       order: 5,
-      label: "Search",
-      title: "Search (Ctrl+K)",
+      label: () => t("sidebar.search"),
+      title: () => t("sidebar.search.title"),
       icon: IconSearch,
       run: () => palette.toggle(),
     },
     {
       id: "home",
       order: 10,
-      label: "Home",
+      label: () => t("sidebar.home"),
       icon: IconHome,
       active: () => page.route.id === "/(dashboard)",
       run: () => goto(resolve("/(dashboard)")),
     },
-    { id: "new-notebook", order: 20, label: "New notebook", icon: IconPlus, run: () => newNote() },
+    {
+      id: "new-notebook",
+      order: 20,
+      label: () => t("sidebar.new-notebook"),
+      icon: IconPlus,
+      run: () => newNote(),
+    },
     {
       id: "open-files",
       order: 30,
-      label: "Open files",
+      label: () => t("sidebar.open-files"),
       icon: IconFolder,
       run: async () => openNotes(await commands.openNotesDialog()),
     },
@@ -64,8 +71,8 @@ export function registerBuiltinSlots(): () => void {
       // Only with a plugin that imports something (`PluginApi.registerImporter`).
       id: "import",
       order: 35,
-      label: "Import…",
-      title: "Open notebooks of other apps",
+      label: () => t("sidebar.import"),
+      title: () => t("sidebar.import.title"),
       icon: IconFileImport,
       visible: () => importers.items.length > 0,
       run: pickAndImport,
@@ -74,8 +81,8 @@ export function registerBuiltinSlots(): () => void {
       // Only shown when something is wrong, so it draws the eye.
       id: "problems",
       order: 40,
-      label: "Problems",
-      title: "Files that can't be opened",
+      label: () => t("sidebar.problems"),
+      title: () => t("sidebar.problems.title"),
       icon: IconAlertTriangle,
       alert: true,
       visible: () => problemsStore.store.length > 0,
@@ -88,8 +95,8 @@ export function registerBuiltinSlots(): () => void {
       id: "collaborate",
       order: 5,
       bottom: true,
-      label: "Collaborate",
-      title: "Collaborate and share",
+      label: () => t("sidebar.collaborate"),
+      title: () => t("sidebar.collaborate.title"),
       icon: IconUsers,
       visible: () => capabilities.collab && tabManager.tabs.length === 0,
       run: () => overlayManager.setOpen(COLLAB_OVERLAY),
@@ -99,7 +106,7 @@ export function registerBuiltinSlots(): () => void {
       id: "notifications",
       order: 10,
       bottom: true,
-      label: "Notifications",
+      label: () => t("sidebar.notifications"),
       icon: IconBell,
       visible: () => tabManager.tabs.length === 0,
       badge: () =>
@@ -115,7 +122,7 @@ export function registerBuiltinSlots(): () => void {
       id: "settings",
       order: 20,
       bottom: true,
-      label: "Settings",
+      label: () => t("sidebar.settings"),
       icon: IconSettings,
       // Every settings section counts, not only the page itself.
       active: () => page.route.id?.startsWith("/(dashboard)/settings") ?? false,

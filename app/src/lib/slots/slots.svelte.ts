@@ -37,10 +37,10 @@ export class Slot<T extends SlotItem> {
 }
 
 export interface SidebarItem extends SlotItem {
-  label: string;
+  label: Live<string>;
   icon: CommandIcon;
   /** Tooltip; defaults to the label. */
-  title?: string;
+  title?: Live<string>;
   /** Pinned to the bottom of the sidebar, above "Collapse". */
   bottom?: boolean;
   /** Drawn in the destructive colour, for items that only show when something is wrong. */

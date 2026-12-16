@@ -5,6 +5,7 @@
     IconFileText,
     IconFolderOpen,
     IconInfoCircle,
+    IconLanguage,
     IconPointer,
     IconPresentation,
     IconSearch,
@@ -14,6 +15,8 @@
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount, tick } from "svelte";
+  import SegmentedControl from "#lib/components/SegmentedControl.svelte";
+  import type { SegmentOption } from "#lib/components/segmented.ts";
   import Switch from "#lib/components/Switch.svelte";
   import AboutSettings from "#lib/components/settings/AboutSettings.svelte";
   import PenSettings from "#lib/components/settings/PenSettings.svelte";
@@ -25,11 +28,12 @@
   } from "#lib/library/settingsCategories.ts";
   import { matchesSetting, pickActiveCategory, type SectionMetric } from "#lib/library/settingsSearch.ts";
   import { capabilities, commands, shell } from "#lib/platform/index.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
-  import type { NotebooksLocation, PageRailMode } from "#lib/tauri/bindings.ts";
+  import type { Language, NotebooksLocation, PageRailMode } from "#lib/tauri/bindings.ts";
 
   const RETENTION_OPTIONS: { days: number; label: string }[] = [
     { days: 7, label: "7 days" },
@@ -40,7 +44,7 @@
   ];
 
   let query = $state("");
-  let activeId = $state<SettingsCategoryId>("pen");
+  let activeId = $state<SettingsCategoryId>("general");
   let container = $state<HTMLDivElement>();
   let ignoreScrollUntil = 0;
   let syncedHash = "";
@@ -49,6 +53,23 @@
   let penHasMatch = $state(true);
   let pluginsHasMatch = $state(true);
   let aboutHasMatch = $state(true);
+
+  // General. The labels are read through `t`, so the row follows the language it sets.
+  const languageOptions = $derived<SegmentOption<Language>[]>([
+    { id: "system", label: t("settings.language.system") },
+    { id: "en", label: t("settings.language.en") },
+    { id: "de", label: t("settings.language.de") },
+  ]);
+  const showLanguage = $derived(
+    matchesSetting(
+      query,
+      "General",
+      "Language",
+      t("settings.language.label"),
+      ...languageOptions.map((o) => o.label),
+    ),
+  );
+  const generalHasMatch = $derived(showLanguage);
 
   // Editing
   const showTransformAnywhere = $derived(
@@ -265,6 +286,7 @@
   );
 
   const sectionMatches = $derived<Record<SettingsCategoryId, boolean>>({
+    general: generalHasMatch,
     pen: penHasMatch,
     editing: editingHasMatch,
     pages: pagesHasMatch,
@@ -419,6 +441,29 @@
   </nav>
 
   <div class="flex-1 min-w-0 flex flex-col gap-6 pb-8">
+    {#if generalHasMatch}
+      <section id="general" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
+        <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
+          <IconLanguage /> General
+        </h3>
+        <div class="flex gap-4 flex-col">
+          {#if showLanguage}
+            <div class="flex flex-row items-center gap-3">
+              <span class="flex-1 font-semibold text-content-2">{t("settings.language.label")}</span>
+              <SegmentedControl
+                kind="radio"
+                label={t("settings.language.label")}
+                class="w-fit bg-base-1"
+                options={languageOptions}
+                value={settingsStore.store.language}
+                onchange={(id) => updateSettings({ language: id })}
+              />
+            </div>
+          {/if}
+        </div>
+      </section>
+    {/if}
+
     <PenSettings {query} bind:hasMatch={penHasMatch} />
 
     {#if editingHasMatch}

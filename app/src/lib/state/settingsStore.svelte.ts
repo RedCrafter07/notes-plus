@@ -13,6 +13,7 @@ export const settingsStore = new Store<Settings>({
   disable_tool_switch: false,
   autosave: true,
   system_title_bar: false,
+  language: "system",
   toolbar_dock: "top",
   page_rail: "off",
   present_fullscreen: true,

@@ -69,6 +69,17 @@ pub enum PageRailMode {
     RightHand,
 }
 
+/// The language of the interface. `System` follows the operating system:
+/// German if its language starts with "de", English otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Type, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    System,
+    En,
+    De,
+}
+
 /// The tools a pen preset can switch to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Type, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -101,6 +112,8 @@ pub struct Settings {
     /// Use the operating system's title bar instead of merging the window
     /// controls into the tab bar (e.g. for tiling window managers).
     pub system_title_bar: bool,
+    /// The interface language; `System` follows the operating system.
+    pub language: Language,
     /// Where the editor toolbar sits; left-handed writers often prefer left.
     pub toolbar_dock: ToolbarDock,
     /// The page switcher bar along the side of the editor (off by default).
@@ -208,6 +221,7 @@ impl Default for Settings {
             disable_tool_switch: false,
             autosave: true,
             system_title_bar: false,
+            language: Language::System,
             toolbar_dock: ToolbarDock::Top,
             page_rail: PageRailMode::Off,
             present_fullscreen: true,
@@ -250,6 +264,14 @@ mod tests {
         assert_eq!(s.page_rail, PageRailMode::Off);
         assert_eq!(s.barrel_tool_a, "pen");
         assert_eq!(s.barrel_tool_b, "lasso");
+    }
+
+    #[test]
+    fn the_language_codes_are_lowercase_and_a_missing_one_follows_the_system() {
+        let s: Settings = serde_json::from_str(r#"{"language":"de"}"#).unwrap();
+        assert_eq!(s.language, Language::De);
+        let s: Settings = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(s.language, Language::System);
     }
 
     #[test]

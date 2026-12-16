@@ -20,7 +20,7 @@ Buttons in the host chrome come from **slots** the same way
 (`lib/slots/slots.svelte.ts`, built-ins in `slots/builtin.ts`, registered
 in `AppShell`): `sidebarItems` is the whole dashboard sidebar except
 Collapse (`bottom` items sit at the foot, `badge`, `visible` and `active` are
-getters; `active` marks the current page, see `style.md`, Sidebar row), and `toolbarItems` are the action buttons after the tools in the
+getters, and `label` and `title` may be `Live<string>` getters; `active` marks the current page, see `style.md`, Sidebar row), and `toolbarItems` are the action buttons after the tools in the
 editor's main bar (paste, ruler, finger drawing, study mode). Items sort by `order`
 (built-ins in steps of 10, default 1000, `slots/order.ts`, tested); an id
 registered again replaces the earlier item. New buttons of that kind go
@@ -79,6 +79,28 @@ to (`SETTINGS_JUMP_EVENT` when the hash is already set). The larger sections
 are components in `lib/components/settings/`. A search box filters the
 settings and dims sections without a match (`library/settingsSearch.ts`,
 tested), and the sidebar follows the scroll (`pickActiveCategory`).
+
+## Languages
+
+Interface text comes from a small catalogue in `lib/i18n/`. `en.ts` is the
+source: its keys make `MessageKey`, and `de.ts` is typed as a full record, so
+a key without a German line fails the type check. Keys are flat and area
+first (`sidebar.search`, `settings.language.label`); `{name}` is filled from
+`params`, and a plural is `{ one, other }` picked by `params.n` with the
+locale's `Intl.PluralRules`. `translate.ts` is plain TS (no runes, tested): a
+key the locale lacks falls back to English, then to the key itself.
+
+`t(key, params)` (`index.svelte.ts`) reads the `language` setting (`system`,
+`en` or `de`; system follows `navigator.language`), so a template or
+`$derived` that calls it updates when the language changes. Registry labels
+are `Live<string>` getters (`label: () => t("…")`), read with `live()`. Native
+language names (English, Deutsch) are never translated. The sidebar and the
+Language row in General are the only places using `t()` so far; the rest of
+the UI is still English in the markup.
+
+A new string goes into `en.ts` and `de.ts` in the same change. A new language
+needs its code in the Rust `Language` enum, a `Locale` and catalogue, and an
+option in the Language row.
 
 ## Notifications
 
