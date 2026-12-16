@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { popupManager, type Popup, type PopupType } from "#lib/state/popupManager.svelte.ts";
   import { commands } from "#lib/platform/index.ts";
   import {
@@ -37,8 +38,8 @@
 
   function formatTime(ms: number): string {
     const diff = Date.now() - ms;
-    if (diff < 60_000) return "Just now";
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+    if (diff < 60_000) return t("shell.notifications.just-now");
+    if (diff < 3_600_000) return t("shell.notifications.minutes-ago", { n: Math.floor(diff / 60_000) });
     return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
 
@@ -62,7 +63,7 @@
   <button
     type="button"
     data-ui="true"
-    aria-label="Close notifications"
+    aria-label={t("shell.notifications.close-aria")}
     class="fixed inset-0 z-65 bg-transparent cursor-default"
     transition:fade={{ duration: 120 }}
     onclick={() => popupManager.closeCenter()}
@@ -70,7 +71,7 @@
 
   <aside
     data-ui="true"
-    aria-label="Notifications"
+    aria-label={t("shell.notifications.title")}
     in:fly={{ y: -8, duration: 180, opacity: 0 }}
     out:fly={{ y: -8, duration: 140, opacity: 0 }}
     class="fixed top-16 right-3 z-70 w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100vh-5rem)] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-xl border border-content-1/10 flex flex-col overflow-hidden"
@@ -78,7 +79,7 @@
     <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-content-1/10">
       <div class="flex items-center gap-2 min-w-0">
         <IconBell size={18} class="text-content-3 shrink-0" />
-        <h2 class="font-display text-lg font-semibold truncate">Notifications</h2>
+        <h2 class="font-display text-lg font-semibold truncate">{t("shell.notifications.title")}</h2>
       </div>
       <div class="flex items-center gap-1 shrink-0">
         {#if temporaryCount > 0 && permanentCount > 0}
@@ -86,17 +87,17 @@
             type="button"
             class="h-8 px-2.5 rounded-lg text-xs font-semibold text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all cursor-pointer"
             onclick={() => popupManager.clearTemporary()}
-            title="Clear temporary notifications"
+            title={t("shell.notifications.clear-recent-title")}
           >
-            Clear recent
+            {t("shell.notifications.clear-recent")}
           </button>
         {/if}
         {#if popupManager.history.length > 0}
           <button
             type="button"
             class="w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-destructive hover:bg-destructive/10 active:scale-90 transition-all cursor-pointer"
-            aria-label="Clear all notifications"
-            title="Clear all"
+            aria-label={t("shell.notifications.clear-all-aria")}
+            title={t("shell.notifications.clear-all")}
             onclick={() => popupManager.clearAll()}
           >
             <IconTrash size={17} />
@@ -105,8 +106,8 @@
         <button
           type="button"
           class="w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all cursor-pointer"
-          aria-label="Close notifications"
-          title="Close (Esc)"
+          aria-label={t("shell.notifications.close-aria")}
+          title={t("shell.notifications.close-title")}
           onclick={() => popupManager.closeCenter()}
         >
           <IconX size={18} />
@@ -117,9 +118,9 @@
     {#if popupManager.history.length > 0}
       <div class="shrink-0 flex items-center gap-1 px-3 py-2 border-b border-content-1/10 bg-base-2/40">
         {#each [
-          { id: "all", label: "All", count: popupManager.history.length },
-          { id: "permanent", label: "Errors & warnings", count: permanentCount },
-          { id: "temporary", label: "Recent", count: temporaryCount },
+          { id: "all", label: t("shell.notifications.all"), count: popupManager.history.length },
+          { id: "permanent", label: t("shell.notifications.errors-warnings"), count: permanentCount },
+          { id: "temporary", label: t("shell.notifications.recent"), count: temporaryCount },
         ] as const as tab}
           <button
             type="button"
@@ -143,7 +144,7 @@
     <div class="flex-1 overflow-y-auto p-2 flex flex-col gap-1.5 min-h-0">
       {#if items.length === 0}
         <div class="py-10 px-4 text-center text-sm text-content-3">
-          {popupManager.history.length === 0 ? "No notifications yet." : "Nothing in this category."}
+          {popupManager.history.length === 0 ? t("shell.notifications.empty-all") : t("shell.notifications.empty-filter")}
         </div>
       {:else}
         {#each items as item (item.id)}
@@ -176,7 +177,7 @@
             <div class="flex-1 min-w-0 flex flex-col gap-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold text-content-3">
-                  {item.kind === "permanent" ? "Alert" : "Recent"} · {formatTime(item.createdAt)}
+                  {item.kind === "permanent" ? t("shell.notifications.alert") : t("shell.notifications.recent")} · {formatTime(item.createdAt)}
                 </span>
               </div>
               {#if item.title}
@@ -207,8 +208,8 @@
               <button
                 type="button"
                 class="w-8 h-8 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all cursor-pointer"
-                aria-label="Copy notification"
-                title={copiedId === item.id ? "Copied" : "Copy text"}
+                aria-label={t("shell.notifications.copy-aria")}
+                title={copiedId === item.id ? t("shell.notifications.copied") : t("shell.notifications.copy-text")}
                 onclick={() => copyItem(item)}
               >
                 {#if copiedId === item.id}
@@ -220,8 +221,8 @@
               <button
                 type="button"
                 class="w-8 h-8 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all cursor-pointer"
-                aria-label="Dismiss notification"
-                title="Dismiss"
+                aria-label={t("shell.notifications.dismiss-aria")}
+                title={t("shell.notifications.dismiss")}
                 onclick={() => popupManager.dismiss(item.id)}
               >
                 <IconX size={15} />

@@ -10,6 +10,7 @@
   import { pdfImport } from "./pdfImport.svelte";
   import { detectScan, isOversized, sizeFactor, type PdfSizing } from "./pdfScale";
   import { PAGE_FORMATS } from "../pageFormats";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Choose which PDF pages to import and where they go:
@@ -148,26 +149,25 @@
     return `${Math.round(oversized.width * k)} × ${Math.round(oversized.height * k)} mm`;
   });
 
-  const DESTINATIONS: SegmentOption<PdfDestination["kind"]>[] = [
-    { id: "pages", label: "As new pages" },
-    { id: "here", label: "On this page" },
-  ];
+  const DESTINATIONS = $derived<SegmentOption<PdfDestination["kind"]>[]>([
+    { id: "pages", label: t("pages.import-pdf.as-pages") },
+    { id: "here", label: t("pages.import-pdf.on-this-page") },
+  ]);
   const positions: SegmentOption<"after" | "end">[] = $derived([
-    { id: "after", label: `After page ${contentManager.currentPage + 1}` },
-    { id: "end", label: "At the end" },
+    { id: "after", label: t("pages.import-pdf.after-page", { n: contentManager.currentPage + 1 }) },
+    { id: "end", label: t("pages.import-pdf.at-end") },
   ]);
 
   const seg = (on: boolean) =>
     `h-10 px-4 rounded-lg font-semibold transition-all active:scale-95 ${
       on ? "bg-base-3 text-content-1 shadow-inner" : "text-content-3 hover:text-content-1"
     }`;
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 </script>
 
-<Overlay visible={!!src} closeCb={() => pdfImport.close()} title="Import PDF">
+<Overlay visible={!!src} closeCb={() => pdfImport.close()} title={t("pages.import-pdf.title")}>
   {#if src}
     <p class="-mt-2 text-content-3 truncate">
-      {src.name} · {plural(src.numPages, "page")}
+      {src.name} · {t("pages.import-pdf.page-count", { n: src.numPages })}
     </p>
 
     <div class="flex flex-row flex-wrap items-center gap-2">
@@ -175,21 +175,21 @@
         class="h-10 px-3 rounded-lg border-2 border-content-1/15 text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
         onclick={() => setSelection(Array.from({ length: src.numPages }, (_, i) => i + 1))}
       >
-        All
+        {t("pages.import-pdf.all")}
       </button>
       <button
         class="h-10 px-3 rounded-lg border-2 border-content-1/15 text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
         onclick={() => setSelection([])}
       >
-        None
+        {t("pages.import-pdf.none")}
       </button>
       <label class="flex-1 min-w-48 flex flex-row items-center gap-2">
-        <span class="text-sm text-content-3 shrink-0">Pages</span>
+        <span class="text-sm text-content-3 shrink-0">{t("pages.import-pdf.pages")}</span>
         <input
           bind:value={rangeText}
           onchange={applyRange}
           onkeydown={(e) => e.key === "Enter" && applyRange()}
-          placeholder="e.g. 1-3, 7"
+          placeholder={t("pages.import-pdf.range-placeholder")}
           class={[
             "flex-1 h-10 px-3 rounded-lg bg-base-3 focus:outline-none border-2",
             rangeError ? "border-destructive" : "border-transparent focus:border-primary",
@@ -200,7 +200,7 @@
       </label>
       {#if rangeError}
         <span class="w-full text-sm text-destructive">
-          Use page numbers and ranges between 1 and {src.numPages}, like "1-3, 7".
+          {t("pages.import-pdf.range-error", { n: src.numPages })}
         </span>
       {/if}
     </div>
@@ -210,27 +210,26 @@
         <p class="flex flex-row gap-2 items-center text-sm text-content-2">
           <IconRuler2 size={18} class="shrink-0 text-primary" />
           {#if scan}
-            This looks like a scan of {scan.paper} paper at {scan.dpi} dpi, stored {Math.round(1 / scan.factor * 10) / 10}×
-            too large: ink and pens would look tiny on it.
+            {t("pages.import-pdf.scan", { paper: scan.paper, dpi: scan.dpi, factor: Math.round(1 / scan.factor * 10) / 10 })}
           {:else}
-            These pages are much larger than paper: ink and pens would look tiny on them.
+            {t("pages.import-pdf.oversized")}
           {/if}
         </p>
         <div class="flex flex-row flex-wrap items-center gap-2">
-          <div class="flex flex-row flex-wrap p-1 rounded-xl bg-base-3" role="radiogroup" aria-label="Page size">
+          <div class="flex flex-row flex-wrap p-1 rounded-xl bg-base-3" role="radiogroup" aria-label={t("pages.import-pdf.size-group")}>
             {#if scan}
               <button role="radio" aria-checked={sizeMode === "real"} class={seg(sizeMode === "real")} onclick={() => (sizeMode = "real")}>
-                Real size ({scan.paper})
+                {t("pages.import-pdf.real-size", { paper: scan.paper })}
               </button>
             {/if}
             <button role="radio" aria-checked={sizeMode === "match"} class={seg(sizeMode === "match")} onclick={() => (sizeMode = "match")}>
-              {sheetWidth ? "Width of this note's page" : "A4 width"}
+              {sheetWidth ? t("pages.import-pdf.match-page") : t("pages.import-pdf.match-a4")}
             </button>
             <button role="radio" aria-checked={sizeMode === "keep"} class={seg(sizeMode === "keep")} onclick={() => (sizeMode = "keep")}>
-              As stored
+              {t("pages.import-pdf.as-stored")}
             </button>
             <button role="radio" aria-checked={sizeMode === "custom"} class={seg(sizeMode === "custom")} onclick={() => (sizeMode = "custom")}>
-              Custom
+              {t("pages.import-pdf.custom")}
             </button>
           </div>
           {#if sizeMode === "custom"}
@@ -241,13 +240,13 @@
                 max="400"
                 bind:value={percent}
                 class="w-20 h-10 px-3 rounded-lg bg-base-3 focus:outline-none border-2 border-transparent focus:border-primary tabular-nums"
-                aria-label="Size in percent"
+                aria-label={t("pages.import-pdf.percent-label")}
               />
               <span class="text-content-2">%</span>
             </label>
           {/if}
           {#if resultMm}
-            <span class="text-sm text-content-3">Pages become {resultMm}</span>
+            <span class="text-sm text-content-3">{t("pages.import-pdf.becomes", { size: resultMm })}</span>
           {/if}
         </div>
       </div>
@@ -264,7 +263,7 @@
           ]}
           onclick={() => toggle(n)}
           aria-pressed={on}
-          aria-label="Page {n}"
+          aria-label={t("pages.import-pdf.page-label", { n })}
         >
           <!-- The PDF page keeps its own shape (slides are landscape) on a neutral card. -->
           <div class="w-full aspect-square rounded-md bg-base-3 grid place-items-center overflow-hidden p-1">
@@ -286,11 +285,11 @@
 
 
     <div class="sticky bottom-0 -mx-4 -mb-4 px-4 py-3 bg-base-1 border-t border-content-1/10 flex flex-row flex-wrap items-center gap-3">
-      <SegmentedControl kind="radio" label="Where to put the pages" class="w-fit bg-base-2" options={DESTINATIONS} bind:value={mode} />
+      <SegmentedControl kind="radio" label={t("pages.import-pdf.destination-label")} class="w-fit bg-base-2" options={DESTINATIONS} bind:value={mode} />
       {#if mode === "pages"}
-        <SegmentedControl kind="radio" label="Insert position" class="w-fit bg-base-2" options={positions} bind:value={at} />
+        <SegmentedControl kind="radio" label={t("pages.import-pdf.position-label")} class="w-fit bg-base-2" options={positions} bind:value={at} />
       {:else}
-        <span class="text-sm text-content-3">Placed as images you can move with the lasso</span>
+        <span class="text-sm text-content-3">{t("pages.import-pdf.as-images")}</span>
       {/if}
       <button
         class="ml-auto h-11 px-5 flex flex-row gap-2 items-center rounded-xl border-2 border-success text-success hover:bg-success hover:text-success-content font-bold active:scale-95 transition-all disabled:opacity-40 disabled:pointer-events-none"
@@ -298,9 +297,9 @@
         onclick={run}
       >
         {#if progress}
-          <IconLoader2 class="animate-spin" /> Importing {progress.done} / {progress.total}…
+          <IconLoader2 class="animate-spin" /> {t("pages.import-pdf.importing", { done: progress.done, total: progress.total })}
         {:else}
-          <IconFileImport /> Import {plural(count, "page")}
+          <IconFileImport /> {t("pages.import-pdf.import", { n: count })}
         {/if}
       </button>
     </div>

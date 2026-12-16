@@ -10,6 +10,7 @@ import { applyLayerDiff, type LayerDiff } from "./layerDiff";
 import { applyCardsMessage, type CardsMessage } from "./linkedCards";
 import type { Tab } from "./tab.svelte";
 import { tabManager } from "./tabManager.svelte";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * The same notebook in several windows ("Duplicate in new window").
@@ -94,13 +95,13 @@ class LinkedNotesManager {
     if (collabManager.ownsTab(tab)) {
       popupManager.add({
         type: "info",
-        message: "This notebook is in a live session, so it cannot be opened in another window too. Leave the session first.",
+        message: t("pages.linked.live-session"),
       });
       return;
     }
     // From a mirror too: Rust knows the real owner by note id.
     const label = await commands.openLinkedWindow(tab.note.meta.id, tab.path ?? null);
-    if (!label) popupManager.add({ type: "destructive", message: "Could not open a linked window." });
+    if (!label) popupManager.add({ type: "destructive", message: t("pages.linked.open-failed") });
   }
 
   /** Tells the mirrors that the owner saved (and where, after a first save or Save As). */
@@ -179,7 +180,7 @@ class LinkedNotesManager {
         tab.linkedMirrors = ev.mirrors;
         if (this.#dirtySinceSaved.delete(ev.note_id)) tab.markEdited();
         if (tab.path) commands.registerOpenFile(tab.path, tab.note.meta.id);
-        popupManager.add({ type: "info", message: `This window now saves "${tab.note.meta.title}".` });
+        popupManager.add({ type: "info", message: t("pages.linked.now-saves", { title: tab.note.meta.title }) });
         break;
       case "ownerChanged":
         tab.linkedOwner = ev.owner;
@@ -232,8 +233,8 @@ class LinkedNotesManager {
         if (msg.requestedBy === myLabel())
           popupManager.add(
             msg.ok
-              ? { type: "success", message: "Note saved successfully!" }
-              : { type: "destructive", message: "The window that owns this note could not save it." },
+              ? { type: "success", message: t("pages.linked.saved") }
+              : { type: "destructive", message: t("pages.linked.save-failed") },
           );
         break;
       }

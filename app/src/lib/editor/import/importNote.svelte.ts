@@ -8,6 +8,7 @@ import { firstContentLayerIndex } from "../layers";
 import { pickFiles, readAsDataUrl } from "./image";
 import { toPage } from "./importedNote";
 import { openPdf, renderPdfPage, type PdfSource } from "./pdf.svelte";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * Opens a file through a plugin's importer as a new notebook. It opens
@@ -28,7 +29,7 @@ export async function importFiles(files: File[]) {
   for (const file of files) {
     const importer = importerFor(file.name);
     if (importer) await importNotebook(file, importer);
-    else popupManager.add({ type: "warning", message: `RedNotes Plus cannot open "${file.name}".` });
+    else popupManager.add({ type: "warning", message: t("pages.import.cannot-open", { name: file.name }) });
   }
 }
 
@@ -38,7 +39,7 @@ export async function importNotebook(file: File, importer: Importer): Promise<bo
   try {
     const imported = await importer.import(file);
     if (!imported.pages?.length) {
-      popupManager.add({ type: "warning", message: `"${file.name}" contains no pages.` });
+      popupManager.add({ type: "warning", message: t("pages.import.no-pages", { name: file.name }) });
       return false;
     }
 
@@ -63,7 +64,7 @@ export async function importNotebook(file: File, importer: Importer): Promise<bo
     if (imported.warnings?.length)
       popupManager.add({
         type: "warning",
-        title: `Imported "${data.meta.title}" with gaps`,
+        title: t("pages.import.with-gaps", { title: data.meta.title }),
         message: imported.warnings.join("; "),
       });
     return true;
@@ -71,7 +72,7 @@ export async function importNotebook(file: File, importer: Importer): Promise<bo
     commands.closeAssetSession(session);
     popupManager.add({
       type: "destructive",
-      message: `"${file.name}" could not be imported (${importer.label}): ${errorText(e)}`,
+      message: t("pages.import.failed", { name: file.name, importer: importer.label, error: errorText(e) }),
     });
     return false;
   } finally {
@@ -117,7 +118,7 @@ class MediaStore {
         : await readAsDataUrl(m.data.type ? m.data : new Blob([m.data], { type: await sniff(m.data) }));
     const id = crypto.randomUUID();
     if (!(await commands.addAsset(this.session, id, dataUrl)))
-      throw new Error("an attachment could not be stored");
+      throw new Error(t("pages.import.attachment-failed"));
     byPage.set(this.#page(m), id);
     return id;
   }

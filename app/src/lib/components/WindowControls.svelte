@@ -1,5 +1,6 @@
 <script lang="ts">
   import { platformWindow } from "#lib/platform/index.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { IconCopy, IconMinus, IconSquare, IconX } from "@tabler/icons-svelte";
   import { onMount } from "svelte";
 
@@ -28,15 +29,20 @@
   // and look heavy at the same size.
 </script>
 
-<div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label="Window">
-  <button class="{btn} hover:bg-overlay/30" onclick={() => platformWindow.minimize()} aria-label="Minimise" title="Minimise">
+<div class="flex flex-row gap-1 h-full shrink-0" role="group" aria-label={t("common.window.group")}>
+  <button
+    class="{btn} hover:bg-overlay/30"
+    onclick={() => platformWindow.minimize()}
+    aria-label={t("common.window.minimise")}
+    title={t("common.window.minimise")}
+  >
     <IconMinus size={18} />
   </button>
   <button
     class="{btn} hover:bg-overlay/30"
     onclick={() => platformWindow.toggleMaximize()}
-    aria-label={maximized ? "Restore" : "Maximise"}
-    title={maximized ? "Restore" : "Maximise"}
+    aria-label={maximized ? t("common.window.restore") : t("common.window.maximise")}
+    title={maximized ? t("common.window.restore") : t("common.window.maximise")}
   >
     {#if maximized}
       <IconCopy size={16} class="-scale-x-100" />
@@ -47,8 +53,8 @@
   <button
     class="{btn} hover:bg-destructive hover:text-destructive-content"
     onclick={() => platformWindow.close()}
-    aria-label="Close"
-    title="Close"
+    aria-label={t("common.close")}
+    title={t("common.close")}
   >
     <IconX size={18} />
   </button>

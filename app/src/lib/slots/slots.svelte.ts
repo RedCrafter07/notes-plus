@@ -57,7 +57,7 @@ export interface SidebarItem extends SlotItem {
 export const sidebarItems = new Slot<SidebarItem>();
 
 export interface ToolbarItem extends SlotItem {
-  label: string;
+  label: Live<string>;
   icon: CommandIcon;
   /** Tooltip; defaults to the label. */
   title?: Live<string>;

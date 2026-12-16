@@ -39,6 +39,7 @@
   import { encodeCanvas } from "#lib/util/encode.ts";
   import { renderPageChecked } from "#lib/editor/render/page.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import type { Assets } from "#lib/editor/assets.ts";
 
   /** `assets`: the note's attachments, when it is not the open note. */
@@ -110,6 +111,6 @@
   {#if src}
     <img {src} alt="" class="max-w-full max-h-full object-contain" draggable="false" />
   {:else if page.width < 0}
-    <span class="text-xs text-content-3">Empty</span>
+    <span class="text-xs text-content-3">{t("common.page-thumbnail.empty")}</span>
   {/if}
 </div>

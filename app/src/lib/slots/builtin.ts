@@ -135,22 +135,26 @@ export function registerBuiltinSlots(): () => void {
       // Always there (disabled when empty), so copying does not shift the bar.
       id: "paste",
       order: 10,
-      label: "Paste",
+      get label() {
+        return t("shell.toolbar.paste");
+      },
       icon: IconClipboard,
       disabled: () => !blockClipboard.blocks.length,
       title: () => {
         const n = blockClipboard.blocks.length;
-        if (!n) return "Paste (copy something with the lasso first)";
-        return `Paste ${n === 1 ? "the copied element" : `${n} copied elements`} (Ctrl+V)`;
+        if (!n) return t("shell.toolbar.paste-empty");
+        return t("shell.toolbar.paste-count", { n });
       },
       run: () => blockClipboard.paste(),
     },
     {
       id: "ruler",
       order: 20,
-      label: "Ruler",
+      get label() {
+        return t("shell.toolbar.ruler");
+      },
       icon: IconRuler2,
-      title: "Ruler: drag with one finger, turn with two (or the mouse wheel); the pen draws along it",
+      title: () => t("shell.toolbar.ruler-title"),
       active: () => rulerManager.visible,
       run: () =>
         rulerManager.toggle(
@@ -160,12 +164,14 @@ export function registerBuiltinSlots(): () => void {
     {
       id: "touch-draw",
       order: 30,
-      label: "Draw with a finger",
+      get label() {
+        return t("shell.toolbar.touch-draw");
+      },
       icon: IconHandFinger,
       title: () =>
         settingsStore.store.touch_draw
-          ? "Drawing with a finger: one finger uses the tool, two fingers move and zoom"
-          : "Draw with a finger (one finger uses the tool, two fingers move and zoom)",
+          ? t("shell.toolbar.touch-draw-on-title")
+          : t("shell.toolbar.touch-draw-off-title"),
       active: () => settingsStore.store.touch_draw,
       run: () => updateSettings({ touch_draw: !settingsStore.store.touch_draw }),
     },
@@ -173,8 +179,10 @@ export function registerBuiltinSlots(): () => void {
       // Study mode: taps reveal tape and nothing draws (tools/studyHandlers.ts).
       id: "study",
       order: 40,
-      label: "Study mode",
-      title: "Study mode: tap tape to reveal it or cover it again; drag to move around",
+      get label() {
+        return t("shell.toolbar.study");
+      },
+      title: () => t("shell.toolbar.study-title"),
       icon: IconSchool,
       active: () => canvasManager.tool === "study",
       run: () => canvasManager.toggleStudyMode(),

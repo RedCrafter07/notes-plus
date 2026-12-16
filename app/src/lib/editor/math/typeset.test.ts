@@ -6,7 +6,7 @@ import { doubleArea, MAX_MATH_SOURCE, type MathShape } from "./mathShape";
 
 function shapeOf(latex: string, inline = false): MathShape {
   const result = typesetLatex(latex, inline);
-  if (!("shape" in result)) throw new Error(`no shape for ${latex}: ${result.error}`);
+  if (!("shape" in result)) throw new Error(`no shape for ${latex}: ${JSON.stringify(result)}`);
   return result.shape;
 }
 
@@ -93,9 +93,7 @@ describe("typesetLatex", () => {
 
   it("fails a glyph set that is not bundled, and typesets the next formula normally", () => {
     // Devanagari is in a glyph file the app does not bundle: MathJax retries the load until the stack overflows.
-    expect(typesetLatex("\\mathbf{\u0905}", false)).toEqual({
-      error: expect.stringMatching(/glyph set|too deeply nested/),
-    });
+    expect(typesetLatex("\\mathbf{\u0905}", false)).toEqual({ code: "too-deep" });
     expect(shapeOf("\\frac{a}{b}").parts.length).toBeGreaterThan(0);
   });
 
@@ -160,8 +158,6 @@ describe("typesetLatex", () => {
   });
 
   it("refuses a source over the limit before typesetting it", () => {
-    expect(typesetLatex("x".repeat(MAX_MATH_SOURCE + 1), false)).toEqual({
-      error: `Formula is longer than ${MAX_MATH_SOURCE} characters`,
-    });
+    expect(typesetLatex("x".repeat(MAX_MATH_SOURCE + 1), false)).toEqual({ code: "too-long" });
   });
 });

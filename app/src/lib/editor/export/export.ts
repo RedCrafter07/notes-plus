@@ -1,4 +1,5 @@
 import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { capabilities, commands, shell } from "#lib/platform/index.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
@@ -72,11 +73,15 @@ export function exportBackground(o: Pick<ExportOptions, "background" | "format">
 const UNITS_TO_PT = 72 / UNITS_PER_INCH;
 const SELECTION_MARGIN = 16;
 
+/*
+ * `filter` is the save dialog's file type name, so it is a getter: it reads the
+ * language when used, not when this module loads. Labels are format names.
+ */
 export const FORMAT_INFO: Record<ExportFormat, { label: string; filter: string; mime: string }> = {
-  pdf: { label: "PDF", filter: "PDF document", mime: "application/pdf" },
-  png: { label: "PNG", filter: "PNG image", mime: "image/png" },
-  jpg: { label: "JPG", filter: "JPEG image", mime: "image/jpeg" },
-  svg: { label: "SVG", filter: "SVG image", mime: "image/svg+xml" },
+  pdf: { label: "PDF", get filter() { return t("exporting.file.filter.pdf"); }, mime: "application/pdf" },
+  png: { label: "PNG", get filter() { return t("exporting.file.filter.png"); }, mime: "image/png" },
+  jpg: { label: "JPG", get filter() { return t("exporting.file.filter.jpg"); }, mime: "image/jpeg" },
+  svg: { label: "SVG", get filter() { return t("exporting.file.filter.svg"); }, mime: "image/svg+xml" },
 };
 
 /** Turns the chosen mode into a list of things to render. */
@@ -106,7 +111,7 @@ export function planJobs(opts: Pick<ExportOptions, "mode" | "pages">): ExportJob
       const area = boundsFromRect(b.x - m, b.y - m, b.width + 2 * m, b.height + 2 * m);
       return [
         {
-          name: "Selection",
+          name: t("exporting.mode.selection"),
           page: contentManager.page,
           area,
           size: { width: area.width, height: area.height },
@@ -172,12 +177,12 @@ async function packEmbeddedRnpf(jobs: EmbedJob[], o: ExportOptions): Promise<{ b
 
 async function canvasBytes(canvas: HTMLCanvasElement, type: string, quality?: number) {
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, quality));
-  if (!blob) throw new Error("Encoding failed");
+  if (!blob) throw new Error(t("exporting.error.encode"));
   return new Uint8Array(await blob.arrayBuffer());
 }
 
 function baseName() {
-  return contentManager.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "Note";
+  return contentManager.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || t("exporting.file.untitled");
 }
 
 /**
@@ -224,7 +229,7 @@ async function raster(job: ExportJob, o: ExportOptions) {
 export async function runExport(o: ExportOptions): Promise<boolean> {
   const jobs = planJobs(o);
   if (jobs.length === 0) {
-    popupManager.add({ type: "warning", message: "There is nothing to export." });
+    popupManager.add({ type: "warning", message: t("exporting.toast.nothing") });
     return false;
   }
 
@@ -306,7 +311,7 @@ export function canCopy(o: Pick<ExportOptions, "mode" | "pages" | "format">): bo
 export async function copyExport(o: ExportOptions): Promise<boolean> {
   const jobs = planJobs(o);
   if (jobs.length !== 1 || o.format === "pdf") {
-    popupManager.add({ type: "warning", message: "Only a single image can be copied." });
+    popupManager.add({ type: "warning", message: t("exporting.toast.single-image") });
     return false;
   }
   const job = jobs[0];
@@ -332,7 +337,7 @@ export async function copyExport(o: ExportOptions): Promise<boolean> {
   }
   popupManager.add({
     type: "success",
-    message: o.format === "svg" ? "SVG code copied" : "Image copied",
+    message: o.format === "svg" ? t("exporting.toast.svg-copied") : t("exporting.toast.image-copied"),
   });
   return true;
 }
@@ -362,15 +367,15 @@ function done(path: string | null, count = 1) {
       message:
         count > 1
           ? exportedFilesMessage(count, path)
-          : `Exported to ${path}`,
+          : t("exporting.toast.exported", { path }),
       action: capabilities.revealInFolder
         ? {
-            label: "Reveal in folder",
+            label: t("exporting.toast.reveal"),
             onClick: async () => {
               try {
                 await shell.revealItemInDir(path);
               } catch (e) {
-                popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+                popupManager.add({ type: "destructive", message: t("exporting.toast.reveal-failed", { error: String(e) }) });
               }
             },
           }

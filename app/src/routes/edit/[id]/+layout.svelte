@@ -3,6 +3,7 @@
   import ErrorPanel from "#lib/components/ErrorPanel.svelte";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { libraryDialog } from "#lib/library/actions.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { IconBooks, IconX } from "@tabler/icons-svelte";
 
   const { children } = $props();
@@ -21,9 +22,9 @@
         <IconBooks size={18} class="text-info shrink-0" />
         <span class="flex-1 min-w-0 truncate">
           {#if tab.unfiled}
-            This notebook was opened from another file and is not saved yet.
+            {t("common.edit-layout.unfiled")}
           {:else}
-            This notebook is a file outside your library: it is not on Home or in search.
+            {t("common.edit-layout.external")}
           {/if}
         </span>
         <button
@@ -32,12 +33,12 @@
             if (tab) libraryDialog.current = { kind: "saveToLibrary", tab };
           }}
         >
-          Save to library…
+          {t("common.edit-layout.save")}
         </button>
         <button
           class="w-8 h-8 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 shrink-0"
-          aria-label="Close"
-          title="Close"
+          aria-label={t("common.close")}
+          title={t("common.close")}
           onclick={() => tab && (tab.externalDismissed = true)}
         >
           <IconX size={16} />
@@ -49,7 +50,7 @@
     <svelte:boundary onerror={(e) => console.error(e)}>
       {@render children()}
       {#snippet failed(error, reset)}
-        <ErrorPanel {error} {reset} where="the editor" />
+        <ErrorPanel {error} {reset} where={t("shell.error.where-editor")} />
       {/snippet}
     </svelte:boundary>
     </div>

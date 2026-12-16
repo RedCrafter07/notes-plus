@@ -28,7 +28,7 @@
     move,
     nextRegion,
     nominalSize,
-    REGION_FORMATS,
+    regionFormats,
     reshape,
     resetScale,
     type ExportRegion,
@@ -39,6 +39,7 @@
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import type { ContentBounds } from "#lib/util/canvasBounds.ts";
   import {
     IconArrowLeft,
@@ -149,31 +150,34 @@
     contentManager.pages.slice(0, previewPage).reduce((n, p) => n + p.regions.length, 0),
   );
 
-  const MODES: { id: ExportMode; label: string }[] = [
-    { id: "pages", label: "Pages" },
-    { id: "selection", label: "Selection" },
-    { id: "regions", label: "Regions" },
-  ];
+  // Derived, so the labels follow the language setting.
+  const MODES = $derived<{ id: ExportMode; label: string }[]>([
+    { id: "pages", label: t("exporting.mode.pages") },
+    { id: "selection", label: t("exporting.mode.selection") },
+    { id: "regions", label: t("exporting.mode.regions") },
+  ]);
 
-  const BACKGROUNDS: { id: BackgroundMode; label: string }[] = [
-    { id: "paper", label: "Paper" },
-    { id: "white", label: "White" },
-    { id: "colour", label: "Colour" },
-    { id: "transparent", label: "Transparent" },
-  ];
+  const BACKGROUNDS = $derived<{ id: BackgroundMode; label: string }[]>([
+    { id: "paper", label: t("exporting.background.paper") },
+    { id: "white", label: t("exporting.background.white") },
+    { id: "colour", label: t("exporting.background.colour") },
+    { id: "transparent", label: t("exporting.background.transparent") },
+  ]);
+
+  const regionOptions = $derived(regionFormats());
   const FORMATS = (Object.keys(FORMAT_INFO) as ExportFormat[]).map((id) => ({ id, label: FORMAT_INFO[id].label }));
   const SCALES = [1, 2, 3].map((s) => ({ id: s, label: `${s}×` }));
   /** What the chosen background means in this format. */
   const backgroundHint = $derived(
     backgroundMode === "paper"
-      ? "The page's own paper: its colour and any imported PDF page."
+      ? t("exporting.background.hint.paper")
       : backgroundMode === "white"
-        ? "A plain white sheet, without the paper or any PDF page."
+        ? t("exporting.background.hint.white")
         : backgroundMode === "colour"
-          ? "A plain sheet in this colour, without the paper or any PDF page."
+          ? t("exporting.background.hint.colour")
           : format === "png" || format === "svg"
-            ? "Nothing behind the ink, so the image shows through wherever it is placed."
-            : "PDF and JPG have no transparency, so this is white.",
+            ? t("exporting.background.hint.transparent")
+            : t("exporting.background.hint.no-transparency"),
   );
 
   /** Every region change is one undoable page edit. */
@@ -187,7 +191,7 @@
 
   function addRegion() {
     const r = nextRegion(regions, anchor(), totalRegions + 1);
-    setRegions([...regions, r], "Add export region");
+    setRegions([...regions, r], t("exporting.history.add-region"));
     selected = r.id;
   }
 
@@ -201,7 +205,7 @@
       .filter((b): b is ContentBounds => b !== null);
     const fmt = region ?? { format: "a4", orientation: "portrait" as const };
     const tiles = coverContent(content, blocks, fmt.format, fmt.orientation, totalRegions + 1);
-    setRegions([...regions, ...tiles], "Cover content with regions");
+    setRegions([...regions, ...tiles], t("exporting.history.cover"));
     selected = tiles[0]?.id ?? selected;
   }
 
@@ -214,7 +218,7 @@
   function removeRegion(id: string) {
     const i = regions.findIndex((r) => r.id === id);
     const next = regions.filter((r) => r.id !== id);
-    setRegions(next, "Remove export region");
+    setRegions(next, t("exporting.history.remove-region"));
     if (selected === id) selected = next[Math.min(i, next.length - 1)]?.id;
   }
 
@@ -248,13 +252,15 @@
   }
 
   const count = $derived(jobs.length);
-  const what = $derived(
-    mode === "pages" ? "page" : mode === "regions" ? "region" : "selection",
-  );
   const summary = $derived(
     count === 0
-      ? "Nothing to export"
-      : `Export ${count} ${what}${count === 1 || what === "selection" ? "" : "s"} as ${FORMAT_INFO[format].label}`,
+      ? t("exporting.page.nothing")
+      : mode === "selection"
+        ? t("exporting.page.summary.selection", { n: count, format: FORMAT_INFO[format].label })
+        : t(mode === "regions" ? "exporting.page.summary.region" : "exporting.page.summary.page", {
+            n: count,
+            format: FORMAT_INFO[format].label,
+          }),
   );
 
   // Shared class strings (Tailwind: the active variant replaces, never stacks).
@@ -276,30 +282,30 @@
         <button
           class={iconBtn}
           onclick={() => goto(resolve("/edit/[id]", { id: contentManager.id }))}
-          aria-label="Back to the note"
-          title="Back to the note"
+          aria-label={t("exporting.page.back")}
+          title={t("exporting.page.back")}
         >
           <IconArrowLeft />
         </button>
         <div class="min-w-0">
-          <h1 class="font-display text-2xl font-medium leading-tight">Export</h1>
+          <h1 class="font-display text-2xl font-medium leading-tight">{t("exporting.page.title")}</h1>
           <p class="text-sm text-content-3 truncate">{contentManager.title}</p>
         </div>
       </div>
 
-      <SegmentedControl options={MODES} bind:value={mode} label="What to export" />
+      <SegmentedControl options={MODES} bind:value={mode} label={t("exporting.page.what")} />
 
       {#if mode === "pages"}
         <section class={card}>
           {#if contentManager.pages.length > 1}
             <SegmentedControl
               kind="radio"
-              label="Quick pick"
+              label={t("exporting.pages.quick-pick")}
               class="w-full bg-base-1"
               options={[
-                { id: "all", label: `All ${contentManager.pages.length}` },
-                { id: "current", label: `Page ${contentManager.currentPage + 1}` },
-                { id: "none", label: "None" },
+                { id: "all", label: t("exporting.pages.all", { n: contentManager.pages.length }) },
+                { id: "current", label: t("exporting.pages.current", { n: contentManager.currentPage + 1 }) },
+                { id: "none", label: t("exporting.pages.none") },
               ]}
               value={presetValue}
               onchange={(id) =>
@@ -310,8 +316,8 @@
                 "w-full h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
                 rangeValid ? "focus:ring-info" : "ring-2 ring-destructive",
               ]}
-              placeholder="e.g. 1-3, 7"
-              aria-label="Pages to export"
+              placeholder={t("exporting.pages.range.placeholder")}
+              aria-label={t("exporting.pages.range.label")}
               aria-invalid={!rangeValid}
               value={rangeDraft ?? formatPageRanges(pickedNumbers)}
               oninput={(e) => typeRange(e.currentTarget.value)}
@@ -319,37 +325,32 @@
                 if (rangeValid) rangeDraft = undefined;
               }}
             />
-            <p class="text-sm text-content-3">
-              Tap pages on the right to pick them, or a section's name for all
-              of its pages.
-            </p>
+            <p class="text-sm text-content-3">{t("exporting.pages.tap-hint")}</p>
           {/if}
-          <p class="text-sm text-content-3">
-            Each page keeps its own size. Infinite pages are cropped to their
-            content; for fixed sizes, use Regions.
-          </p>
+          <p class="text-sm text-content-3">{t("exporting.pages.size-hint")}</p>
         </section>
       {:else if mode === "selection"}
         <section class={card}>
           {#if lassoManager.selection}
             <p>
               <span class="font-semibold">{lassoManager.selectedIds.size}</span>
-              selected item{lassoManager.selectedIds.size === 1 ? "" : "s"} on page
-              {contentManager.currentPage + 1}, cropped to fit.
+              {t("exporting.selection.count", {
+                n: lassoManager.selectedIds.size,
+                page: contentManager.currentPage + 1,
+              })}
             </p>
           {:else}
-            <p class="text-content-2">
-              Nothing is selected. Go back, circle something with the lasso,
-              and come back here.
-            </p>
+            <p class="text-content-2">{t("exporting.selection.empty")}</p>
           {/if}
         </section>
       {:else}
         <section class={card}>
           <div class="flex flex-row items-center justify-between">
-            <h2 class="font-semibold text-content-2">Regions</h2>
+            <h2 class="font-semibold text-content-2">{t("exporting.regions.heading")}</h2>
             <span class="text-sm text-content-3">
-              {totalRegions > regions.length ? `${totalRegions} in this note · ` : ""}Each becomes one page
+              {totalRegions > regions.length
+                ? t("exporting.regions.of-note", { total: totalRegions })
+                : t("exporting.regions.each-page")}
             </span>
           </div>
 
@@ -358,22 +359,19 @@
               {regions}
               bind:selected
               offset={regionOffset}
-              onreorder={(from, to) => setRegions(move(regions, from, to), "Reorder export regions")}
+              onreorder={(from, to) => setRegions(move(regions, from, to), t("exporting.history.reorder"))}
               onremove={removeRegion}
             />
           {:else}
-            <p class="text-sm text-content-3">
-              Add a region and drag it over the part you want, or let Cover
-              content lay out pages over everything you wrote.
-            </p>
+            <p class="text-sm text-content-3">{t("exporting.regions.empty")}</p>
           {/if}
 
           <div class="grid grid-cols-2 gap-2">
             <button class={wideBtn} onclick={addRegion}>
-              <IconPlus size={20} /> Add region
+              <IconPlus size={20} /> {t("exporting.regions.add")}
             </button>
             <button class={wideBtn} onclick={cover}>
-              <IconLayoutGrid size={20} /> Cover content
+              <IconLayoutGrid size={20} /> {t("exporting.regions.cover")}
             </button>
           </div>
         </section>
@@ -383,25 +381,25 @@
             <input
               class="h-11 px-3 rounded-xl bg-base-3 font-semibold focus:outline-none focus:ring-2 focus:ring-info"
               value={region.name}
-              aria-label="Region name"
+              aria-label={t("exporting.regions.name-label")}
               onchange={(e) => {
                 const name = e.currentTarget.value.trim();
-                if (name) patchRegion((r) => ({ ...r, name }), "Rename export region");
+                if (name) patchRegion((r) => ({ ...r, name }), t("exporting.history.rename-region"));
               }}
             />
             <div class="flex flex-row gap-2">
               <select
                 class="flex-1 min-w-0 h-11 pl-3 pr-9 rounded-xl appearance-none bg-base-3 text-content-1 border-2 border-content-1/10 focus:outline-none focus:border-info bg-no-repeat bg-[length:1.1rem] bg-[right_0.6rem_center]"
                 style="background-image: url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6adc8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E&quot;);"
-                aria-label="Region format"
+                aria-label={t("exporting.regions.format-label")}
                 value={region.format}
                 onchange={(e) => {
                   const id = e.currentTarget.value;
                   const f = FIXED_FORMATS.find((f) => f.id === id);
-                  patchRegion((r) => reshape(r, id, f?.prefers ?? r.orientation), "Change region format");
+                  patchRegion((r) => reshape(r, id, f?.prefers ?? r.orientation), t("exporting.history.region-format"));
                 }}
               >
-                {#each REGION_FORMATS as f (f.id)}
+                {#each regionOptions as f (f.id)}
                   <option class="bg-base-2 text-content-1" value={f.id}>{f.label} — {f.hint}</option>
                 {/each}
               </select>
@@ -409,30 +407,29 @@
                 <button
                   class={iconToggle(region.orientation === o)}
                   disabled={region.format === "square" || isFree(region)}
-                  onclick={() => patchRegion((r) => reshape(r, r.format, o), "Change region orientation")}
-                  aria-label={o}
+                  onclick={() => patchRegion((r) => reshape(r, r.format, o), t("exporting.history.region-orientation"))}
+                  aria-label={t(o === "portrait" ? "exporting.regions.portrait" : "exporting.regions.landscape")}
                   aria-pressed={region.orientation === o}
-                  title={o === "portrait" ? "Portrait" : "Landscape"}
+                  title={t(o === "portrait" ? "exporting.regions.portrait" : "exporting.regions.landscape")}
                 >
                   <Icon />
                 </button>
               {/each}
             </div>
             {#if isFree(region)}
-              <p class="text-sm text-content-3">
-                Free shape: drag the corner to any size. It exports at exactly
-                that size.
-              </p>
+              <p class="text-sm text-content-3">{t("exporting.regions.free-note")}</p>
             {:else}
               <div class="flex flex-row items-center gap-2">
                 <span class="flex-1 text-sm text-content-3">
-                  Content at {Math.round((nominalSize(region).width / region.width) * 100)}% of its size on the canvas
+                  {t("exporting.regions.scale", {
+                    percent: Math.round((nominalSize(region).width / region.width) * 100),
+                  })}
                 </span>
                 <button
                   class="h-9 px-3 rounded-lg text-sm text-content-2 hover:bg-overlay/30 transition-all"
-                  onclick={() => patchRegion(resetScale, "Reset region size")}
+                  onclick={() => patchRegion(resetScale, t("exporting.history.reset-region"))}
                 >
-                  Reset to 100%
+                  {t("exporting.regions.reset")}
                 </button>
               </div>
             {/if}
@@ -441,10 +438,10 @@
       {/if}
 
       <section class={card}>
-        <span class="font-semibold text-content-2">Background</span>
+        <span class="font-semibold text-content-2">{t("exporting.background.heading")}</span>
         <SegmentedControl
           kind="radio"
-          label="Background"
+          label={t("exporting.background.heading")}
           columns={2}
           class="w-full bg-base-1"
           options={BACKGROUNDS}
@@ -456,8 +453,8 @@
         {/if}
         <Switch
           id="export-pattern"
-          label="Ruling and pattern"
-          description="The lines, grid or dots of the page, drawn over the background. Not drawn on transparent."
+          label={t("exporting.background.pattern")}
+          description={t("exporting.background.pattern.description")}
           checked={pattern && backgroundMode !== "transparent"}
           disabled={backgroundMode === "transparent"}
           onChange={(v) => {
@@ -466,8 +463,8 @@
         />
         <Switch
           id="export-tape"
-          label="Keep tape over content"
-          description="Draws the tape covered over the pages, so its answers stay hidden. Off leaves the tape out."
+          label={t("exporting.background.tape")}
+          description={t("exporting.background.tape.description")}
           checked={keepTape}
           onChange={(v) => {
             keepTape = v;
@@ -478,10 +475,10 @@
       <section class={card}>
         <Switch
           id="export-embed"
-          label="Embed editable notebook"
+          label={t("exporting.embed.label")}
           description={format === "jpg"
-            ? "Not available for JPG. Switch to PDF, PNG, or SVG to embed editable RedNotes data."
-            : "Includes the exported pages as `.rnpf` data inside the file so it can be re-opened and edited later."}
+            ? t("exporting.embed.jpg")
+            : t("exporting.embed.description")}
           checked={format !== "jpg" && embed}
           disabled={format === "jpg"}
           onChange={(v) => {
@@ -490,11 +487,11 @@
         />
         {#if format !== "jpg" && embed}
           <div class="flex flex-col gap-3">
-            <p class="text-sm text-content-3">The folder and tags are always left out.</p>
+            <p class="text-sm text-content-3">{t("exporting.embed.folder-note")}</p>
             <Switch
               id="export-embed-dates"
-              label="Leave out dates"
-              description="When the notebook and its pages were created and edited."
+              label={t("exporting.embed.dates")}
+              description={t("exporting.embed.dates.description")}
               checked={embedOptions.timestamps}
               onChange={(v) => {
                 embedOptions.timestamps = v;
@@ -502,7 +499,7 @@
             />
             <Switch
               id="export-embed-bookmarks"
-              label="Leave out bookmarks"
+              label={t("exporting.embed.bookmarks")}
               checked={embedOptions.bookmarks}
               onChange={(v) => {
                 embedOptions.bookmarks = v;
@@ -510,7 +507,7 @@
             />
             <Switch
               id="export-embed-regions"
-              label="Leave out export regions"
+              label={t("exporting.embed.regions")}
               checked={embedOptions.regions}
               onChange={(v) => {
                 embedOptions.regions = v;
@@ -518,8 +515,8 @@
             />
             <Switch
               id="export-embed-links"
-              label="Leave out links to other notebooks"
-              description="Links to your other notebooks, with their titles. Links within this notebook stay."
+              label={t("exporting.embed.links")}
+              description={t("exporting.embed.links.description")}
               checked={embedOptions.links}
               onChange={(v) => {
                 embedOptions.links = v;
@@ -529,14 +526,14 @@
         {/if}
         {#if format === "png" || format === "jpg"}
           <div class="flex flex-row items-center gap-3">
-            <span class="flex-1 font-semibold text-content-2">Resolution</span>
-            <SegmentedControl kind="radio" label="Resolution" class="w-44 bg-base-1" options={SCALES} bind:value={scale} />
+            <span class="flex-1 font-semibold text-content-2">{t("exporting.resolution")}</span>
+            <SegmentedControl kind="radio" label={t("exporting.resolution")} class="w-44 bg-base-1" options={SCALES} bind:value={scale} />
           </div>
         {/if}
       </section>
 
       <div class="mt-auto flex flex-col gap-3 md:sticky md:bottom-0 bg-base-1 pt-2">
-        <SegmentedControl kind="radio" label="File format" options={FORMATS} bind:value={format} />
+        <SegmentedControl kind="radio" label={t("exporting.page.file-format")} options={FORMATS} bind:value={format} />
         <div class="flex flex-row gap-2">
           <button
             class="flex-1 min-w-0 h-14 px-2 rounded-2xl border-2 border-success text-success hover:bg-success hover:text-success-content font-bold tracking-wide flex flex-row gap-2 items-center justify-center transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
@@ -544,7 +541,7 @@
             onclick={doExport}
           >
             {#if busy}
-              <IconLoader2 class="animate-spin" /> Exporting…
+              <IconLoader2 class="animate-spin" /> {t("exporting.page.exporting")}
             {:else}
               <IconCheck /> <span class="truncate">{summary}</span>
             {/if}
@@ -556,14 +553,14 @@
             onclick={doCopy}
             title={copyable
               ? format === "svg"
-                ? "Copy the SVG code"
-                : "Copy as an image, to paste into another app"
+                ? t("exporting.page.copy.svg")
+                : t("exporting.page.copy.image")
               : format === "pdf"
-                ? "PDFs can only be saved"
-                : "Only a single image can be copied"}
+                ? t("exporting.page.copy.pdf")
+                : t("exporting.page.copy.single")}
           >
             {#if copying}<IconLoader2 class="animate-spin" />{:else}<IconClipboard />{/if}
-            Copy
+            {t("exporting.page.copy")}
           </button>
         </div>
       </div>
@@ -577,11 +574,11 @@
         </div>
         {#if contentManager.pages.length > 1}
           <div class="absolute top-3 left-1/2 -translate-x-1/2 flex flex-row items-center gap-1 p-1 rounded-xl bg-base-1 shadow">
-            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage === 0} onclick={() => (previewPage -= 1)} title="Previous page" aria-label="Previous page">
+            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage === 0} onclick={() => (previewPage -= 1)} title={t("exporting.page.preview.previous")} aria-label={t("exporting.page.preview.previous")}>
               <IconChevronLeft size={18} />
             </button>
-            <span class="text-sm font-semibold tabular-nums px-2">Page {previewPage + 1} / {contentManager.pages.length}</span>
-            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage >= contentManager.pages.length - 1} onclick={() => (previewPage += 1)} title="Next page" aria-label="Next page">
+            <span class="text-sm font-semibold tabular-nums px-2">{t("exporting.page.preview.of", { page: previewPage + 1, total: contentManager.pages.length })}</span>
+            <button class="w-9 h-9 grid place-items-center rounded-lg hover:bg-overlay/30 disabled:opacity-30" disabled={previewPage >= contentManager.pages.length - 1} onclick={() => (previewPage += 1)} title={t("exporting.page.preview.next")} aria-label={t("exporting.page.preview.next")}>
               <IconChevronRight size={18} />
             </button>
           </div>

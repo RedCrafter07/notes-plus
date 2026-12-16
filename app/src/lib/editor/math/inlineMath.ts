@@ -4,6 +4,7 @@
  * math/mathAtom.ts and editor/richDom.ts; the tests check this part without a DOM.
  */
 import type { MathShape } from "./mathShape";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /** The longest source an inline formula takes (characters). A longer one is refused, never cut. */
 export const INLINE_LATEX_MAX = 2000;
@@ -49,7 +50,7 @@ function endsInOddBackslash(text: string): boolean {
 
 /** Why a source cannot be stored as an inline formula, or `undefined` when it can. */
 export function inlineLatexError(latex: string): string | undefined {
-  return latex.length > INLINE_LATEX_MAX ? `A formula can be at most ${INLINE_LATEX_MAX} characters` : undefined;
+  return latex.length > INLINE_LATEX_MAX ? t("editor.math.too-long", { max: INLINE_LATEX_MAX }) : undefined;
 }
 
 export interface AtomGeometry {

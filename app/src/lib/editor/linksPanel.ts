@@ -1,3 +1,5 @@
+import { t } from "#lib/i18n/index.svelte.ts";
+import type { MessageKey } from "#lib/i18n/en.ts";
 import type { Backlink, BlockLink, JotPageRef, Meta, Page } from "#lib/tauri/bindings.ts";
 import { linkTitle, noteBacklinks, resolveLink, type LinkCtx } from "./links";
 
@@ -18,7 +20,7 @@ export type OutgoingRow<G extends { id: string; link: BlockLink }> = G & {
 export function outgoingRows<G extends { id: string; link: BlockLink }>(groups: G[], ctx: LinkCtx): OutgoingRow<G>[] {
   return groups.map((g) => {
     const missing = resolveLink(g.link, ctx).kind === "missing";
-    const text = missing ? `Missing: ${g.link.label}` : linkTitle(g.link, ctx);
+    const text = missing ? t("misc.links.missing", { label: g.link.label }) : linkTitle(g.link, ctx);
     return { ...g, text, missing };
   });
 }
@@ -39,17 +41,18 @@ export function backlinkKey(row: Backlink): string {
   return `${row.path}|${row.page_id}|${row.target_page ?? ""}`;
 }
 
-const AIM_TEXT: Record<BacklinkAim, string> = {
-  "this-page": "Links to this page",
-  "other-page": "Links to another page",
-  notebook: "Links to the whole notebook",
+/* Keys, not text: the text is read when a row is built, so it follows the language. */
+const AIM_KEY: Record<BacklinkAim, MessageKey> = {
+  "this-page": "misc.links.aim.this-page",
+  "other-page": "misc.links.aim.other-page",
+  notebook: "misc.links.aim.notebook",
 };
 
 /** A backlink row as the panel shows it: the notebook's title, and the linking page and where it points. */
 export function backlinkRow(row: Backlink, pageId: string | null | undefined): { title: string; meta: string; aim: BacklinkAim } {
   const aim = backlinkAim(row, pageId);
-  const page = row.page_name.trim() || `Page ${row.page_index + 1}`;
-  return { title: row.title.trim() || "Untitled", meta: `${page} · ${AIM_TEXT[aim]}`, aim };
+  const page = row.page_name.trim() || t("misc.links.page-number", { n: row.page_index + 1 });
+  return { title: row.title.trim() || t("misc.links.untitled"), meta: `${page} · ${t(AIM_KEY[aim])}`, aim };
 }
 
 /** The reference `openJotRef` takes to open a row's page. */

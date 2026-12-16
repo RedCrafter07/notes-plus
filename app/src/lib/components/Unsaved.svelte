@@ -1,6 +1,7 @@
 <script lang="ts">
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import Overlay from "./Overlay.svelte";
 
   let visible = $derived(overlayManager.open?.startsWith("unsaved-") ?? false);
@@ -19,13 +20,13 @@
 
 <Overlay
   {visible}
-  title="Unsaved changes"
+  title={t("common.unsaved.title")}
   closeCb={() => {
     overlayManager.close();
   }}
   minHeight
 >
-  <h3 class="text-xl">You have unsaved changes!</h3>
+  <h3 class="text-xl">{t("common.unsaved.heading")}</h3>
 
   <div class="flex flex-row gap-2 w-full">
     <button
@@ -36,7 +37,7 @@
         overlayManager.close();
       }}
     >
-      Continue
+      {t("common.unsaved.continue")}
     </button>
     <button
       class="bg-transparent hover:bg-destructive border-2 focus:not-hover:bg-destructive/10 border-destructive text-destructive hover:text-destructive-content p-2 rounded-xl flex-1 transition-all focus:outline-none"
@@ -45,7 +46,7 @@
         overlayManager.close();
       }}
     >
-      Don't save
+      {t("common.unsaved.discard")}
     </button>
   </div>
 </Overlay>

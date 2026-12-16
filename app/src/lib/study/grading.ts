@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { linkedNotes } from "#lib/state/linkedNotes.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { gradedCards, type Answer } from "./leitner";
@@ -14,9 +15,9 @@ import { gradedCards, type Answer } from "./leitner";
  * the buttons, so a pen or finger user reads it without a hover title.
  */
 export function gradeBlockedBy(tab: Pick<Tab, "linkedOwner" | "viewOnlyGuest"> | undefined): string | undefined {
-  if (!tab) return "Open a notebook to review its cards.";
-  if (tab.linkedOwner) return "Progress is kept by the window that owns this notebook. Review the cards there.";
-  if (tab.viewOnlyGuest) return "You joined this notebook view-only, so progress cannot be saved here.";
+  if (!tab) return t("misc.study.grade.no-notebook");
+  if (tab.linkedOwner) return t("misc.study.grade.linked");
+  if (tab.viewOnlyGuest) return t("misc.study.grade.view-only");
   return undefined;
 }
 

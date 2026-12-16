@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from "#lib/i18n/index.svelte.ts";
+
   let {
     value = $bindable(),
     onchange,
@@ -18,7 +20,7 @@
     type="color"
     class="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
     bind:value
-    aria-label="Choose color"
+    aria-label={t("common.color-swatch.label")}
     onchange={onchange
       ? async (e) => {
           await onchange(e.currentTarget.value);

@@ -1,4 +1,5 @@
 import { capabilities, commands, shell } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { SvelteSet } from "svelte/reactivity";
 import { LINKED_NEW_NOTE, saveTab } from "#lib/editor/handleSave.svelte.ts";
@@ -86,13 +87,13 @@ export async function moveNotebooks(files: File[], folder: string | null) {
     if (ok) moved++;
   }
   if (moved > 0) {
-    const where = target ?? "the top level";
+    const where = target ? t("library.move.where.folder", { folder: target }) : t("library.move.where.top");
     popupManager.add({
       type: "success",
       message:
         moved === 1 && toMove.length === 1
-          ? `Moved "${toMove[0].title}" to ${where}.`
-          : `Moved ${moved} notebook${moved === 1 ? "" : "s"} to ${where}.`,
+          ? t("library.move.one", { title: toMove[0].title, where })
+          : t("library.move.many", { n: moved, where }),
     });
     await loadNotebooks();
   }
@@ -117,8 +118,6 @@ export async function setNotebookTags(file: File, tags: string[]) {
     : await commands.setNoteTags(file.path, next);
   if (ok) await loadNotebooks();
 }
-
-const LINKED_COVER = "Close this notebook's other windows first, then change its cover.";
 
 /** Whether "Cover…" is offered: not for a notebook a view-only guest has open. */
 export function canSetCover(file: File): boolean {
@@ -160,7 +159,7 @@ export async function setNotebookCover(file: File, style: CoverStyle, picture: C
   if (tab && !canSetCover(file)) return false;
   // Another window holds the note; its save would not carry this picture.
   if (tab?.isLinked) {
-    popupManager.add({ type: "warning", message: LINKED_COVER });
+    popupManager.add({ type: "warning", message: t("library.cover.linked") });
     return false;
   }
   if (tab?.savePromise) await tab.savePromise;
@@ -169,7 +168,7 @@ export async function setNotebookCover(file: File, style: CoverStyle, picture: C
         cover: ($state.snapshot(tab.note.meta.cover) ?? null) as NoteCover | null,
         addPicture: async (dataUrl: string) => {
           const id = await contentManager.addAsset(dataUrl, tab);
-          if (!id) popupManager.add({ type: "destructive", message: "The picture could not be added to the notebook." });
+          if (!id) popupManager.add({ type: "destructive", message: t("library.cover.picture-failed") });
           return id;
         },
         setAndSave: (cover: NoteCover | null) => viaTab(tab, () => (tab.note.meta.cover = cover)),
@@ -189,7 +188,7 @@ export async function duplicateNotebook(file: File) {
   if (tab?.unsaved) await saveTab(tab, { silent: true });
 
   if (await commands.duplicateNote(file.path)) {
-    popupManager.add({ type: "success", message: `Duplicated "${file.title}".` });
+    popupManager.add({ type: "success", message: t("library.duplicate.done", { title: file.title }) });
     await loadNotebooks();
   }
 }
@@ -259,7 +258,7 @@ export async function saveToLibrary(
   tab.markEdited();
   if (await saveTab(tab, { silent: true })) {
     tab.external = false;
-    popupManager.add({ type: "success", message: `Saved "${tab.note.meta.title}" to your library.` });
+    popupManager.add({ type: "success", message: t("library.save.done", { title: tab.note.meta.title }) });
     await loadNotebooks(tab.note.meta.folder ?? "");
     return true;
   }
@@ -275,7 +274,7 @@ export async function shareNotebook(tab: Tab, o: ShareOptions) {
   const now = String(Math.floor(Date.now() / 1000));
   const copy = shareCopy(note, o, fresh, now);
   if (copy.content.pages.length === 0) {
-    popupManager.add({ type: "warning", message: "Pick at least one page to share." });
+    popupManager.add({ type: "warning", message: t("library.share.no-pages") });
     return false;
   }
   const preview = await notePreview(copy, sessionAssets(tab.assets));
@@ -284,15 +283,15 @@ export async function shareNotebook(tab: Tab, o: ShareOptions) {
   if (path)
     popupManager.add({
       type: "success",
-      message: `Shared copy saved to ${path}`,
+      message: t("library.share.saved", { path }),
       action: capabilities.revealInFolder
         ? {
-            label: "Reveal in folder",
+            label: t("library.reveal.action"),
             onClick: async () => {
               try {
                 await shell.revealItemInDir(path);
               } catch (e) {
-                popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+                popupManager.add({ type: "destructive", message: t("library.reveal.failed", { error: String(e) }) });
               }
             },
           }
@@ -308,7 +307,7 @@ export async function shareNotebookViaTicket(tab: Tab, o: ShareOptions): Promise
   const now = String(Math.floor(Date.now() / 1000));
   const copy = shareCopy(note, o, fresh, now);
   if (copy.content.pages.length === 0) {
-    popupManager.add({ type: "warning", message: "Pick at least one page to share." });
+    popupManager.add({ type: "warning", message: t("library.share.no-pages") });
     return null;
   }
   const name = `${copy.meta.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || "Notebook"}.rnpf`;
@@ -319,7 +318,7 @@ export async function revealNotebook(file: File) {
   try {
     await shell.revealItemInDir(file.path);
   } catch (e) {
-    popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+    popupManager.add({ type: "destructive", message: t("library.reveal.failed", { error: String(e) }) });
   }
 }
 
@@ -330,7 +329,7 @@ export async function trashNotebook(file: File) {
     if (tabManager.tabs[index].unsaved) {
       popupManager.add({
         type: "warning",
-        message: `"${file.title}" is open with unsaved changes. Save or close it first.`,
+        message: t("library.trash.unsaved", { title: file.title }),
       });
       return;
     }
@@ -338,7 +337,7 @@ export async function trashNotebook(file: File) {
   }
 
   if (await commands.trashNoteFile(file.path)) {
-    popupManager.add({ type: "success", message: `Moved "${file.title}" to the trash.` });
+    popupManager.add({ type: "success", message: t("library.trash.done", { title: file.title }) });
     await loadNotebooks();
   }
 }
@@ -364,7 +363,7 @@ export async function renameFolder(from: string, to: string) {
   const moved = (await commands.renameFolder(from, to, skip)) + skip.length;
   popupManager.add({
     type: "success",
-    message: `Renamed "${from}" to "${to}" (${moved} notebook${moved === 1 ? "" : "s"}).`,
+    message: t("library.rename-folder.done", { from, to, n: moved }),
   });
   // Stay where you were; if that was inside the renamed folder, follow it.
   const here = fsStore.store.path;

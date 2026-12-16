@@ -49,6 +49,7 @@
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import type { Page, PageSection } from "#lib/tauri/bindings.ts";
   import PageThumbnail from "./PageThumbnail.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Every page at a glance, grouped into sections. Tap a page to open it;
@@ -130,13 +131,13 @@
 
   /** Starts a section at page `i` and lets the user name it right away. */
   function sectionFrom(i: number) {
-    contentManager.restructure("Start section", (p) => startSection(p, i, nextSectionName(p)));
+    contentManager.restructure(t("pages.history.start-section"), (p) => startSection(p, i, nextSectionName(p)));
     renaming = contentManager.pages[i]?.section?.id;
   }
 
   function groupSelection() {
     const first = selectedIndices[0];
-    contentManager.restructure("Group into section", (p) =>
+    contentManager.restructure(t("pages.history.group-into-section"), (p) =>
       groupIntoSection(p, selectedIndices, nextSectionName(p)),
     );
     renaming = contentManager.pages[first]?.section?.id;
@@ -155,7 +156,7 @@
 
   // Copy / cut / paste pages, also between notes (see pageClipboard).
   const clip = $derived(pageClipboard.pages.length);
-  const clipLabel = $derived(clip === 1 ? "1 page" : `${clip} pages`);
+  const clipLabel = $derived(t("pages.overview.count", { n: clip }));
   async function cutSelection() {
     const indices = selectedIndices;
     selecting = false;
@@ -174,20 +175,20 @@
     name = name.trim();
     renaming = undefined;
     if (!name) return;
-    contentManager.restructure("Rename section", (p) => renameSection(p, id, name));
+    contentManager.restructure(t("pages.history.rename-section"), (p) => renameSection(p, id, name));
   }
 
   function pageMenu(page: Page, i: number): MenuItem[] {
     return [
-      { label: "Open", icon: IconExternalLink, onSelect: () => openPage(i) },
+      { label: t("pages.overview.menu.open"), icon: IconExternalLink, onSelect: () => openPage(i) },
       {
-        label: "Page setup…",
+        label: t("pages.overview.menu.page-setup"),
         icon: IconSettings,
         disabled: !editable,
         onSelect: () => overlayManager.push(`pagesettings-${i}`),
       },
       {
-        label: "Select",
+        label: t("pages.overview.menu.select"),
         icon: IconSquareCheck,
         onSelect: () => {
           selecting = true;
@@ -195,30 +196,30 @@
         },
       },
       {
-        label: page.bookmarked ? "Remove bookmark" : "Bookmark page",
+        label: page.bookmarked ? t("pages.overview.menu.remove-bookmark") : t("pages.overview.menu.bookmark"),
         icon: page.bookmarked ? IconStar : IconStarFilled,
         disabled: !editable,
         onSelect: () => contentManager.toggleBookmark(i),
       },
-      { label: "Duplicate", icon: IconCopy, disabled: !editable, onSelect: () => contentManager.duplicatePages([i]) },
-      { label: "Copy page", icon: IconClipboard, onSelect: () => pageClipboard.copy([i]) },
-      { label: "Cut page", icon: IconScissors, disabled: !editable, onSelect: () => pageClipboard.cut([i]) },
+      { label: t("pages.overview.menu.duplicate"), icon: IconCopy, disabled: !editable, onSelect: () => contentManager.duplicatePages([i]) },
+      { label: t("pages.overview.menu.copy-page"), icon: IconClipboard, onSelect: () => pageClipboard.copy([i]) },
+      { label: t("pages.overview.menu.cut-page"), icon: IconScissors, disabled: !editable, onSelect: () => pageClipboard.cut([i]) },
       ...(clip
-        ? [{ label: `Paste ${clipLabel} after this`, icon: IconClipboard, disabled: !editable, onSelect: () => pageClipboard.paste(i + 1) }]
+        ? [{ label: t("pages.overview.menu.paste-after", { clip: clipLabel }), icon: IconClipboard, disabled: !editable, onSelect: () => pageClipboard.paste(i + 1) }]
         : []),
       ...(i < pages.length - 1
         ? [
             {
-              label: "Merge with next page",
+              label: t("pages.overview.menu.merge-next"),
               icon: IconArrowMerge,
               disabled: !editable,
               onSelect: () => contentManager.mergePages([i, i + 1]),
             },
           ]
         : []),
-      { label: "Start a section here", icon: IconBookmark, disabled: !editable, onSelect: () => sectionFrom(i) },
+      { label: t("pages.overview.menu.start-section"), icon: IconBookmark, disabled: !editable, onSelect: () => sectionFrom(i) },
       {
-        label: "Delete page",
+        label: t("pages.overview.menu.delete-page"),
         icon: IconTrash,
         destructive: true,
         separator: true,
@@ -232,21 +233,21 @@
     const s = g.section!;
     const indices = g.pages.map((_, k) => g.start + k);
     return [
-      { label: "Rename…", icon: IconCursorText, disabled: !editable, onSelect: () => (renaming = s.id) },
+      { label: t("pages.overview.section-menu.rename"), icon: IconCursorText, disabled: !editable, onSelect: () => (renaming = s.id) },
       {
-        label: "Move section up",
+        label: t("pages.overview.section-menu.move-up"),
         icon: IconArrowUp,
         disabled: !editable || gi === 0,
-        onSelect: () => contentManager.restructure("Move section", (p) => moveGroup(p, g.start, -1)),
+        onSelect: () => contentManager.restructure(t("pages.history.move-section"), (p) => moveGroup(p, g.start, -1)),
       },
       {
-        label: "Move section down",
+        label: t("pages.overview.section-menu.move-down"),
         icon: IconArrowDown,
         disabled: !editable || gi === gs.length - 1,
-        onSelect: () => contentManager.restructure("Move section", (p) => moveGroup(p, g.start, 1)),
+        onSelect: () => contentManager.restructure(t("pages.history.move-section"), (p) => moveGroup(p, g.start, 1)),
       },
       {
-        label: "Select its pages",
+        label: t("pages.overview.section-menu.select-pages"),
         icon: IconSquareCheck,
         onSelect: () => {
           selecting = true;
@@ -254,19 +255,19 @@
         },
       },
       {
-        label: "Export section…",
+        label: t("pages.overview.section-menu.export"),
         icon: IconFileExport,
         onSelect: () => exportIds(g.pages.map((p) => p.id)),
       },
       {
-        label: "Remove section (keep pages)",
+        label: t("pages.overview.section-menu.remove"),
         icon: IconBookmarkOff,
         separator: true,
         disabled: !editable,
-        onSelect: () => contentManager.restructure("Remove section", (p) => removeSection(p, s.id)),
+        onSelect: () => contentManager.restructure(t("pages.history.remove-section"), (p) => removeSection(p, s.id)),
       },
       {
-        label: `Delete section and ${g.pages.length === 1 ? "its page" : `its ${g.pages.length} pages`}`,
+        label: t("pages.overview.section-menu.delete", { n: g.pages.length }),
         icon: IconTrash,
         destructive: true,
         disabled: !editable,
@@ -349,7 +350,7 @@
     setTimeout(() => (suppressClick = false), 0);
     if (!d) return;
     const indices = ids.map((id) => pages.findIndex((p) => p.id === id)).filter((i) => i >= 0);
-    contentManager.restructure(indices.length === 1 ? "Move page" : "Move pages", (p) =>
+    contentManager.restructure(t("pages.history.move-pages", { n: indices.length }), (p) =>
       movePages(p, indices, d.to, d.section),
     );
   }
@@ -432,8 +433,8 @@
     <button
       class="w-full flex-1 flex items-center justify-center active:scale-[0.98] transition-transform"
       onclick={() => tap(page, i)}
-      title={selecting ? `Select ${page.name}` : `Open ${page.name}`}
-      aria-label={selecting ? `Select ${page.name}` : `Open ${page.name}`}
+      title={selecting ? t("pages.overview.select-page", { name: page.name }) : t("pages.overview.open-page", { name: page.name })}
+      aria-label={selecting ? t("pages.overview.select-page", { name: page.name }) : t("pages.overview.open-page", { name: page.name })}
       aria-pressed={selecting ? isSelected : undefined}
       aria-current={current ? "page" : undefined}
     >
@@ -448,21 +449,21 @@
         onpointercancel={cancelDrag}
         role="button"
         tabindex="-1"
-        aria-label="Drag {page.name}"
-        title="Drag to move"
+        aria-label={t("pages.overview.drag-page", { name: page.name })}
+        title={t("pages.overview.drag-title")}
       >
         <IconGripVertical size={18} />
       </span>
       <span class="text-sm text-content-3 tabular-nums">{i + 1}</span>
       {#if page.bookmarked}
-        <IconStarFilled size={14} class="shrink-0 text-warning" aria-label="Bookmarked" />
+        <IconStarFilled size={14} class="shrink-0 text-warning" aria-label={t("pages.overview.bookmarked")} />
       {/if}
       <span class="flex-1 min-w-0 truncate text-sm font-medium">{page.name}</span>
       <button
         class="w-8 h-8 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all"
         onclick={(e) => showMenu(e, pageMenu(page, i), page.name)}
-        title="More for {page.name}"
-        aria-label="More for {page.name}"
+        title={t("pages.overview.more-for", { name: page.name })}
+        aria-label={t("pages.overview.more-for", { name: page.name })}
       >
         <IconDots size={18} />
       </button>
@@ -489,43 +490,43 @@
     transition:fade={{ duration: 120 }}
     role="dialog"
     aria-modal="true"
-    aria-label="Pages"
+    aria-label={t("pages.overview.title")}
   >
     <header class="shrink-0 flex flex-row items-center gap-2 px-4 py-3 border-b border-content-1/10 bg-base-1/80">
       {#if selecting}
         <span class="text-lg font-semibold px-2">
-          {selected.size} selected
+          {t("pages.overview.selected", { n: selected.size })}
         </span>
         <div class="flex-1"></div>
         <button class={barBtn} disabled={!editable || !selected.size} onclick={groupSelection}>
-          <IconBookmark size={20} /> Make section
+          <IconBookmark size={20} /> {t("pages.overview.make-section")}
         </button>
         <button class={barBtn} disabled={!editable || !selected.size} onclick={duplicateSelection}>
-          <IconCopy size={20} /> Duplicate
+          <IconCopy size={20} /> {t("pages.overview.duplicate")}
         </button>
         <button class={barBtn} disabled={!selected.size} onclick={() => pageClipboard.copy(selectedIndices)}>
-          <IconClipboard size={20} /> Copy
+          <IconClipboard size={20} /> {t("pages.overview.copy")}
         </button>
         <button class={barBtn} disabled={!editable || !selected.size} onclick={cutSelection}>
-          <IconScissors size={20} /> Cut
+          <IconScissors size={20} /> {t("pages.overview.cut")}
         </button>
         <button
           class={barBtn}
           disabled={!editable || selected.size < 2}
           onclick={mergeSelection}
-          title="Put everything on the selected pages onto the first of them"
+          title={t("pages.overview.merge-title")}
         >
-          <IconArrowMerge size={20} /> Merge
+          <IconArrowMerge size={20} /> {t("pages.overview.merge")}
         </button>
         <button
           class={barBtn}
           disabled={!selected.size}
           onclick={() => exportIds(pages.filter((p) => selected.has(p.id)).map((p) => p.id))}
         >
-          <IconFileExport size={20} /> Export
+          <IconFileExport size={20} /> {t("pages.overview.export")}
         </button>
         <button class={[barBtn, "text-destructive"]} disabled={!editable || !selected.size} onclick={deleteSelection}>
-          <IconTrash size={20} /> Delete
+          <IconTrash size={20} /> {t("pages.overview.delete")}
         </button>
         <button
           class="{barBtn} bg-primary/15 text-primary font-semibold"
@@ -534,10 +535,10 @@
             selected = new Set();
           }}
         >
-          Done
+          {t("pages.overview.done")}
         </button>
       {:else}
-        <h1 class="text-2xl font-display font-medium px-2">Pages</h1>
+        <h1 class="text-2xl font-display font-medium px-2">{t("pages.overview.title")}</h1>
         <span class="text-content-3 tabular-nums">{pages.length}</span>
         <div class="flex-1"></div>
         {#if clip}
@@ -545,13 +546,13 @@
             class="{barBtn} text-primary"
             disabled={!editable}
             onclick={() => pageClipboard.paste(pages.length)}
-            title="Paste {clipLabel} from “{pageClipboard.source}” at the end (or use a page's menu to paste after it)"
+            title={t("pages.overview.paste-title", { clip: clipLabel, source: pageClipboard.source })}
           >
-            <IconClipboard size={20} /> Paste {clipLabel}
+            <IconClipboard size={20} /> {t("pages.overview.paste", { clip: clipLabel })}
           </button>
         {/if}
         <button class={barBtn} onclick={() => (selecting = true)}>
-          <IconSquareCheck size={20} /> Select
+          <IconSquareCheck size={20} /> {t("pages.overview.select")}
         </button>
         <button
           class={barBtn}
@@ -562,12 +563,12 @@
             renaming = contentManager.page.section?.id;
           }}
         >
-          <IconBookmark size={20} /> New section
+          <IconBookmark size={20} /> {t("pages.overview.new-section")}
         </button>
         <button class={barBtn} disabled={!editable} onclick={() => contentManager.addPage(pages.length - 1)}>
-          <IconPlus size={20} /> Add page
+          <IconPlus size={20} /> {t("pages.overview.add-page")}
         </button>
-        <button class={iconBtn} onclick={close} aria-label="Close" title="Close (Esc)">
+        <button class={iconBtn} onclick={close} aria-label={t("pages.overview.close")} title={t("pages.overview.close-title")}>
           <IconX />
         </button>
       {/if}
@@ -590,7 +591,7 @@
                 class={iconBtn}
                 onclick={() => contentManager.toggleSection(s.id)}
                 aria-expanded={!collapsed}
-                aria-label={collapsed ? `Show ${s.name}` : `Hide ${s.name}`}
+                aria-label={collapsed ? t("pages.overview.show-section", { name: s.name }) : t("pages.overview.hide-section", { name: s.name })}
               >
                 {#if collapsed}<IconChevronRight />{:else}<IconChevronDown />{/if}
               </button>
@@ -613,24 +614,24 @@
                   class="h-10 px-2 rounded-lg text-lg font-semibold truncate hover:bg-overlay/30"
                   disabled={!editable}
                   onclick={() => (renaming = s.id)}
-                  title="Rename"
+                  title={t("pages.overview.rename")}
                 >
                   {s.name}
                 </button>
               {/if}
               <span class="text-sm text-content-3 tabular-nums px-1">
-                {g.pages.length} {g.pages.length === 1 ? "page" : "pages"}
+                {t("pages.overview.count", { n: g.pages.length })}
               </span>
               <button
                 class={iconBtn}
                 onclick={(e) => showMenu(e, sectionMenu(g, gi), s.name)}
-                title="More for {s.name}"
-                aria-label="More for {s.name}"
+                title={t("pages.overview.more-for", { name: s.name })}
+                aria-label={t("pages.overview.more-for", { name: s.name })}
               >
                 <IconDots size={20} />
               </button>
             {:else}
-              <span class="h-10 px-3 flex items-center text-content-3 italic">No section</span>
+              <span class="h-10 px-3 flex items-center text-content-3 italic">{t("pages.overview.no-section")}</span>
             {/if}
             <div class="flex-1 h-px bg-content-1/10 ml-2"></div>
           </div>

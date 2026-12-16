@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { blockAsset, pasteBlock } from "#lib/editor/blocks.ts";
 import { absolutizeLinks, relativizeLinks, relinkCopies } from "#lib/editor/links.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
@@ -98,7 +99,7 @@ class BlockClipboard {
       relativizeLinks(blocks, tab.note.meta.id).map((b) => pasteBlock(b, d, d, { cut: this.#cut, cardIdsInNote })),
     );
 
-    tabManager.transact("Paste", () => {
+    tabManager.transact(t("common.history.paste"), () => {
       const l = contentManager.layers[contentManager.activeLayer];
       l.blocks = [...l.blocks, ...copies];
       canvasManager.tool = "lasso";

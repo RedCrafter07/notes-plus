@@ -1,4 +1,5 @@
 import type { File } from "#lib/tauri/bindings.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * The file browser's order, view and drop rules. Pure, so they are tested.
@@ -7,11 +8,20 @@ import type { File } from "#lib/tauri/bindings.ts";
 export type SortKey = "edited" | "name" | "created" | "custom";
 export type BrowserView = "grid" | "list";
 
+// Getters, so each label is read in the current language where it is shown.
 export const SORT_LABELS: Record<SortKey, string> = {
-  edited: "Last edited",
-  name: "Name",
-  created: "Created",
-  custom: "Custom order",
+  get edited() {
+    return t("library.sort.edited");
+  },
+  get name() {
+    return t("library.sort.name");
+  },
+  get created() {
+    return t("library.sort.created");
+  },
+  get custom() {
+    return t("library.sort.custom");
+  },
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });

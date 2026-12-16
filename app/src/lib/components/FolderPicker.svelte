@@ -10,6 +10,7 @@
     IconInbox,
   } from "@tabler/icons-svelte";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { fuzzySearch } from "#lib/util/fuzzySearch.ts";
 
   /*
@@ -141,7 +142,7 @@
       </span>
     {:else}
       <IconInbox size={20} class="shrink-0 text-content-3" />
-      <span class="flex-1 text-content-3">No folder</span>
+      <span class="flex-1 text-content-3">{t("common.folder.none")}</span>
     {/if}
     <IconChevronDown size={18} class="shrink-0 text-content-3 transition-transform {open ? 'rotate-180' : ''}" />
   </button>
@@ -155,9 +156,9 @@
         bind:this={search}
         bind:value={query}
         onkeydown={keydown}
-        placeholder="Search, or type a new folder like Uni/Physics"
+        placeholder={t("common.folder.search-placeholder")}
         class="h-10 px-3 rounded-lg bg-base-3 focus:outline-none focus:ring-2 focus:ring-primary"
-        aria-label="Search or create a folder"
+        aria-label={t("common.folder.search-label")}
         aria-controls="{id}-options"
         autocomplete="off"
       />
@@ -178,11 +179,11 @@
           >
             {#if o.kind === "none"}
               <IconInbox size={18} class="shrink-0 text-content-3" />
-              <span class="flex-1 text-content-2">No folder</span>
+              <span class="flex-1 text-content-2">{t("common.folder.none")}</span>
             {:else if o.kind === "create"}
               <IconFolderPlus size={18} class="shrink-0 text-success" />
               <span class="flex-1 min-w-0 truncate">
-                Create <span class="font-semibold">{o.path}</span>
+                {t("common.folder.create")} <span class="font-semibold">{o.path}</span>
               </span>
             {:else if !query}
               <!-- Tree: indent by depth, show the last segment. -->

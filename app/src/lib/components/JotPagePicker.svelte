@@ -6,6 +6,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { IconArrowLeft, IconBook, IconLink, IconSearch } from "@tabler/icons-svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { fsStore } from "#lib/state/fsStore.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
@@ -35,7 +36,7 @@
     current,
     onPick,
     onPickNote,
-    heading = "Link a page",
+    heading,
     here = false,
     overlay = JOT_PAGE_PICKER,
   }: {
@@ -110,8 +111,9 @@
     const q = query.trim().toLowerCase();
     const matches = q ? list.filter((n) => `${n.title} ${n.folder ?? ""}`.toLowerCase().includes(q)) : list;
     // A search finds it by "This notebook" or by its title.
-    if (!here || !cur || !`this notebook ${cur.note.meta.title}`.toLowerCase().includes(q)) return matches;
-    return [{ path: cur.path ?? "", title: "This notebook", folder: null, preview: null, open: true, here: true }, ...matches];
+    const thisNotebook = t("shell.jot-page-picker.this-notebook");
+    if (!here || !cur || !`${thisNotebook} ${cur.note.meta.title}`.toLowerCase().includes(q)) return matches;
+    return [{ path: cur.path ?? "", title: thisNotebook, folder: null, preview: null, open: true, here: true }, ...matches];
   });
 
   function release() {
@@ -230,7 +232,7 @@
   }
 </script>
 
-<Overlay title={chosen ? chosen.title : heading} closeCb={close} {visible}>
+<Overlay title={chosen ? chosen.title : (heading ?? t("shell.jot-page-picker.heading"))} closeCb={close} {visible}>
   {#if chosen}
     {@const c = chosen}
     <!-- Escape here goes back to the notebooks (contentKey), so it must not reach the window. -->
@@ -242,16 +244,16 @@
           class="flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onclick={back}
         >
-          <IconArrowLeft size={18} /> All notebooks
+          <IconArrowLeft size={18} /> {t("shell.jot-page-picker.all-notebooks")}
         </button>
         {#if onPickNote}
           <button
             type="button"
             class="flex flex-row items-center gap-1.5 h-10 px-3 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            title="Link to the notebook as a whole, not one page"
+            title={t("shell.jot-page-picker.link-notebook-title")}
             onclick={linkNotebook}
           >
-            <IconLink size={18} /> Link the notebook
+            <IconLink size={18} /> {t("shell.jot-page-picker.link-notebook")}
           </button>
         {/if}
       </div>
@@ -272,7 +274,9 @@
               linked ? "bg-primary/15 ring-2 ring-primary" : "hover:bg-overlay/30",
             ]}
             onclick={() => pick(page, i)}
-            aria-label="Page {i + 1}{page.name ? `, ${page.name}` : ''}"
+            aria-label={page.name
+              ? t("shell.jot-page-picker.page-named-aria", { page: i + 1, name: page.name })
+              : t("shell.jot-page-picker.page-aria", { page: i + 1 })}
           >
             <PageThumbnail {page} assets={c.assets} maxSize={200} />
             <span class="px-1 text-xs text-content-2 truncate">
@@ -293,7 +297,7 @@
           bind:this={search}
           bind:value={query}
           class="flex-1 min-w-0 h-full bg-transparent text-base focus:outline-none"
-          placeholder="Search notebooks"
+          placeholder={t("shell.jot-page-picker.search")}
           onkeydown={(e) => {
             if (e.key === "Enter" && notebooks[0]) void choose(notebooks[0]);
             else if (e.key === "ArrowDown") {
@@ -334,12 +338,12 @@
           <span class="px-1 text-sm truncate">{n.title}</span>
           {#if n.folder || n.open}
             <span class="px-1 -mt-1.5 text-xs text-content-3 truncate">
-              {n.open ? "Open" : ""}{n.open && n.folder ? " · " : ""}{n.folder ?? ""}
+              {n.open ? t("shell.jot-page-picker.open") : ""}{n.open && n.folder ? " · " : ""}{n.folder ?? ""}
             </span>
           {/if}
         </button>
       {:else}
-        <p class="col-span-full text-sm text-content-3">No notebook matches.</p>
+        <p class="col-span-full text-sm text-content-3">{t("shell.jot-page-picker.empty")}</p>
       {/each}
     </div>
   {/if}

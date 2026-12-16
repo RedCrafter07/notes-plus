@@ -9,6 +9,7 @@ import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { newId } from "../blocks";
 import { isEndless, pageRect } from "../pageFormats";
 import type { Point2D } from "#lib/util/canvasBounds.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /** Longest edge, in pixels, an inserted image is stored at. */
 const MAX_PIXELS = 2400;
@@ -38,7 +39,7 @@ async function normalize(file: File): Promise<{ src: string; w: number; h: numbe
   const img = await decode(src);
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
-  if (!(w > 0 && h > 0)) throw new Error("Image has no dimensions");
+  if (!(w > 0 && h > 0)) throw new Error(t("pages.import.image-no-dimensions"));
   const scale = Math.min(1, MAX_PIXELS / Math.max(w, h));
   if (scale === 1) return { src, w, h };
 
@@ -70,7 +71,7 @@ export async function insertImageFile(file: File, at?: Point2D) {
   if (!useOwnLayer) {
     const layer = contentManager.layers[contentManager.activeLayer];
     if (!layer || layer.locked || !layer.visible) {
-      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: t("pages.import.layer-locked") });
       return;
     }
   }
@@ -79,7 +80,7 @@ export async function insertImageFile(file: File, at?: Point2D) {
   try {
     image = await normalize(file);
   } catch {
-    popupManager.add({ type: "warning", message: `"${file.name}" is not an image that can be opened.` });
+    popupManager.add({ type: "warning", message: t("pages.import.not-image", { name: file.name }) });
     return;
   }
 
@@ -99,13 +100,13 @@ export async function insertImageFile(file: File, at?: Point2D) {
   const cy = at?.y ?? (view.min.y + view.max.y) / 2;
 
   const id = newId();
-  tabManager.transact("Insert image", () => {
+  tabManager.transact(t("pages.import.insert-image"), () => {
     const targetIdx = settingsStore.store.attachments_own_layer
       ? contentManager.ensureAttachmentsLayer()
       : contentManager.activeLayer;
     const active = contentManager.layers[targetIdx];
     if (!active || active.locked || !active.visible) {
-      popupManager.add({ type: "warning", message: "The target layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: t("pages.import.target-locked") });
       return;
     }
     active.blocks = [

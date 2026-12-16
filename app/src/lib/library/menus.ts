@@ -15,6 +15,7 @@ import {
   IconTrash,
 } from "@tabler/icons-svelte";
 import { capabilities } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
 import type { File } from "#lib/tauri/bindings.ts";
 import {
@@ -41,29 +42,29 @@ import { showVersionHistory } from "./versions.svelte.ts";
 export function notebookMenu(file: File, { external = false, recent = false } = {}) {
   const pinned = isPinned(file.path);
   const common: MenuItem[] = [
-    { label: "Open", icon: IconExternalLink, onSelect: () => openNotebook(file) },
+    { label: t("library.menu.open"), icon: IconExternalLink, onSelect: () => openNotebook(file) },
     {
-      label: pinned ? "Unpin" : "Pin to Home",
+      label: pinned ? t("library.menu.unpin") : t("library.menu.pin"),
       icon: pinned ? IconPinnedOff : IconPin,
       onSelect: () => setPinned(file.path, !pinned),
     },
   ];
   const tail: MenuItem[] = [
     ...(capabilities.versionHistory
-      ? [{ label: "Version history…", icon: IconHistory, onSelect: () => showVersionHistory(file.path, file.title) }]
+      ? [{ label: t("library.menu.version-history"), icon: IconHistory, onSelect: () => showVersionHistory(file.path, file.title) }]
       : []),
-    { label: "Share .rnpf…", icon: IconShare, onSelect: () => openForDialog(file, "share") },
+    { label: t("library.menu.share"), icon: IconShare, onSelect: () => openForDialog(file, "share") },
     ...(recent
-      ? [{ label: "Remove from recent", icon: IconClockX, onSelect: () => removeRecent(file.path) }]
+      ? [{ label: t("library.menu.remove-recent"), icon: IconClockX, onSelect: () => removeRecent(file.path) }]
       : []),
   ];
   if (external) {
     const items: MenuItem[] = [
       ...common,
-      { label: "Save to library…", icon: IconBooks, onSelect: () => openForDialog(file, "saveToLibrary") },
+      { label: t("library.menu.save-to-library"), icon: IconBooks, onSelect: () => openForDialog(file, "saveToLibrary") },
       ...tail,
       ...(capabilities.revealInFolder
-        ? [{ label: "Show in file manager", icon: IconFolderOpen, onSelect: () => revealNotebook(file), separator: true }]
+        ? [{ label: t("library.menu.show-in-file-manager"), icon: IconFolderOpen, onSelect: () => revealNotebook(file), separator: true }]
         : []),
     ];
     return { title: file.title, items };
@@ -71,21 +72,21 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
   const items: MenuItem[] = [
     ...common,
     {
-      label: "Rename…",
+      label: t("library.menu.rename"),
       icon: IconCursorText,
       onSelect: () => {
         libraryDialog.current = { kind: "rename", file };
       },
     },
     {
-      label: "Move to folder…",
+      label: t("library.menu.move"),
       icon: IconFolderSymlink,
       onSelect: () => {
         libraryDialog.current = { kind: "move", files: [file] };
       },
     },
     {
-      label: "Tags…",
+      label: t("library.menu.tags"),
       icon: IconTag,
       onSelect: () => {
         libraryDialog.current = { kind: "tags", file };
@@ -94,7 +95,7 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
     ...(canSetCover(file)
       ? [
           {
-            label: "Cover…",
+            label: t("library.menu.cover"),
             icon: IconPalette,
             onSelect: () => {
               libraryDialog.current = { kind: "cover", file };
@@ -102,12 +103,12 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
           },
         ]
       : []),
-    { label: "Duplicate", icon: IconCopy, onSelect: () => duplicateNotebook(file) },
+    { label: t("library.menu.duplicate"), icon: IconCopy, onSelect: () => duplicateNotebook(file) },
     ...tail,
     ...(capabilities.revealInFolder
       ? [
           {
-            label: "Show in file manager",
+            label: t("library.menu.show-in-file-manager"),
             icon: IconFolderOpen,
             onSelect: () => revealNotebook(file),
             separator: true,
@@ -115,7 +116,7 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
         ]
       : []),
     {
-      label: "Move to trash",
+      label: t("library.menu.trash"),
       icon: IconTrash,
       destructive: true,
       separator: true,
@@ -128,9 +129,9 @@ export function notebookMenu(file: File, { external = false, recent = false } = 
 /** The context menu of a folder in the file browser. */
 export function folderMenu(path: string, open: () => void) {
   const items: MenuItem[] = [
-    { label: "Open", icon: IconFolderOpen, onSelect: open },
+    { label: t("library.menu.open"), icon: IconFolderOpen, onSelect: open },
     {
-      label: "Rename…",
+      label: t("library.menu.rename"),
       icon: IconCursorText,
       onSelect: () => {
         libraryDialog.current = { kind: "renameFolder", folder: path };

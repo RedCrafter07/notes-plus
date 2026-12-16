@@ -1,5 +1,6 @@
 <script lang="ts">
   import { IconGripVertical, IconTrash } from "@tabler/icons-svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { formatLabel, type ExportRegion } from "./regions";
 
   /*
@@ -87,8 +88,8 @@
     >
       <button
         class="w-10 h-12 shrink-0 grid place-items-center text-content-3 hover:text-content-1 cursor-grab active:cursor-grabbing touch-none"
-        aria-label="Reorder {r.name} (Alt+Up/Down)"
-        title="Drag to reorder"
+        aria-label={t("exporting.list.reorder", { name: r.name })}
+        title={t("exporting.list.drag")}
         onpointerdown={(e) => down(e, i)}
         onpointermove={moveDrag}
         onpointerup={up}
@@ -109,8 +110,8 @@
       <button
         class="w-11 h-12 grid place-items-center text-content-3 hover:text-destructive transition-all"
         onclick={() => onremove(r.id)}
-        title="Remove {r.name}"
-        aria-label="Remove {r.name}"
+        title={t("exporting.list.remove", { name: r.name })}
+        aria-label={t("exporting.list.remove", { name: r.name })}
       >
         <IconTrash size={18} />
       </button>

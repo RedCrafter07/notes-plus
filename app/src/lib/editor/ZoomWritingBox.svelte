@@ -24,6 +24,7 @@
   import { zoomBoxManager } from "./state/zoomBoxManager.svelte";
   import { toolDef, type Tool } from "./tools/registry";
   import { ADVANCE_ZONE, advanceThreshold } from "./zoomBox";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   let { part }: { part: "target" | "strip" } = $props();
 
@@ -249,7 +250,7 @@
     style="pointer-events: all;"
     role="button"
     tabindex="-1"
-    aria-label="Zoom writing box target area (drag to move)"
+    aria-label={t("editor.zoom-box.target")}
     onpointerdown={targetDown}
     onpointermove={targetMove}
     onpointerup={targetUp}
@@ -286,18 +287,18 @@
     class="fixed bottom-0 left-0 right-0 z-30 flex flex-col bg-base-1/95 backdrop-blur-md border-t-2 border-primary/40 shadow-2xl select-none"
     style="height: clamp(210px, 32vh, 340px);"
     role="region"
-    aria-label="Zoom writing box"
+    aria-label={t("editor.zoom-box.title")}
   >
     <div class="flex flex-row items-center justify-between gap-2 px-3 py-1.5 border-b border-content-1/10 bg-base-2/80">
       <div class="flex flex-row items-center gap-1">
-        <button class={btn} onclick={() => zoomBoxManager.stepLeft()} aria-label="Move box left" title="Move box left">
+        <button class={btn} onclick={() => zoomBoxManager.stepLeft()} aria-label={t("editor.zoom-box.left")} title={t("editor.zoom-box.left")}>
           <IconChevronLeft size={18} />
         </button>
-        <button class={btn} onclick={() => zoomBoxManager.stepRight()} aria-label="Move box right" title="Move box right">
+        <button class={btn} onclick={() => zoomBoxManager.stepRight()} aria-label={t("editor.zoom-box.right")} title={t("editor.zoom-box.right")}>
           <IconChevronRight size={18} />
         </button>
-        <button class={btn} onclick={() => zoomBoxManager.newline()} aria-label="Next line" title="Next line">
-          <IconCornerDownLeft size={18} /> Next line
+        <button class={btn} onclick={() => zoomBoxManager.newline()} aria-label={t("editor.zoom-box.next-line")} title={t("editor.zoom-box.next-line")}>
+          <IconCornerDownLeft size={18} /> {t("editor.zoom-box.next-line")}
         </button>
       </div>
       <div class="flex flex-row items-center gap-1">
@@ -305,15 +306,15 @@
           class={[btn, zoomBoxManager.autoAdvance && "bg-primary/15 text-primary"]}
           onclick={() => (zoomBoxManager.autoAdvance = !zoomBoxManager.autoAdvance)}
           aria-pressed={zoomBoxManager.autoAdvance}
-          title="Automatically advance right when writing in the tinted zone"
+          title={t("editor.zoom-box.auto-advance.title")}
         >
-          <IconArrowAutofitRight size={18} /> Auto-advance
+          <IconArrowAutofitRight size={18} /> {t("editor.zoom-box.auto-advance")}
         </button>
         <button
           class={btn}
           onclick={() => zoomBoxManager.close()}
-          aria-label="Close zoom writing box"
-          title="Close zoom writing box"
+          aria-label={t("editor.zoom-box.close")}
+          title={t("editor.zoom-box.close")}
         >
           <IconX size={18} />
         </button>
@@ -323,7 +324,7 @@
     <div
       class="relative flex-1 min-h-0 overflow-hidden touch-none cursor-crosshair"
       role="application"
-      aria-label="Zoom writing canvas"
+      aria-label={t("editor.zoom-box.canvas")}
       bind:clientWidth={stripW}
       bind:clientHeight={stripH}
       onpointerdown={stripDown}

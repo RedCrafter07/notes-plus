@@ -1,6 +1,7 @@
 import { LINK_PAGE_PICKER } from "#lib/components/LinkPicker.svelte";
 import type { MenuItem } from "#lib/state/contextMenu.svelte.ts";
 import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { followLink, removeLinkGroup } from "#lib/util/notes.svelte.ts";
 import { IconExternalLink, IconLasso, IconLink, IconLinkOff } from "@tabler/icons-svelte";
 import { canvasManager } from "./state/canvasManager.svelte";
@@ -24,17 +25,17 @@ export function selectLinkGroup(g: LinkGroup) {
 }
 
 const ITEMS: Record<BadgeAction, (g: LinkGroup) => MenuItem> = {
-  open: (g) => ({ label: "Open", icon: IconExternalLink, onSelect: () => followLink(g.link) }),
+  open: (g) => ({ label: t("common.link.open"), icon: IconExternalLink, onSelect: () => followLink(g.link) }),
   change: (g) => ({
-    label: "Change link…",
+    label: t("common.link.change"),
     icon: IconLink,
     onSelect: () => {
       selectLinkGroup(g);
       overlayManager.push(LINK_PAGE_PICKER);
     },
   }),
-  select: (g) => ({ label: "Select ink", icon: IconLasso, onSelect: () => selectLinkGroup(g) }),
-  remove: (g) => ({ label: "Remove link", icon: IconLinkOff, onSelect: () => removeLinkGroup(g.id) }),
+  select: (g) => ({ label: t("common.link.select"), icon: IconLasso, onSelect: () => selectLinkGroup(g) }),
+  remove: (g) => ({ label: t("common.link.remove"), icon: IconLinkOff, onSelect: () => removeLinkGroup(g.id) }),
 };
 
 /** The menu items for group `g`, for `actions` in the order given. */

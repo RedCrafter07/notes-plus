@@ -1,6 +1,8 @@
 import type { Layer, Page } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, unionBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { blockBounds } from "./blocks";
+import { t } from "#lib/i18n/index.svelte.ts";
+import type { MessageKey } from "#lib/i18n/en.ts";
 
 /*
  * Page sizes in content units: `UNITS_PER_INCH` per inch, so paper sizes are
@@ -18,9 +20,9 @@ import { blockBounds } from "./blocks";
 
 export interface PageFormat {
   id: string;
-  label: string;
-  /** Short description shown under the label. */
-  hint: string;
+  /** The shown label and its short description in the current language; `formatLabel` and `formatHint` read them. */
+  labelKey: MessageKey;
+  hintKey: MessageKey;
   /** Portrait dimensions; `null` for the 2D infinite canvas. */
   size: { width: number; height: number } | null;
   /** Fixed width (portrait or landscape) that grows endlessly downward (`height = -1`). */
@@ -40,22 +42,32 @@ const mm = (v: number) => Math.round((v / 25.4) * UNITS_PER_INCH);
 const inch = (v: number) => Math.round(v * UNITS_PER_INCH);
 
 export const PAGE_FORMATS: PageFormat[] = [
-  { id: "a4", label: "A4", hint: "210 × 297 mm", size: { width: mm(210), height: mm(297) }, prefers: "portrait" },
-  { id: "a5", label: "A5", hint: "148 × 210 mm", size: { width: mm(148), height: mm(210) }, prefers: "portrait" },
-  { id: "letter", label: "Letter", hint: "8.5 × 11 in", size: { width: inch(8.5), height: inch(11) }, prefers: "portrait" },
-  { id: "16:9", label: "16:9", hint: "Slides", size: { width: 2160, height: 3840 }, prefers: "landscape" },
-  { id: "4:3", label: "4:3", hint: "Slides", size: { width: 2100, height: 2800 }, prefers: "landscape" },
-  { id: "square", label: "Square", hint: "1 : 1", size: { width: 2000, height: 2000 }, prefers: "portrait" },
+  { id: "a4", labelKey: "pages.format.a4", hintKey: "pages.format.a4.hint", size: { width: mm(210), height: mm(297) }, prefers: "portrait" },
+  { id: "a5", labelKey: "pages.format.a5", hintKey: "pages.format.a5.hint", size: { width: mm(148), height: mm(210) }, prefers: "portrait" },
+  { id: "letter", labelKey: "pages.format.letter", hintKey: "pages.format.letter.hint", size: { width: inch(8.5), height: inch(11) }, prefers: "portrait" },
+  { id: "16:9", labelKey: "pages.format.16-9", hintKey: "pages.format.slides", size: { width: 2160, height: 3840 }, prefers: "landscape" },
+  { id: "4:3", labelKey: "pages.format.4-3", hintKey: "pages.format.slides", size: { width: 2100, height: 2800 }, prefers: "landscape" },
+  { id: "square", labelKey: "pages.format.square", hintKey: "pages.format.square.hint", size: { width: 2000, height: 2000 }, prefers: "portrait" },
   {
     id: "endless",
-    label: "Endless",
-    hint: "Grows downward",
+    labelKey: "pages.format.endless",
+    hintKey: "pages.format.endless.hint",
     size: { width: mm(210), height: mm(297) },
     endless: true,
     prefers: "portrait",
   },
-  { id: "infinite", label: "Infinite", hint: "Endless canvas", size: null, prefers: "portrait" },
+  { id: "infinite", labelKey: "pages.format.infinite", hintKey: "pages.format.infinite.hint", size: null, prefers: "portrait" },
 ];
+
+/** The format's name in the current language (the id is what is stored). */
+export function formatLabel(format: PageFormat): string {
+  return t(format.labelKey);
+}
+
+/** The format's short description in the current language. */
+export function formatHint(format: PageFormat): string {
+  return t(format.hintKey);
+}
 
 export type Orientation = "portrait" | "landscape";
 

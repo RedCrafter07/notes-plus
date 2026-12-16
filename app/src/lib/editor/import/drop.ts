@@ -12,6 +12,7 @@ import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { insertImageFile } from "./image";
 import { importFiles } from "./importNote.svelte";
 import { pdfImport } from "./pdfImport.svelte";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * Images and PDFs dropped on the window (see `handle_drag_drop.rs`). The
@@ -67,13 +68,13 @@ export async function handleDroppedFiles({ session, files, x, y }: DroppedFiles)
 
     if (!inEditor) {
       if (!openedAnyEmbedded) {
-        popupManager.add({ type: "warning", message: "Open a notebook to add images or PDFs to it." });
+        popupManager.add({ type: "warning", message: t("pages.import.open-notebook-first") });
       }
       return;
     }
 
     if (collabManager.isViewOnlyTab(tabManager.tab)) {
-      popupManager.add({ type: "warning", message: "Cannot drop files into a view-only session." });
+      popupManager.add({ type: "warning", message: t("pages.import.view-only") });
       return;
     }
 
@@ -86,7 +87,7 @@ export async function handleDroppedFiles({ session, files, x, y }: DroppedFiles)
     if (pdfs.length) {
       await pdfImport.start(pdfs[0].file);
       if (pdfs.length > 1)
-        popupManager.add({ type: "info", message: "PDFs are imported one at a time: drop the others afterwards." });
+        popupManager.add({ type: "info", message: t("pages.import.pdf-one-at-a-time") });
     }
   } finally {
     commands.closeAssetSession(session);

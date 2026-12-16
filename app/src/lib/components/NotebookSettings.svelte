@@ -11,6 +11,7 @@
   import { resolve } from "$app/paths";
   import Input from "./Input.svelte";
   import Overlay from "./Overlay.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import FolderPicker from "./FolderPicker.svelte";
   import TagInput from "./TagInput.svelte";
   import { allTags, normalizeTags } from "#lib/library/tags.ts";
@@ -62,15 +63,15 @@
     overlayManager.close();
   }}
   {visible}
-  title="Notebook Settings"
+  title={t("pages.notebook-settings.title")}
 >
   <div class={["flex flex-col gap-2 transition-opacity", !editable && "opacity-45"]} inert={!editable}>
     <Input
-      label="Notebook Title"
+      label={t("pages.notebook-settings.title-label")}
       id="notebook-title"
       bind:value={titleSnapshot}
       onBlur={handleTitleBlur}
-      placeholder="Creativity"
+      placeholder={t("pages.notebook-settings.title-placeholder")}
     />
   </div>
 
@@ -78,11 +79,10 @@
     <!-- The folder only means something inside the library. -->
     <div class="flex flex-col gap-2 p-3 rounded-xl bg-base-3">
       <p class="text-sm text-content-2">
-        This notebook is a file outside your library, so it is not on Home or
-        in search, and folders and tags only apply once it is in the library.
+        {t("pages.notebook-settings.external")}
       </p>
       <button class={secondary} onclick={() => openDialog("saveToLibrary")}>
-        <IconBooks /> Save to library…
+        <IconBooks /> {t("pages.notebook-settings.save-to-library")}
       </button>
     </div>
   {:else}
@@ -110,40 +110,40 @@
       goto(resolve("/export/[id]", { id: contentManager.id }));
     }}
   >
-    <IconFileExport /> Export…
+    <IconFileExport /> {t("pages.notebook-settings.export")}
   </button>
   <div class="grid grid-cols-2 gap-2">
     <button class={secondary} onclick={() => openDialog("share")}>
-      <IconShare /> Share .rnpf…
+      <IconShare /> {t("pages.notebook-settings.share")}
     </button>
     <button
       class={secondary}
       disabled={!tab?.path}
-      title={tab?.path ? undefined : "Save the notebook first"}
+      title={tab?.path ? undefined : t("pages.save-first")}
       onclick={() => tab?.path && setPinned(tab.path, !pinned)}
     >
-      {#if pinned}<IconPinFilled /> Unpin{:else}<IconPin /> Pin to Home{/if}
+      {#if pinned}<IconPinFilled /> {t("pages.notebook-settings.unpin")}{:else}<IconPin /> {t("pages.notebook-settings.pin")}{/if}
     </button>
     <button
       class={[secondary, !capabilities.versionHistory && "col-span-2"]}
       disabled={!tab?.path || !editable}
-      title={tab?.path ? undefined : "Save the notebook first"}
+      title={tab?.path ? undefined : t("pages.save-first")}
       onclick={chooseCover}
     >
-      <IconPalette /> Cover…
+      <IconPalette /> {t("pages.notebook-settings.cover")}
     </button>
     {#if capabilities.versionHistory}
       <button
         class={secondary}
         disabled={!tab?.path}
-        title={tab?.path ? undefined : "Save the notebook first"}
+        title={tab?.path ? undefined : t("pages.save-first")}
         onclick={() => {
           if (!tab?.path) return;
           overlayManager.close();
           showVersionHistory(tab.path, tab.note.meta.title);
         }}
       >
-        <IconHistory /> Version history…
+        <IconHistory /> {t("pages.notebook-settings.version-history")}
       </button>
     {/if}
   </div>

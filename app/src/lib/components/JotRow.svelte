@@ -1,5 +1,6 @@
 <script lang="ts">
   import { IconCalendar, IconCheck, IconLink, IconX } from "@tabler/icons-svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import type { JotNote } from "#lib/tauri/bindings.ts";
@@ -78,9 +79,9 @@
       type="button"
       class="w-9 h-9 shrink-0 grid place-items-center rounded-lg active:scale-90 transition-all hover:bg-overlay/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       onclick={() => jotStore.toggleDone(jot.id)}
-      aria-label="Completed"
+      aria-label={t("shell.jot-row.completed")}
       aria-pressed={jot.done}
-      title={jot.done ? "Mark as not completed" : "Mark as completed"}
+      title={jot.done ? t("shell.jot-row.mark-open") : t("shell.jot-row.mark-done")}
     >
       <span
         class={[
@@ -95,7 +96,7 @@
     <input
       bind:this={textEl}
       data-jot-text={jot.id}
-      aria-label="Jot note text"
+      aria-label={t("shell.jot-row.text-aria")}
       value={jot.text}
       oninput={(e) => jotStore.edit(jot.id, e.currentTarget.value)}
       onkeydown={textKey}
@@ -110,9 +111,9 @@
         type="button"
         class={[action, dueOpen || jot.due_at != null ? on : idle]}
         onclick={toggleDue}
-        aria-label={jot.due_at != null ? "Change the due date" : "Set a due date"}
+        aria-label={jot.due_at != null ? t("shell.jot-row.due-change") : t("shell.jot-row.due-set")}
         aria-expanded={dueOpen}
-        title={jot.due_at != null ? "Change the due date" : "Set a due date"}
+        title={jot.due_at != null ? t("shell.jot-row.due-change") : t("shell.jot-row.due-set")}
       >
         <IconCalendar size={18} />
       </button>
@@ -120,8 +121,8 @@
         type="button"
         class={[action, idle]}
         onclick={onlink}
-        aria-label={jot.page_ref ? "Change the linked page" : "Link a page"}
-        title={jot.page_ref ? "Change the linked page" : "Link a notebook page"}
+        aria-label={jot.page_ref ? t("shell.jot-row.page-change") : t("shell.jot-row.page-link")}
+        title={jot.page_ref ? t("shell.jot-row.page-change") : t("shell.jot-row.page-link-title")}
       >
         <IconLink size={18} />
       </button>
@@ -129,8 +130,8 @@
         type="button"
         class={[action, "text-content-3 hover:text-destructive hover:bg-destructive/10"]}
         onclick={() => onremove(false)}
-        aria-label="Delete jot note"
-        title="Delete (Del)"
+        aria-label={t("shell.jot-row.delete")}
+        title={t("shell.jot-row.delete-title")}
       >
         <IconX size={18} />
       </button>
@@ -147,17 +148,17 @@
             type="button"
             class={chipLabel}
             onclick={() => openJotRef(ref)}
-            title="Open {ref.note_title}, page {ref.page_number}"
+            title={t("shell.jot-row.open-page", { title: ref.note_title, page: ref.page_number })}
           >
             <IconLink size={14} class="shrink-0" />
-            <span class="truncate max-w-52">{ref.note_title} · p. {ref.page_number}</span>
+            <span class="truncate max-w-52">{t("shell.jot-row.page-chip", { title: ref.note_title, page: ref.page_number })}</span>
           </button>
           <button
             type="button"
             class={[chipX, "hover:bg-primary/20"]}
             onclick={() => jotStore.update(jot.id, (j) => (j.page_ref = null))}
-            title="Remove the linked page"
-            aria-label="Remove the linked page"
+            title={t("shell.jot-row.page-remove")}
+            aria-label={t("shell.jot-row.page-remove")}
           >
             <IconX size={14} />
           </button>
@@ -171,7 +172,7 @@
             class={chipLabel}
             onclick={toggleDue}
             aria-expanded={dueOpen}
-            title={overdue ? "Overdue: change the due date" : "Change the due date"}
+            title={overdue ? t("shell.jot-row.due-overdue") : t("shell.jot-row.due-change")}
           >
             <IconCalendar size={14} class="shrink-0" />
             <span>{formatDueDate(due)}</span>
@@ -180,8 +181,8 @@
             type="button"
             class={[chipX, overdue ? "hover:bg-warning/20" : "hover:bg-primary/20"]}
             onclick={() => jotStore.update(jot.id, (j) => (j.due_at = null))}
-            title="Remove the due date"
-            aria-label="Remove the due date"
+            title={t("shell.jot-row.due-remove")}
+            aria-label={t("shell.jot-row.due-remove")}
           >
             <IconX size={14} />
           </button>
@@ -193,7 +194,7 @@
   {#if dueOpen}
     <div class="pl-11 pt-1 max-w-sm">
       <DatePicker
-        label="Due date"
+        label={t("shell.jot-row.due-label")}
         value={jot.due_at}
         bind:open={calendarOpen}
         onChange={(ms) => jotStore.update(jot.id, (j) => (j.due_at = ms))}

@@ -74,11 +74,9 @@ function getEngine(): ReturnType<typeof createEngine> {
   return engine;
 }
 
-/** TeX to a shape, or the MathJax message. Never throws. */
+/** TeX to a shape, or the MathJax message (or a code, see `MathResult`). Never throws. */
 export function typesetLatex(latex: string, inline: boolean): MathResult {
-  if (latex.length > MAX_MATH_SOURCE) {
-    return { error: `Formula is longer than ${MAX_MATH_SOURCE} characters` };
-  }
+  if (latex.length > MAX_MATH_SOURCE) return { code: "too-long" };
   try {
     const { adaptor, doc } = getEngine();
     // MathJax types `convert` as `any` for this output: the lite tree is an element.
@@ -87,9 +85,7 @@ export function typesetLatex(latex: string, inline: boolean): MathResult {
   } catch (err) {
     // A glyph file that is not bundled is retried by MathJax without end, which
     // overflows the stack (the typesetter itself is fine afterwards).
-    if (err instanceof RangeError) {
-      return { error: "Formula is too deeply nested, or needs a glyph set the app does not include" };
-    }
+    if (err instanceof RangeError) return { code: "too-deep" };
     return { error: err instanceof Error ? err.message : String(err) };
   }
 }

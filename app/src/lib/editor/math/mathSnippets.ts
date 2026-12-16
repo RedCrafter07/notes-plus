@@ -5,6 +5,8 @@
  * tests check them without the DOM.
  */
 
+import { t } from "#lib/i18n/index.svelte.ts";
+
 /** One palette button: what it shows, what it is called, and the LaTeX it inserts. */
 export interface PaletteItem {
   glyph: string;
@@ -24,7 +26,7 @@ const sym = (glyph: string, name: string, latex: string): PaletteItem => ({ glyp
 export const SYMBOL_TABS: PaletteTab[] = [
   {
     id: "common",
-    label: "Common",
+    get label() { return t("editor.math.tab.common"); },
     items: [
       sym("+", "Plus", "+"),
       sym("−", "Minus", "-"),
@@ -46,7 +48,7 @@ export const SYMBOL_TABS: PaletteTab[] = [
   },
   {
     id: "greek",
-    label: "Greek",
+    get label() { return t("editor.math.tab.greek"); },
     items: [
       sym("α", "alpha", String.raw`\alpha`),
       sym("β", "beta", String.raw`\beta`),
@@ -82,7 +84,7 @@ export const SYMBOL_TABS: PaletteTab[] = [
   },
   {
     id: "operators",
-    label: "Operators",
+    get label() { return t("editor.math.tab.operators"); },
     items: [
       sym("⋅", "Dot", String.raw`\cdot`),
       sym("∘", "Composition", String.raw`\circ`),
@@ -106,7 +108,7 @@ export const SYMBOL_TABS: PaletteTab[] = [
   },
   {
     id: "relations",
-    label: "Relations",
+    get label() { return t("editor.math.tab.relations"); },
     items: [
       sym("≡", "Equivalent", String.raw`\equiv`),
       sym("∼", "Similar", String.raw`\sim`),
@@ -123,7 +125,7 @@ export const SYMBOL_TABS: PaletteTab[] = [
   },
   {
     id: "arrows",
-    label: "Arrows",
+    get label() { return t("editor.math.tab.arrows"); },
     items: [
       sym("←", "Left arrow", String.raw`\leftarrow`),
       sym("↔", "Left and right arrow", String.raw`\leftrightarrow`),
@@ -139,7 +141,7 @@ export const SYMBOL_TABS: PaletteTab[] = [
   },
   {
     id: "structures",
-    label: "Structures",
+    get label() { return t("editor.math.tab.structures"); },
     items: [
       sym("a/b", "Fraction", String.raw`\frac{}{}`),
       sym("xⁿ", "Power", "^{}"),

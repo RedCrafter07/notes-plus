@@ -1,10 +1,12 @@
 import type { Page } from "#lib/tauri/bindings.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { ByteLru } from "./byteLru";
 import { invalidateInk } from "./scheduler";
 import { bumpMathEpoch, mathEpoch } from "#lib/editor/render/mathEpoch.svelte.ts";
 import { cleanInlineLatex } from "#lib/editor/math/inlineMath.ts";
 import {
   MAX_MATH_SOURCE,
+  type MathErrorCode,
   type MathRequest,
   type MathResult,
   type MathShape,
@@ -36,7 +38,10 @@ export interface MathSource {
 export const MATH_TIMEOUT_MS = 2000;
 /** The worker's first start imports MathJax; a formula waiting for it gets this much longer. */
 export const MATH_STARTUP_TIMEOUT_MS = 10_000;
-export const MATH_TIMEOUT_MESSAGE = "Took too long";
+/** The failure text of a formula that ran out of time, in the current language. */
+export function mathTimeoutMessage(): string {
+  return t("misc.math.timeout");
+}
 
 /** Shapes are path strings, so the budget counts bytes, not entries. */
 const CACHE_BUDGET = 8 * 1024 * 1024;
@@ -83,7 +88,7 @@ export function getMathShape(latex: string, inline = false): MathState {
   mathEpoch();
   if (jobs.has(key)) return { status: "pending" };
   if (latex.length > MAX_MATH_SOURCE) {
-    const state: MathState = { status: "failed", error: `Formula is longer than ${MAX_MATH_SOURCE} characters` };
+    const state: MathState = { status: "failed", error: failureText({ code: "too-long" }) };
     cache.set(key, state, stateBytes(key, state));
     return state;
   }
@@ -183,7 +188,7 @@ function startWorker(): MathWorkerLike {
     stopWorker();
     if (!job) return;
     running = undefined;
-    settle(job, { error: event.message || "The formula engine failed" });
+    settle(job, { error: event.message || t("misc.math.engine-failed") });
     pump();
   };
   return w;
@@ -199,7 +204,7 @@ function arm(job: Job, ms: number): void {
     const dead = workerReady ? [] : queue.splice(0);
     stopWorker();
     running = undefined;
-    for (const failed of [job, ...dead]) settle(failed, { error: MATH_TIMEOUT_MESSAGE });
+    for (const failed of [job, ...dead]) settle(failed, { error: mathTimeoutMessage() });
     pump();
   }, ms);
 }
@@ -210,11 +215,19 @@ function stopWorker(): void {
   workerReady = false;
 }
 
+/** The words for a failed formula: MathJax's message as it is, or a code said in the current language. */
+function failureText(failure: { error: string } | { code: MathErrorCode }): string {
+  if ("error" in failure) return failure.error;
+  return failure.code === "too-long"
+    ? t("misc.math.too-long", { max: MAX_MATH_SOURCE })
+    : t("misc.math.too-deep");
+}
+
 function settle(job: Job, result: MathResult): void {
   clearTimeout(job.timer);
   const state: MathState = "shape" in result
     ? { status: "ready", shape: result.shape }
-    : { status: "failed", error: result.error };
+    : { status: "failed", error: failureText(result) };
   jobs.delete(job.key);
   cache.set(job.key, state, stateBytes(job.key, state));
   for (const wake of job.waiters) wake();

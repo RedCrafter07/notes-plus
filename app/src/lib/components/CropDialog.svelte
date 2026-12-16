@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IconCheck, IconRotate } from "@tabler/icons-svelte";
   import Overlay from "./Overlay.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import {
     cropRatio,
@@ -122,7 +123,7 @@
   ];
 </script>
 
-<Overlay visible={!!req} closeCb={() => cropDialog.close()} title={req?.title ?? "Crop"} minHeight>
+<Overlay visible={!!req} closeCb={() => cropDialog.close()} title={req?.title ?? t("pages.crop.title")} minHeight>
   {#if req}
     <div class="flex flex-col gap-4">
       <div class="w-full rounded-xl bg-base-3 p-4 grid place-items-center overflow-hidden select-none">
@@ -212,7 +213,7 @@
           disabled={atHome}
           onclick={reset}
         >
-          <IconRotate size={18} /> Reset
+          <IconRotate size={18} /> {t("pages.crop.reset")}
         </button>
         <div class="flex-1"></div>
         <button
@@ -220,14 +221,14 @@
           class="h-11 px-4 rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
           onclick={() => cropDialog.close()}
         >
-          Cancel
+          {t("pages.crop.cancel")}
         </button>
         <button
           type="button"
           class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-success text-success hover:bg-success hover:text-success-content font-semibold active:scale-95 transition-all"
           onclick={apply}
         >
-          <IconCheck size={20} /> Apply
+          <IconCheck size={20} /> {t("pages.crop.apply")}
         </button>
       </div>
     </div>

@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import { IconAlertTriangle, IconCopy, IconHome, IconRefresh } from "@tabler/icons-svelte";
   import { debugInfo, versionLine } from "#lib/util/buildInfo.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Shown by a <svelte:boundary> when something crashes while rendering, in
@@ -12,11 +13,11 @@
   let {
     error,
     reset,
-    where = "this view",
+    where,
   }: {
     error: unknown;
     reset: () => void;
-    /** e.g. "the editor", for the heading. */
+    /** A place in the language's dative, e.g. `t("shell.error.where-editor")`, for the heading. */
     where?: string;
   } = $props();
 
@@ -47,10 +48,9 @@
         <IconAlertTriangle />
       </div>
       <div class="flex flex-col gap-1 min-w-0">
-        <h2 class="text-lg font-semibold">Something went wrong in {where}</h2>
+        <h2 class="text-lg font-semibold">{t("shell.error.heading", { where: where ?? t("shell.error.where-view") })}</h2>
         <p class="text-content-2">
-          This part of the app stopped because of an error. Your notes are still
-          open in their tabs; nothing has been closed or deleted.
+          {t("shell.error.body")}
         </p>
       </div>
     </div>
@@ -58,7 +58,7 @@
     <p class="px-3 py-2 rounded-lg bg-base-3/60 font-mono text-sm break-words select-text">{message}</p>
 
     <details class="rounded-lg bg-base-3/60 px-3 py-2">
-      <summary class="cursor-pointer text-sm text-content-3 select-none">Technical details</summary>
+      <summary class="cursor-pointer text-sm text-content-3 select-none">{t("shell.error.details")}</summary>
       <pre class="mt-2 text-xs text-content-2 whitespace-pre-wrap break-words select-text">{details}</pre>
     </details>
 
@@ -67,7 +67,7 @@
         class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-primary text-primary hover:bg-primary hover:text-base-1 font-semibold active:scale-95 transition-all"
         onclick={reset}
       >
-        <IconRefresh size={20} /> Try again
+        <IconRefresh size={20} /> {t("shell.error.retry")}
       </button>
       <button
         class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
@@ -76,13 +76,13 @@
           reset();
         }}
       >
-        <IconHome size={20} /> Go to home
+        <IconHome size={20} /> {t("shell.error.home")}
       </button>
       <button
         class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
         onclick={copy}
       >
-        <IconCopy size={20} /> {copied ? "Copied" : "Copy details"}
+        <IconCopy size={20} /> {copied ? t("shell.error.copied") : t("shell.error.copy")}
       </button>
     </div>
     <p class="text-xs text-content-3 select-text">

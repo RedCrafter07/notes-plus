@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { padBounds, unionBounds, type ContentBounds } from "#lib/util/canvasBounds.ts";
   import { pageArea } from "../render/page";
@@ -74,7 +75,7 @@
   }
 
   function endDrag() {
-    if (draft) contentManager.setRegions(pageIndex, draft, drag?.kind === "resize" ? "Resize region" : "Move region");
+    if (draft) contentManager.setRegions(pageIndex, draft, drag?.kind === "resize" ? t("exporting.canvas.resize") : t("exporting.canvas.move"));
     draft = undefined;
     drag = undefined;
     frozen = undefined;

@@ -4,6 +4,7 @@ import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { commands } from "#lib/platform/index.ts";
 import type { NoteVersion } from "#lib/tauri/bindings.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 export { versionTime } from "./versionTime";
 
@@ -50,7 +51,7 @@ export async function restoreVersion(path: string, id: string) {
   }
 
   const ok = await commands.restoreVersion(path, id);
-  if (ok) popupManager.add({ type: "success", message: "Restored the earlier version." });
+  if (ok) popupManager.add({ type: "success", message: t("library.versions.restored") });
   if (tab) {
     const { openNotes } = await import("#lib/util/notes.svelte.ts");
     openNotes(await commands.openNotes([path]), { promptExternal: false });

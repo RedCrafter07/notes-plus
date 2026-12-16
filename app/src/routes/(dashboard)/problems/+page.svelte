@@ -15,6 +15,7 @@
   import { loadNotebooks, problemsStore } from "#lib/state/fsStore.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import type { FileProblem, ProblemKind } from "#lib/tauri/bindings.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Note files in the notebooks folder that could not be opened, each with a
@@ -27,34 +28,49 @@
     { title: string; advice: string; icon: typeof IconFileAlert; keep?: boolean }
   > = {
     newer_version: {
-      title: "Made with a newer version",
-      advice:
-        "This note is fine, but it was saved by a newer RedNotes Plus. Update the app to open it. Don't delete it.",
+      get title() {
+        return t("library.problem.newer-version.title");
+      },
+      get advice() {
+        return t("library.problem.newer-version.advice");
+      },
       icon: IconVersions,
       keep: true,
     },
     unknown_version: {
-      title: "Unknown file version",
-      advice:
-        "The file's version marker isn't one this app knows. It may be damaged, or come from a different program.",
+      get title() {
+        return t("library.problem.unknown-version.title");
+      },
+      get advice() {
+        return t("library.problem.unknown-version.advice");
+      },
       icon: IconFileUnknown,
     },
     damaged: {
-      title: "Damaged note",
-      advice:
-        "Parts of the note are missing or broken, e.g. after a crash or an interrupted copy. If you have a backup, restore it from there.",
+      get title() {
+        return t("library.problem.damaged.title");
+      },
+      get advice() {
+        return t("library.problem.damaged.advice");
+      },
       icon: IconFileBroken,
     },
     not_a_note: {
-      title: "Not a RedNotes Plus note",
-      advice:
-        "The file ends in .rnpf but isn't a note archive. It may have been renamed, or only partly downloaded.",
+      get title() {
+        return t("library.problem.not-a-note.title");
+      },
+      get advice() {
+        return t("library.problem.not-a-note.advice");
+      },
       icon: IconFileAlert,
     },
     unreadable: {
-      title: "Can't be read",
-      advice:
-        "The app wasn't allowed to read this file, or it is locked by another program. Check its permissions, or close the other program and refresh.",
+      get title() {
+        return t("library.problem.unreadable.title");
+      },
+      get advice() {
+        return t("library.problem.unreadable.advice");
+      },
       icon: IconLock,
     },
   };
@@ -77,7 +93,7 @@
     try {
       await shell.revealItemInDir(p.path);
     } catch (e) {
-      popupManager.add({ type: "destructive", message: `Could not show the file: ${e}` });
+      popupManager.add({ type: "destructive", message: t("library.reveal.failed", { error: String(e) }) });
     }
   }
 
@@ -94,8 +110,8 @@
       popupManager.add({
         type: "success",
         message: capabilities.systemTrash
-          ? `Moved "${p.name}" to the trash.`
-          : `Deleted "${p.name}".`,
+          ? t("library.trash.done", { title: p.name })
+          : t("library.trash.deleted", { title: p.name }),
       });
       await refresh();
     }
@@ -106,15 +122,14 @@
   <div class="flex flex-row items-start gap-4 p-4 rounded-xl bg-base-2">
     <div class="flex-1 flex flex-col gap-1">
       <h1 class="text-xl flex flex-row gap-2 items-center font-semibold">
-        <IconAlertTriangle class="text-destructive" /> File problems
+        <IconAlertTriangle class="text-destructive" /> {t("library.problems.title")}
       </h1>
       <p class="text-content-2">
-        These files in your notebooks folder couldn't be opened. Nothing is
-        changed until you choose an action.
+        {t("library.problems.intro")}
         {#if capabilities.systemTrash}
-          Moved files go to the system trash, where you can restore them.
+          {t("library.problems.trash-restorable")}
         {:else}
-          Deleted files cannot be restored.
+          {t("library.problems.trash-final")}
         {/if}
       </p>
     </div>
@@ -123,7 +138,7 @@
       onclick={refresh}
       disabled={busy}
     >
-      <IconRefresh size={20} class={busy ? "animate-spin" : ""} /> Check again
+      <IconRefresh size={20} class={busy ? "animate-spin" : ""} /> {t("library.problems.check")}
     </button>
   </div>
 
@@ -148,7 +163,7 @@
       <p class="text-content-2">{kind.advice}</p>
 
       <details class="group rounded-lg bg-base-3/60 px-3 py-2">
-        <summary class="cursor-pointer text-sm text-content-3 select-none">Technical details</summary>
+        <summary class="cursor-pointer text-sm text-content-3 select-none">{t("library.problems.details")}</summary>
         <p class="mt-2 text-sm font-mono text-content-2 break-words select-text">{p.detail}</p>
       </details>
 
@@ -158,7 +173,7 @@
             class="h-11 px-4 flex flex-row gap-2 items-center rounded-xl border-2 border-content-1/15 text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
             onclick={() => reveal(p)}
           >
-            <IconFolderOpen size={20} /> Show in folder
+            <IconFolderOpen size={20} /> {t("library.problems.show")}
           </button>
         {/if}
         <button
@@ -169,13 +184,13 @@
               : "border-destructive/60 text-destructive hover:bg-destructive/20",
           ]}
           onclick={() => trash(p)}
-          title={kind.keep ? "This note is probably fine; updating the app is the better fix" : undefined}
+          title={kind.keep ? t("library.problem.newer-version.hint") : undefined}
         >
           <IconTrash size={20} />
           {#if capabilities.systemTrash}
-            {confirming === p.path ? "Tap again to move to trash" : "Move to trash"}
+            {confirming === p.path ? t("library.problems.confirm-trash") : t("library.menu.trash")}
           {:else}
-            {confirming === p.path ? "Tap again to delete" : "Delete file"}
+            {confirming === p.path ? t("library.problems.confirm-delete") : t("library.problems.delete")}
           {/if}
         </button>
       </div>
@@ -183,8 +198,8 @@
   {:else}
     <div class="flex flex-col items-center gap-2 p-10 rounded-xl bg-base-2 text-center">
       <IconCircleCheck size={40} class="text-success" />
-      <p class="text-lg font-semibold">All notes can be opened</p>
-      <p class="text-content-3">There are no problems in your notebooks folder.</p>
+      <p class="text-lg font-semibold">{t("library.problems.none-title")}</p>
+      <p class="text-content-3">{t("library.problems.none-text")}</p>
     </div>
   {/each}
 </div>

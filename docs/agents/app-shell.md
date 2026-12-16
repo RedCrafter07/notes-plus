@@ -83,24 +83,36 @@ tested), and the sidebar follows the scroll (`pickActiveCategory`).
 ## Languages
 
 Interface text comes from a small catalogue in `lib/i18n/`. `en.ts` is the
-source: its keys make `MessageKey`, and `de.ts` is typed as a full record, so
-a key without a German line fails the type check. Keys are flat and area
-first (`sidebar.search`, `settings.language.label`); `{name}` is filled from
+source: it spreads one file per area from `en/` (`sidebar`, `shell`, `editor`,
+`pages`, `settings`, `library`, `exporting`, `common`, `misc`), its keys make
+`MessageKey`, and `de.ts` spreads `de/` and is typed as a full record, so a key
+without a German line fails the type check. Keys are flat and start with the
+area (`sidebar.search`, `pages.settings.margin-label`); `{name}` is filled from
 `params`, and a plural is `{ one, other }` picked by `params.n` with the
 locale's `Intl.PluralRules`. `translate.ts` is plain TS (no runes, tested): a
 key the locale lacks falls back to English, then to the key itself.
 
 `t(key, params)` (`index.svelte.ts`) reads the `language` setting (`system`,
 `en` or `de`; system follows `navigator.language`), so a template or
-`$derived` that calls it updates when the language changes. Registry labels
-are `Live<string>` getters (`label: () => t("…")`), read with `live()`. Native
-language names (English, Deutsch) are never translated. The sidebar and the
-Language row in General are the only places using `t()` so far; the rest of
-the UI is still English in the markup.
+`$derived` that calls it updates when the language changes. It must run at
+render or action time, never at import: tables of UI text (tools, sort
+orders, cover colours) are getters or functions, and registry labels are
+`Live<string>` (`label: () => t("…")`), read with `live()`. Undo labels call
+`t()` where the action starts. The settings search matches English and the
+current language (`searchTerms.ts`). Native language names (English, Deutsch)
+are never translated. German uses "du", and the terms follow the existing
+catalogue (Notizbuch, Seite, Ebene, Deckblatt, Abdeckband for tape).
 
-A new string goes into `en.ts` and `de.ts` in the same change. A new language
-needs its code in the Rust `Language` enum, a `Locale` and catalogue, and an
-option in the Language row.
+Left in English on purpose: values the code stores or compares (layer ids,
+the "Attachments" layer name), link label parts stored in notes, paper names,
+the guest name sent to peers, developer errors, plugin-supplied text (importer
+warnings) and the 99 math symbol names. Default names such as "Seite 1" are
+written in the language of the moment they are created. Dates still use the
+OS locale.
+
+A new string goes into the `en/` and `de/` file of its area in the same
+change. A new language needs its code in the Rust `Language` enum, a
+`Locale`, a catalogue per area and an option in the Language row.
 
 ## Notifications
 

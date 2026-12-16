@@ -1,6 +1,7 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
+import { t } from "#lib/i18n/index.svelte.ts";
 import {
   IconAngle,
   IconAppWindow,
@@ -107,7 +108,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
   const editorCommands: CommandDef[] = [
     {
       id: "editor.new-page",
-      label: "New page",
+      label: () => t("shell.commands.new-page"),
       icon: IconFilePlus,
       when: "editor",
       enabled: editable,
@@ -115,7 +116,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.pages-overview",
-      label: "All pages",
+      label: () => t("shell.commands.pages-overview"),
       icon: IconLayoutGrid,
       shortcut: "Ctrl+G",
       when: "editor",
@@ -128,7 +129,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.page-setup",
-      label: "Page setup",
+      label: () => t("shell.commands.page-setup"),
       icon: IconSettings,
       when: "editor",
       enabled: editable,
@@ -136,7 +137,8 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.bookmark",
-      label: () => (contentManager.page.bookmarked ? "Remove bookmark" : "Bookmark this page"),
+      label: () =>
+        contentManager.page.bookmarked ? t("shell.commands.bookmark-remove") : t("shell.commands.bookmark-add"),
       icon: IconStar,
       when: "editor",
       enabled: editable,
@@ -144,14 +146,14 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.scroll",
-      label: () => (contentManager.scroll ? "Show one page at a time" : "Scroll through pages"),
+      label: () => (contentManager.scroll ? t("shell.commands.scroll-one") : t("shell.commands.scroll-through")),
       icon: IconLayoutRows,
       when: "editor",
       run: () => canvasManager.setScroll(!contentManager.scroll),
     },
     {
       id: "editor.ruler",
-      label: () => (rulerManager.visible ? "Hide ruler" : "Show ruler"),
+      label: () => (rulerManager.visible ? t("shell.commands.ruler-hide") : t("shell.commands.ruler-show")),
       icon: IconRuler2,
       when: "editor",
       run: () =>
@@ -161,7 +163,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.zoom-box",
-      label: () => (zoomBoxManager.open ? "Hide zoom writing box" : "Zoom writing box"),
+      label: () => (zoomBoxManager.open ? t("shell.commands.zoom-box-hide") : t("shell.commands.zoom-box-show")),
       icon: IconZoomInArea,
       when: "editor",
       enabled: editable,
@@ -169,7 +171,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.focus-mode",
-      label: () => (canvasManager.focusMode ? "Show toolbars" : "Hide toolbars"),
+      label: () => (canvasManager.focusMode ? t("shell.commands.toolbars-show") : t("shell.commands.toolbars-hide")),
       icon: IconEyeOff,
       shortcut: "Ctrl+Shift+H",
       when: "editor",
@@ -177,14 +179,14 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.dark-pages",
-      label: () => (settingsStore.store.dark_pages ? "Show pages light" : "Show pages dark"),
+      label: () => (settingsStore.store.dark_pages ? t("shell.commands.pages-light") : t("shell.commands.pages-dark")),
       icon: IconMoon,
       when: "editor",
       run: () => updateSettings({ dark_pages: !settingsStore.store.dark_pages }),
     },
     {
       id: "editor.import-pdf",
-      label: "Import PDF…",
+      label: () => t("shell.commands.import-pdf"),
       icon: IconFileTypePdf,
       when: "editor",
       enabled: editable,
@@ -195,7 +197,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "import",
-      label: "Import notebook…",
+      label: () => t("shell.commands.import-notebook"),
       icon: IconFileImport,
       when: "global",
       enabled: () => importers.items.length > 0,
@@ -203,7 +205,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.export",
-      label: "Export…",
+      label: () => t("shell.commands.export"),
       icon: IconFileExport,
       shortcut: "Ctrl+E",
       when: "editor",
@@ -213,7 +215,8 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     // Quick Open must reach them as well.
     {
       id: "editor.pages-layers",
-      label: () => (editorComponents.rightBarOpen ? "Hide pages and layers" : "Show pages and layers"),
+      label: () =>
+        editorComponents.rightBarOpen ? t("shell.commands.pages-layers-hide") : t("shell.commands.pages-layers-show"),
       icon: IconNotebook,
       when: "editor",
       enabled: () => tabManager.activeTab !== -1,
@@ -221,7 +224,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.notebook-settings",
-      label: "Notebook settings…",
+      label: () => t("shell.commands.notebook-settings"),
       icon: IconSettings,
       when: "editor",
       enabled: () => tabManager.activeTab !== -1,
@@ -229,7 +232,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.collaborate",
-      label: "Collaborate and share…",
+      label: () => t("shell.commands.collaborate"),
       icon: IconUsers,
       when: "editor",
       enabled: () => capabilities.collab && tabManager.activeTab !== -1,
@@ -239,7 +242,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       ? [
           {
             id: "editor.present",
-            label: () => (presenter.active ? "Stop presenting" : "Present"),
+            label: () => (presenter.active ? t("shell.commands.present-stop") : t("shell.commands.present")),
             icon: IconPresentation,
             shortcut: "F5",
             when: "editor" as const,
@@ -251,7 +254,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       : []),
     {
       id: "editor.save",
-      label: "Save",
+      label: () => t("shell.commands.save"),
       icon: IconDeviceFloppy,
       shortcut: "Ctrl+S",
       when: "editor",
@@ -269,7 +272,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.fit-page",
-      label: "Fit page to view",
+      label: () => t("shell.commands.fit-page"),
       icon: IconZoomReset,
       shortcut: "Ctrl+0",
       when: "editor",
@@ -332,39 +335,39 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     {
       // No shortcut: a deliberate, rare action, also in the lasso menu.
       id: "editor.level-selection",
-      label: "Level selection",
+      label: () => t("shell.commands.level-selection"),
       icon: IconAngle,
       when: "editor",
       enabled: () => {
-        const t = editable() ? lassoManager.levelTurn : null;
-        return !!t && Math.abs(t.turn) >= LEVEL_MIN_TURN;
+        const turn = editable() ? lassoManager.levelTurn : null;
+        return !!turn && Math.abs(turn.turn) >= LEVEL_MIN_TURN;
       },
       run: () => lassoManager.levelSelection(),
     },
     {
       id: "editor.study-mode",
-      label: "Study mode",
+      label: () => t("shell.commands.study-mode"),
       icon: IconSchool,
       when: "editor",
       run: () => canvasManager.toggleStudyMode(),
     },
     {
       id: "editor.reveal-all-tape",
-      label: "Reveal all tape",
+      label: () => t("shell.commands.reveal-tape"),
       icon: IconEye,
       when: "editor",
       run: () => revealAllNotebookTape(),
     },
     {
       id: "editor.hide-all-tape",
-      label: "Hide all tape",
+      label: () => t("shell.commands.hide-tape"),
       icon: IconEyeOff,
       when: "editor",
       run: () => hideAllNotebookTape(),
     },
     {
       id: "editor.remove-page-tape",
-      label: "Remove tape from this page",
+      label: () => t("shell.commands.remove-page-tape"),
       icon: IconEraser,
       when: "editor",
       enabled: editable,
@@ -373,7 +376,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     {
       id: "editor.remove-notebook-tape",
       // The ellipsis: it opens a confirm dialog before it removes anything.
-      label: "Remove tape from this notebook…",
+      label: () => t("shell.commands.remove-notebook-tape"),
       icon: IconEraser,
       when: "editor",
       enabled: editable,
@@ -381,14 +384,14 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "editor.review-flashcards",
-      label: "Review flashcards…",
+      label: () => t("shell.commands.review-flashcards"),
       icon: IconSchool,
       when: "editor",
       run: () => openCardReview(),
     },
     {
       id: "editor.insert-formula",
-      label: "Insert formula",
+      label: () => t("shell.commands.insert-formula"),
       icon: IconMathFunction,
       // Alt+= (OneNote's equation key). On a German layout "=" is Shift+0, so the
       // shifted form is listed too: matching compares Shift exactly.
@@ -432,7 +435,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "app.new-notebook",
-      label: "New notebook",
+      label: () => t("shell.commands.new-notebook"),
       icon: IconPlus,
       shortcut: "Ctrl+N",
       allowInInput: true,
@@ -443,7 +446,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       ? [
           {
             id: "app.new-window",
-            label: "New window",
+            label: () => t("shell.commands.new-window"),
             icon: IconAppWindow,
             shortcut: "Ctrl+Shift+N",
             allowInInput: true,
@@ -454,7 +457,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
       : []),
     {
       id: "app.open-files",
-      label: "Open files…",
+      label: () => t("shell.commands.open-files"),
       icon: IconFolder,
       shortcut: "Ctrl+O",
       allowInInput: true,
@@ -466,7 +469,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "app.jot-down",
-      label: "Jot down",
+      label: () => t("shell.commands.jot-down"),
       icon: IconPencil,
       shortcut: "Ctrl+J",
       allowInInput: true,
@@ -475,19 +478,19 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     },
     {
       id: "app.notifications",
-      label: "Notifications",
+      label: () => t("shell.commands.notifications"),
       icon: IconBell,
       run: () => popupManager.toggleCenter(),
     },
     {
       id: "app.home",
-      label: "Home",
+      label: () => t("shell.commands.home"),
       icon: IconHome,
       run: () => goto(resolve("/(dashboard)")),
     },
     {
       id: "app.settings",
-      label: "Settings",
+      label: () => t("shell.commands.settings"),
       icon: IconSettings,
       shortcut: "Ctrl+,",
       allowInInput: true,
@@ -497,7 +500,7 @@ export function registerBuiltinCommands(opts: { quit: () => Promise<void> }): ()
     ...VISIBLE_SETTINGS_CATEGORIES.map(
       (s): CommandDef => ({
         id: `app.settings.${s.id}`,
-        label: `Settings: ${s.label}`,
+        label: () => t("shell.commands.settings-category", { name: s.label }),
         icon: s.icon,
         run: () => openSettingsSection(s.id),
       }),

@@ -12,6 +12,8 @@
   import { onMount } from "svelte";
   import Overlay from "#lib/components/Overlay.svelte";
   import Switch from "#lib/components/Switch.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import { searchTerms } from "#lib/i18n/searchTerms.ts";
   import { matchesSetting } from "#lib/library/settingsSearch.ts";
   import { installFailedNotice, installNotice } from "#lib/plugins/installNotice.ts";
   import { pluginRegistrations } from "#lib/plugins/plugins.ts";
@@ -105,9 +107,9 @@
       // Turning it off first is the backend's job (uninstall_plugin); this page only reports.
       const res = await commands.uninstallPlugin(p.id);
       if (res.status === "error") {
-        popupManager.add({ type: "destructive", message: `Could not uninstall plugin: ${res.error}` });
+        popupManager.add({ type: "destructive", message: t("settings.plugins.uninstall-failed", { error: res.error }) });
       } else {
-        popupManager.add({ type: "success", message: `Uninstalled "${p.name}".` });
+        popupManager.add({ type: "success", message: t("settings.plugins.uninstalled", { name: p.name }) });
       }
     } finally {
       busy = null;
@@ -121,9 +123,9 @@
     try {
       const res = await commands.clearPluginData(p.id);
       if (res.status === "error") {
-        popupManager.add({ type: "destructive", message: `Could not delete the saved data: ${res.error}` });
+        popupManager.add({ type: "destructive", message: t("settings.plugins.clear-failed", { error: res.error }) });
       } else {
-        popupManager.add({ type: "success", message: `Deleted the saved data of "${p.name}".` });
+        popupManager.add({ type: "success", message: t("settings.plugins.cleared", { name: p.name }) });
       }
       await loadDetails(p.id);
     } finally {
@@ -150,17 +152,27 @@
     try {
       await shell.revealItemInDir(dir);
     } catch (e) {
-      popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+      popupManager.add({ type: "destructive", message: t("settings.plugins.folder-failed", { error: String(e) }) });
     }
   }
 
+  // Search matches the English and the current-language text (`searchTerms`).
   const sectionMatches = $derived(
-    matchesSetting(query, "Plugins", "Install plugin", "rnpp", "Open plugins folder", "safe mode", "extensions"),
+    matchesSetting(
+      query,
+      ...searchTerms("settings.category.plugins", "settings.plugins.install", "settings.plugins.open-folder"),
+      "Install plugin",
+      "rnpp",
+      "safe mode",
+      "extensions",
+    ),
   );
   const matchingPlugins = $derived(
     sectionMatches
       ? plugins
-      : plugins.filter((p) => matchesSetting(query, "Plugins", p.name, p.author, p.description, p.id)),
+      : plugins.filter((p) =>
+          matchesSetting(query, ...searchTerms("settings.category.plugins"), p.name, p.author, p.description, p.id),
+        ),
   );
   const visible = $derived(sectionMatches || matchingPlugins.length > 0);
   $effect(() => {
@@ -173,14 +185,14 @@
     const { kind, plugin } = asking;
     return kind === "uninstall"
       ? {
-          title: `Uninstall "${plugin.name}"?`,
-          body: "Its code and saved data are deleted from the plugins folder. This cannot be undone.",
-          action: "Uninstall",
+          title: t("settings.plugins.uninstall-ask.title", { name: plugin.name }),
+          body: t("settings.plugins.uninstall-ask.body"),
+          action: t("settings.plugins.uninstall-ask.action"),
         }
       : {
-          title: `Clear the data of "${plugin.name}"?`,
-          body: "Delete the data this plugin saved? The plugin itself stays installed. A running plugin may write it again.",
-          action: "Clear data",
+          title: t("settings.plugins.clear-ask.title", { name: plugin.name }),
+          body: t("settings.plugins.clear-ask.body"),
+          action: t("settings.plugins.clear-ask.action"),
         };
   });
 
@@ -194,34 +206,29 @@
 
   /** The status chip: an error wins; otherwise on or off. */
   function statusOf(p: PluginInfo): { label: string; cls: string } {
-    if (p.error) return { label: "Error", cls: "bg-destructive/15 text-destructive" };
+    if (p.error) return { label: t("settings.plugins.status.error"), cls: "bg-destructive/15 text-destructive" };
     return p.enabled
-      ? { label: "On", cls: "bg-primary/15 text-primary" }
-      : { label: "Off", cls: "bg-overlay/30 text-content-2" };
+      ? { label: t("settings.plugins.status.on"), cls: "bg-primary/15 text-primary" }
+      : { label: t("settings.plugins.status.off"), cls: "bg-overlay/30 text-content-2" };
   }
 
-  const listOrNone = (names: string[]) => (names.length > 0 ? names.join(", ") : "None");
+  const listOrNone = (names: string[]) => (names.length > 0 ? names.join(", ") : t("settings.plugins.none-adds"));
 </script>
 
 {#if visible}
   <section id="plugins" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
     <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-      <IconPuzzle /> Plugins
+      <IconPuzzle /> {t("settings.category.plugins")}
     </h3>
 
     <div class="flex gap-3 p-3 rounded-xl bg-warning/15 text-sm">
       <IconAlertTriangle class="shrink-0 text-warning" />
-      <p>
-        A plugin runs inside RedNotes Plus with the same access as the app: it can read, change and
-        delete your notebooks. Only enable plugins from people you trust. Plugins are always off until
-        you turn them on here and confirm.
-      </p>
+      <p>{t("settings.plugins.warning")}</p>
     </div>
 
     {#if safeMode}
       <p class="text-sm text-content-2">
-        Started in safe mode (<code>--safe-mode</code>): no plugins are loaded. Restart normally to load
-        the enabled ones.
+        {t("settings.plugins.safe-mode.before")}<code>--safe-mode</code>{t("settings.plugins.safe-mode.after")}
       </p>
     {/if}
 
@@ -231,22 +238,22 @@
           class={btn}
           onclick={installPackage}
           disabled={busy !== null}
-          title="Install a .rnpp plugin package"
+          title={t("settings.plugins.install.title")}
         >
-          <IconDownload size={18} /> Install plugin (.rnpp)…
+          <IconDownload size={18} /> {t("settings.plugins.install")}
         </button>
-        <button class={btn} onclick={openFolder} title="Each plugin is a folder with a manifest.json">
-          <IconFolderOpen size={18} /> Open plugins folder
+        <button class={btn} onclick={openFolder} title={t("settings.plugins.open-folder.title")}>
+          <IconFolderOpen size={18} /> {t("settings.plugins.open-folder")}
         </button>
-        <button class={btn} onclick={refresh} title="Look for added or changed plugins">
-          <IconRefresh size={18} /> Refresh
+        <button class={btn} onclick={refresh} title={t("settings.plugins.refresh.title")}>
+          <IconRefresh size={18} /> {t("settings.plugins.refresh")}
         </button>
       </div>
-      <p class="text-sm text-content-3">You can also double-click a .rnpp file or drop it on the window.</p>
+      <p class="text-sm text-content-3">{t("settings.plugins.double-click")}</p>
     </div>
 
     {#if matchingPlugins.length === 0}
-      <p class="text-sm text-content-3">No plugins installed.</p>
+      <p class="text-sm text-content-3">{t("settings.plugins.none")}</p>
     {:else}
       <div class="flex flex-col gap-3">
         {#each matchingPlugins as p (p.id)}
@@ -261,7 +268,7 @@
                     <span class="ml-1.5 font-normal text-content-3">{p.version}</span>{/if}
                 </h4>
                 {#if p.author}
-                  <p class="text-xs text-content-3">By {p.author}</p>
+                  <p class="text-xs text-content-3">{t("settings.plugins.by", { author: p.author })}</p>
                 {/if}
                 {#if p.description}
                   <p class="text-sm text-content-2">{p.description}</p>
@@ -277,7 +284,7 @@
             <div class="flex flex-row flex-wrap items-center gap-3">
               <Switch
                 id={`plugin-${p.id}`}
-                label="Enabled"
+                label={t("settings.plugins.enabled")}
                 checked={p.enabled}
                 disabled={!!p.error || busy !== null}
                 onChange={(on) => toggle(p, on)}
@@ -291,10 +298,10 @@
                   onclick={() => toggleDetails(p)}
                 >
                   {#if isOpen}<IconChevronUp size={18} />{:else}<IconChevronDown size={18} />{/if}
-                  Details
+                  {t("settings.plugins.details")}
                 </button>
                 <button type="button" class={btnDanger} disabled={busy !== null} onclick={() => ask("uninstall", p)}>
-                  Uninstall…
+                  {t("settings.plugins.uninstall")}
                 </button>
               </div>
             </div>
@@ -303,18 +310,18 @@
               {@const d = details[p.id]}
               <div id={`plugin-details-${p.id}`} class="flex flex-col gap-4 pt-3 border-t border-content-1/10 text-sm">
                 <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
-                  <dt class="text-content-3">ID</dt>
+                  <dt class="text-content-3">{t("settings.plugins.id")}</dt>
                   <dd class="break-all">{p.id}</dd>
-                  <dt class="text-content-3">Data</dt>
+                  <dt class="text-content-3">{t("settings.plugins.data")}</dt>
                   <dd class="tabular-nums">
-                    {d === undefined ? "Loading…" : d === null ? "Unknown" : formatBytes(d.storage_bytes)}
+                    {d === undefined ? t("settings.plugins.loading") : d === null ? t("settings.plugins.unknown") : formatBytes(d.storage_bytes)}
                   </dd>
-                  <dt class="text-content-3">Files</dt>
+                  <dt class="text-content-3">{t("settings.plugins.files")}</dt>
                   <dd class="tabular-nums">
-                    {d === undefined ? "Loading…" : d === null ? "Unknown" : formatBytes(d.files_bytes)}
+                    {d === undefined ? t("settings.plugins.loading") : d === null ? t("settings.plugins.unknown") : formatBytes(d.files_bytes)}
                   </dd>
                   {#if p.file_handlers.length > 0}
-                    <dt class="text-content-3">Files it opens</dt>
+                    <dt class="text-content-3">{t("settings.plugins.files-opened")}</dt>
                     <dd>
                       {p.file_handlers
                         .map((h) => `${h.label} (${h.extensions.map((e) => `.${e}`).join(", ")})`)
@@ -324,26 +331,26 @@
                 </dl>
 
                 <div class="flex flex-col gap-2">
-                  <h5 class="text-xs font-semibold uppercase tracking-wide text-content-3">Adds</h5>
+                  <h5 class="text-xs font-semibold uppercase tracking-wide text-content-3">{t("settings.plugins.adds")}</h5>
                   {#if regs}
                     <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
-                      <dt class="text-content-3">Commands</dt>
+                      <dt class="text-content-3">{t("settings.plugins.commands")}</dt>
                       <dd>{listOrNone(regs.commands)}</dd>
-                      <dt class="text-content-3">Sidebar</dt>
+                      <dt class="text-content-3">{t("settings.plugins.sidebar")}</dt>
                       <dd>{listOrNone(regs.sidebarItems)}</dd>
-                      <dt class="text-content-3">Toolbar</dt>
+                      <dt class="text-content-3">{t("settings.plugins.toolbar")}</dt>
                       <dd>{listOrNone(regs.toolbarItems)}</dd>
-                      <dt class="text-content-3">Importers</dt>
+                      <dt class="text-content-3">{t("settings.plugins.importers")}</dt>
                       <dd>{listOrNone(regs.importers)}</dd>
                     </dl>
                   {:else}
-                    <p class="text-content-3">Turn the plugin on to see what it adds.</p>
+                    <p class="text-content-3">{t("settings.plugins.turn-on-to-see")}</p>
                   {/if}
                 </div>
 
                 <div class="flex flex-row">
                   <button type="button" class={btnDanger} disabled={busy !== null} onclick={() => ask("clear", p)}>
-                    Clear data…
+                    {t("settings.plugins.clear-data")}
                   </button>
                 </div>
               </div>
@@ -356,7 +363,7 @@
     <Overlay visible={confirmOpen} closeCb={() => overlayManager.close()} title={question.title}>
       <p>{question.body}</p>
       <div class="flex flex-row justify-end gap-2">
-        <button type="button" class={btn} onclick={() => overlayManager.close()}>Cancel</button>
+        <button type="button" class={btn} onclick={() => overlayManager.close()}>{t("settings.plugins.cancel")}</button>
         <button type="button" class={btnConfirm} onclick={confirmAsk}>{question.action}</button>
       </div>
     </Overlay>

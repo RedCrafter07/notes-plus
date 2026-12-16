@@ -9,9 +9,10 @@
     versionTime,
   } from "#lib/library/versions.svelte.ts";
   import Overlay from "./Overlay.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
-   * "Version history…": earlier saves of a notebook, newest first, each
+   * "Version history…" (the label in the notebook settings): earlier saves of a notebook, newest first, each
    * with its first page. Open one as a separate notebook, or restore it
    * (asked once more first; what is replaced becomes a version itself).
    */
@@ -53,20 +54,19 @@
   }
 </script>
 
-<Overlay visible={!!d} closeCb={close} title="Version history" minHeight>
+<Overlay visible={!!d} closeCb={close} title={t("pages.version-history.title")} minHeight>
   {#if d}
     <div class="flex flex-col gap-4">
       <p class="text-content-2">
-        Earlier saves of <span class="font-semibold text-content-1">{d.title}</span>: one every
-        10 minutes while you edit, then one per hour for a day and one per day for 30 days.
+        {t("pages.version-history.intro-before")} <span class="font-semibold text-content-1">{d.title}</span>{t("pages.version-history.intro-after")}
       </p>
 
       {#if !versions}
-        <p class="text-content-3">Loading…</p>
+        <p class="text-content-3">{t("pages.version-history.loading")}</p>
       {:else if versions.length === 0}
         <div class="flex flex-col items-center gap-2 py-8 text-content-3">
           <IconFileTime size={40} />
-          <p>No earlier versions yet. The first is kept once you have edited for a while.</p>
+          <p>{t("pages.version-history.empty")}</p>
         </div>
       {:else}
         <ul class="flex flex-col gap-2">
@@ -85,20 +85,20 @@
               </div>
               {#if confirming === v.id}
                 <div class="flex flex-col items-end gap-1">
-                  <span class="text-sm text-content-2">Replace the notebook with this?</span>
+                  <span class="text-sm text-content-2">{t("pages.version-history.confirm")}</span>
                   <div class="flex flex-row gap-2">
                     <button
                       class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
                       onclick={() => (confirming = undefined)}
                     >
-                      Cancel
+                      {t("pages.version-history.cancel")}
                     </button>
                     <button
                       class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl border-2 border-warning text-warning hover:bg-warning hover:text-warning-content font-semibold active:scale-95 transition-all disabled:opacity-40"
                       disabled={busy}
                       onclick={() => run(() => restoreVersion(d.path, v.id))}
                     >
-                      <IconRestore size={18} /> Restore
+                      <IconRestore size={18} /> {t("pages.version-history.restore")}
                     </button>
                   </div>
                 </div>
@@ -106,24 +106,24 @@
                 <button
                   class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-40"
                   disabled={busy}
-                  title="Open this version as a separate notebook"
+                  title={t("pages.version-history.open-copy-title")}
                   onclick={() => run(() => openVersionCopy(d.path, v.id))}
                 >
-                  <IconCopy size={18} /> Open copy
+                  <IconCopy size={18} /> {t("pages.version-history.open-copy")}
                 </button>
                 <button
                   class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all disabled:opacity-40"
                   disabled={busy}
                   onclick={() => (confirming = v.id)}
                 >
-                  <IconRestore size={18} /> Restore…
+                  <IconRestore size={18} /> {t("pages.version-history.restore-ask")}
                 </button>
               {/if}
             </li>
           {/each}
         </ul>
         <p class="text-sm text-content-3">
-          Restoring keeps the notebook as it is now as a version too, so you can go back.
+          {t("pages.version-history.restore-note")}
         </p>
       {/if}
     </div>

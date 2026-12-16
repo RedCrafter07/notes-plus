@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -852,7 +853,7 @@ class CanvasManager {
     // Any explicit choice ends a temporary switch.
     this.#returnTo = undefined;
 
-    tabManager.transact("Switch tool", () => {
+    tabManager.transact(t("common.history.switch-tool"), () => {
       if (this.#tool === "lasso") lassoManager.reset();
       else if (tool === "lasso") lassoManager.isSelecting = true;
       if (this.#tool === "text") textEditor.commit();

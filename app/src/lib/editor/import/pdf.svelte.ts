@@ -13,6 +13,7 @@ import { newId } from "../blocks";
 import { makeContentLayer, makePatternLayer, makePdfLayer } from "../layers";
 import { pageRect } from "../pageFormats";
 import { detectScan, PT_TO_UNITS, sizeFactor, type PdfSizing } from "./pdfScale";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * PDF import in steps, so a dialog can sit in between:
@@ -158,7 +159,7 @@ export async function importPdfPages(
   if (dest.kind === "here" && !settingsStore.store.attachments_own_layer) {
     const layer = contentManager.layers[contentManager.activeLayer];
     if (!layer || layer.locked || !layer.visible) {
-      popupManager.add({ type: "warning", message: "The active layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: t("pages.import.layer-locked") });
       return false;
     }
   }
@@ -187,12 +188,12 @@ export async function importPdfPages(
   if (tabManager.tab !== tab) {
     popupManager.add({
       type: "warning",
-      message: "The PDF wasn't imported because the note was closed or switched meanwhile.",
+      message: t("pages.import.pdf-closed"),
     });
     return false;
   }
 
-  const label = `Import ${pages.length === 1 ? "PDF page" : "PDF pages"}`;
+  const label = t("pages.import.pdf-history", { n: pages.length });
 
   if (dest.kind === "pages") {
     const template = $state.snapshot(defaultsStore.store.page);
@@ -208,7 +209,7 @@ export async function importPdfPages(
       background_crop: null,
       regions: [],
       created_at: Date.now(),
-      layers: [makePdfLayer(), makePatternLayer(), makeContentLayer("Layer 1")],
+      layers: [makePdfLayer(), makePatternLayer(), makeContentLayer(t("pages.default.layer-name", { n: 1 }))],
     }));
     const at = dest.at === "after" ? contentManager.currentPage + 1 : contentManager.pages.length;
     contentManager.insertPages(newPages, at, label);
@@ -248,7 +249,7 @@ export async function importPdfPages(
       : contentManager.activeLayer;
     const layer = contentManager.layers[targetIdx];
     if (!layer || layer.locked || !layer.visible) {
-      popupManager.add({ type: "warning", message: "The target layer is locked or hidden." });
+      popupManager.add({ type: "warning", message: t("pages.import.target-locked") });
       return;
     }
     layer.blocks = [...layer.blocks, ...blocks];

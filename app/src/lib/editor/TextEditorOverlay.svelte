@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { matchesShortcut, parseShortcut } from "#lib/commands/shortcuts.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { textEditor, type InlineFormat, type TextDraft } from "./state/textEditor.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
@@ -558,10 +559,10 @@
       contenteditable="true"
       role="textbox"
       aria-multiline="true"
-      aria-label="Edit text"
+      aria-label={t("editor.text-box.edit")}
       tabindex="0"
       spellcheck="true"
-      data-placeholder="Type…"
+      data-placeholder={t("editor.text-box.placeholder")}
       class="block w-full min-h-[1.35em] bg-transparent p-0 m-0 border-0 outline-1 outline-dashed outline-primary/70 outline-offset-4 empty:before:content-[attr(data-placeholder)] empty:before:opacity-40 empty:before:pointer-events-none"
       style:font-family={isSafeCssValue(resolveFontFamily(d.fontFamily)) ? resolveFontFamily(d.fontFamily) : TEXT_FONT_FAMILY}
       style:font-size="{d.fontSize * zoom}px"
@@ -643,7 +644,7 @@
     <button
       type="button"
       tabindex="-1"
-      aria-label="Resize text box"
+      aria-label={t("editor.text-box.resize")}
       class="absolute top-0 -right-5 w-6 h-full flex items-center justify-center cursor-ew-resize touch-none"
       onmousedown={(e) => e.preventDefault()}
       onpointerdown={resizeStart}

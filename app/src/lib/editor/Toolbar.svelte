@@ -57,7 +57,9 @@
   import { contextMenu, contextMenuState, type MenuItem } from "#lib/state/contextMenu.svelte.ts";
   import { isCurrentPreset, MAX_PRESETS, moveItem, presetDot, withoutPreset, withPreset } from "./presets";
   import { HoldReorder } from "./holdReorder.svelte";
-  import { FIGURE_LABELS, FIGURES, figureIcon, type Figure } from "./figures";
+  import { FIGURES, figureIcon, type Figure } from "./figures";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import type { MessageKey } from "#lib/i18n/en.ts";
   import FillPicker from "./FillPicker.svelte";
   import { TINT_OPACITY } from "./fills";
   import { toggleType } from "./lassoFilter";
@@ -277,7 +279,7 @@
   );
 
   function presetLabel(p: PenPreset) {
-    return `${p.tool === "pen" ? "Pen" : "Highlighter"} ${p.color}, width ${formatSize(p.size)}`;
+    return t("editor.toolbar.preset.label", { tool: toolDef(p.tool).label, color: p.color, size: formatSize(p.size) });
   }
 
   function applyPreset(p: PenPreset) {
@@ -293,7 +295,7 @@
   function presetMenu(i: number): MenuItem[] {
     return [
       {
-        label: "Remove preset",
+        label: t("editor.toolbar.preset.remove"),
         icon: IconTrash,
         destructive: true,
         onSelect: () => updateSettings({ pen_presets: withoutPreset(presets, i) }),
@@ -395,12 +397,12 @@
     const items: MenuItem[] = [];
     if (canvasManager.size !== presetVal) {
       items.push({
-        label: `Set to current (${formatSize(canvasManager.size)})`,
+        label: t("editor.toolbar.size.menu-set", { size: formatSize(canvasManager.size) }),
         onSelect: () => setSizePreset(slot, canvasManager.size),
       });
     }
     items.push({
-      label: "Reset default sizes",
+      label: t("editor.toolbar.size.menu-reset"),
       onSelect: resetSizePresets,
     });
     return items;
@@ -414,7 +416,7 @@
     if (
       embedded &&
       window.confirm(
-        `"${file.name}" contains an editable RedNotes notebook. Open it as a notebook instead of inserting it?`,
+        t("editor.toolbar.embedded-confirm", { name: file.name }),
       )
     ) {
       const opened = await commands.openEmbeddedNote(bytesToBase64(embedded));
@@ -426,6 +428,23 @@
     // A PDF opens the page picker; an image goes straight in.
     if (isPdf(file)) await pdfImport.start(file);
     else await insertImageFile(file);
+  }
+
+  /** Figure names, looked up when shown so they follow the language. */
+  const FIGURE_KEYS: Record<Figure, MessageKey> = {
+    line: "editor.figure.line",
+    arrow: "editor.figure.arrow",
+    rectangle: "editor.figure.rectangle",
+    ellipse: "editor.figure.ellipse",
+    triangle: "editor.figure.triangle",
+    "right-triangle": "editor.figure.right-triangle",
+    axes: "editor.figure.axes",
+    "axes-cross": "editor.figure.axes-cross",
+    "axes-3d": "editor.figure.axes-3d",
+  };
+
+  function alignName(a: TextAlign): string {
+    return t(a === "center" ? "editor.toolbar.align.center" : a === "right" ? "editor.toolbar.align.right" : "editor.toolbar.align.left");
   }
 
   function selectFigure(f: Figure) {
@@ -498,7 +517,7 @@
   ]}
   style={moving ? `left: ${moving.x - moving.dx}px; top: ${moving.y - moving.dy}px;` : placementStyle}
   role="toolbar"
-  aria-label="Editor tools"
+  aria-label={t("editor.toolbar.label")}
   aria-orientation={vertical ? "vertical" : "horizontal"}
   tabindex="-1"
   onmousedown={(e) => {
@@ -519,8 +538,8 @@
         moving ? "cursor-grabbing" : "cursor-grab",
         vertical ? "w-11 h-6" : "w-6 h-11",
       ]}
-      aria-label="Move toolbar (Enter moves it to the next edge)"
-      title="Drag to dock the toolbar to another edge"
+      aria-label={t("editor.toolbar.grip")}
+      title={t("editor.toolbar.grip.title")}
       onpointerdown={gripDown}
       onpointermove={gripMove}
       onpointerup={gripUp}
@@ -533,8 +552,8 @@
       class={btn}
       disabled={!history?.canUndo}
       onclick={() => tabManager.undo()}
-      aria-label="Undo"
-      title={history?.undoLabel ? `Undo ${history.undoLabel}` : "Undo"}
+      aria-label={t("editor.toolbar.undo")}
+      title={history?.undoLabel ? t("editor.toolbar.undo.title", { action: history.undoLabel }) : t("editor.toolbar.undo")}
     >
       <IconArrowBackUp />
     </button>
@@ -542,8 +561,8 @@
       class={btn}
       disabled={!history?.canRedo}
       onclick={() => tabManager.redo()}
-      aria-label="Redo"
-      title={history?.redoLabel ? `Redo ${history.redoLabel}` : "Redo"}
+      aria-label={t("editor.toolbar.redo")}
+      title={history?.redoLabel ? t("editor.toolbar.redo.title", { action: history.redoLabel }) : t("editor.toolbar.redo")}
     >
       <IconArrowForwardUp />
     </button>
@@ -566,8 +585,8 @@
     <button
       class={btn}
       onclick={insertImage}
-      aria-label="Insert image or PDF"
-      title="Insert image or PDF"
+      aria-label={t("editor.toolbar.insert-image")}
+      title={t("editor.toolbar.insert-image")}
     >
       <IconPhotoPlus />
     </button>
@@ -577,9 +596,9 @@
         class={item.active ? btnOn(!!active) : btn}
         disabled={item.disabled?.()}
         onclick={() => item.run()}
-        aria-label={item.label}
+        aria-label={live(item.label)}
         aria-pressed={item.active ? !!active : undefined}
-        title={item.title ? live(item.title) : item.label}
+        title={item.title ? live(item.title) : live(item.label)}
       >
         <item.icon />
       </button>
@@ -604,7 +623,7 @@
           onclick={() => applyPreset(p)}
           aria-label={presetLabel(p)}
           aria-pressed={!!active}
-          title={`${presetLabel(p)} (hold to move or remove)`}
+          title={t("editor.toolbar.preset.title", { label: presetLabel(p) })}
         >
           <span
             class={["shrink-0 pointer-events-none", p.tool === "highlighter" ? "rounded-sm opacity-60" : "rounded-full"]}
@@ -626,7 +645,7 @@
         ]}
         style:max-height={vertical ? `calc(100vh - ${2 * canvasManager.bottomInset + 96}px)` : undefined}
         role="group"
-        aria-label="{def.label} options"
+        aria-label={t("editor.toolbar.options", { label: def.label })}
       >
         {#if canvasManager.tool === "shape"}
           {@const f = canvasManager.figure}
@@ -640,9 +659,9 @@
               figureOpen = !figureOpen;
               sizeOpen = fillOpen = false;
             }}
-            aria-label="Shape: {FIGURE_LABELS[f]}"
+            aria-label={t("editor.toolbar.shape", { shape: t(FIGURE_KEYS[f]) })}
             aria-expanded={figureOpen}
-            title="Shape: {FIGURE_LABELS[f]}"
+            title={t("editor.toolbar.shape", { shape: t(FIGURE_KEYS[f]) })}
           >
             {@render figureGlyph(f)}
             {#if !vertical}<IconChevronDown size={14} />{/if}
@@ -656,9 +675,15 @@
               fillOpen = !fillOpen;
               sizeOpen = figureOpen = false;
             }}
-            aria-label="Fill: {fill.mode === 'none' ? 'none' : fill.mode === 'tint' ? 'tint' : 'colour'}"
+            aria-label={t("editor.toolbar.shape-fill", {
+              mode: fill.mode === "none"
+                ? t("editor.toolbar.fill-mode.none")
+                : fill.mode === "tint"
+                  ? t("editor.toolbar.fill-mode.tint")
+                  : t("editor.toolbar.fill-mode.colour"),
+            })}
             aria-expanded={fillOpen}
-            title="Fill of closed shapes"
+            title={t("editor.toolbar.shape-fill.title")}
           >
             <span
               class={["w-6 h-6 rounded-md border-2", fill.mode === "none" && "border-dashed opacity-60"]}
@@ -672,7 +697,7 @@
         {/if}
 
         {#if canvasManager.tool === "lasso"}
-          {#each [["touch", "Select what the loop touches", IconLassoPolygon], ["contain", "Select only what is entirely inside the loop", IconSquareDashed]] as const as [mode, label, Icon] (mode)}
+          {#each [["touch", t("editor.toolbar.lasso.touch"), IconLassoPolygon], ["contain", t("editor.toolbar.lasso.contain"), IconSquareDashed]] as const as [mode, label, Icon] (mode)}
             {@const active = lassoManager.lassoMode === mode}
             <button
               class={btnOn(active)}
@@ -685,7 +710,7 @@
             </button>
           {/each}
           {@render sep()}
-          {#each [["Stroke", "Select strokes", IconScribble], ["Text", "Select text", IconTypography], ["Image", "Select images", IconPhoto], ["Tape", "Select tape", IconRectangle], ["Math", "Select formulas", IconMathFunction]] as const as [type, label, Icon] (type)}
+          {#each [["Stroke", t("editor.toolbar.lasso.stroke"), IconScribble], ["Text", t("editor.toolbar.lasso.text"), IconTypography], ["Image", t("editor.toolbar.lasso.image"), IconPhoto], ["Tape", t("editor.toolbar.lasso.tape"), IconRectangle], ["Math", t("editor.toolbar.lasso.math"), IconMathFunction]] as const as [type, label, Icon] (type)}
             {@const active = lassoManager.lassoTypes.includes(type)}
             <button
               class={btnOn(active)}
@@ -701,7 +726,7 @@
 
         {#if canvasManager.tool === "tape"}
           <!-- Strip (the default) or box, then the tape's fixed colours: not Settings swatches. -->
-          {#each [["strip", "Strip: drag a band, snapped flat", IconLine], ["box", "Box: drag a rectangle", IconRectangle]] as const as [shape, label, Icon] (shape)}
+          {#each [["strip", t("editor.toolbar.tape.strip"), IconLine], ["box", t("editor.toolbar.tape.box"), IconRectangle]] as const as [shape, label, Icon] (shape)}
             {@const active = canvasManager.tapeShape === shape}
             <button
               class={btnOn(active)}
@@ -719,9 +744,9 @@
             <button
               class="w-11 h-11 shrink-0 grid place-items-center rounded-xl active:scale-90 transition-all"
               onclick={() => setColor(color)}
-              aria-label="Tape colour {color}"
+              aria-label={t("editor.toolbar.tape.colour", { color })}
               aria-pressed={active}
-              title="Tape colour {color}"
+              title={t("editor.toolbar.tape.colour", { color })}
             >
               <span
                 class={[
@@ -740,16 +765,16 @@
           <button
             class={btn}
             onclick={revealAllNotebookTape}
-            aria-label="Reveal all tape"
-            title="Reveal every tape in this notebook"
+            aria-label={t("editor.toolbar.study.reveal")}
+            title={t("editor.toolbar.study.reveal.title")}
           >
             <IconEye size={20} />
           </button>
           <button
             class={btn}
             onclick={hideAllNotebookTape}
-            aria-label="Hide all tape"
-            title="Cover every tape in this notebook again"
+            aria-label={t("editor.toolbar.study.hide")}
+            title={t("editor.toolbar.study.hide.title")}
           >
             <IconEyeOff size={20} />
           </button>
@@ -757,16 +782,16 @@
             <button
               class={btn}
               onclick={removePageTape}
-              aria-label="Remove tape from this page"
-              title="Remove tape from this page"
+              aria-label={t("editor.toolbar.study.remove-page")}
+              title={t("editor.toolbar.study.remove-page")}
             >
               <IconEraser size={20} />
             </button>
             <button
               class={btn}
               onclick={removeNotebookTape}
-              aria-label="Remove tape from this notebook…"
-              title="Remove tape from this notebook…"
+              aria-label={t("editor.toolbar.study.remove-notebook")}
+              title={t("editor.toolbar.study.remove-notebook")}
             >
               <IconTrashX size={20} />
             </button>
@@ -774,15 +799,15 @@
           <button
             class={btn}
             onclick={openCardReview}
-            aria-label="Review cards…"
-            title="Review the flashcards made from this notebook's tape"
+            aria-label={t("editor.toolbar.study.review")}
+            title={t("editor.toolbar.study.review.title")}
           >
             <IconSchool size={20} />
           </button>
         {/if}
 
         {#if canvasManager.tool === "eraser"}
-          {#each [["partial", "Erase what you touch", IconScissors], ["stroke", "Erase whole strokes", IconScribbleOff]] as const as [mode, label, Icon] (mode)}
+          {#each [["partial", t("editor.toolbar.eraser.partial"), IconScissors], ["stroke", t("editor.toolbar.eraser.stroke"), IconScribbleOff]] as const as [mode, label, Icon] (mode)}
             {@const active = canvasManager.eraserMode === mode}
             <button
               class={btnOn(active)}
@@ -809,9 +834,9 @@
               fontOpen = !fontOpen;
               sizeOpen = figureOpen = fillOpen = false;
             }}
-            aria-label="Font: {fontLabel(textEditor.fontFamily)}"
+            aria-label={t("editor.toolbar.font", { font: fontLabel(textEditor.fontFamily) })}
             aria-expanded={fontOpen}
-            title="Font: {fontLabel(textEditor.fontFamily)}"
+            title={t("editor.toolbar.font", { font: fontLabel(textEditor.fontFamily) })}
           >
             {#if vertical}
               <IconTypography size={20} />
@@ -821,10 +846,10 @@
             {/if}
           </button>
           {#each [
-            ["bold", "Bold (Ctrl+B)", IconBold],
-            ["italic", "Italic (Ctrl+I)", IconItalic],
-            ["underline", "Underline (Ctrl+U)", IconUnderline],
-            ["strikethrough", "Strikethrough (Ctrl+Shift+X)", IconStrikethrough],
+            ["bold", t("editor.toolbar.format.bold"), IconBold],
+            ["italic", t("editor.toolbar.format.italic"), IconItalic],
+            ["underline", t("editor.toolbar.format.underline"), IconUnderline],
+            ["strikethrough", t("editor.toolbar.format.strikethrough"), IconStrikethrough],
           ] as const as [fmt, label, Icon] (fmt)}
             {@const active = textEditor.activeStyle[fmt]}
             <button
@@ -843,8 +868,8 @@
             class={btn}
             onmousedown={(e) => e.preventDefault()}
             onclick={cycleAlign}
-            aria-label="Text alignment: {textEditor.align}"
-            title="Align: {textEditor.align}"
+            aria-label={t("editor.toolbar.align", { align: alignName(textEditor.align) })}
+            title={t("editor.toolbar.align.title", { align: alignName(textEditor.align) })}
           >
             {#if textEditor.align === "center"}
               <IconAlignCenter size={20} />
@@ -859,8 +884,8 @@
             disabled={!textEditor.draft}
             onmousedown={(e) => e.preventDefault()}
             onclick={() => textEditor.insertMath()}
-            aria-label="Insert formula (Alt+=)"
-            title="Insert formula (Alt+=)"
+            aria-label={t("editor.toolbar.formula.insert")}
+            title={t("editor.toolbar.formula.insert")}
           >
             <IconMathFunction size={20} />
           </button>
@@ -877,7 +902,7 @@
             ]}
             onscroll={updateFade}
             role="group"
-            aria-label="Colours"
+            aria-label={t("editor.toolbar.colours")}
           >
             {#each colors as color, i (i)}
               {@const active = color === canvasManager.color}
@@ -891,9 +916,9 @@
                   isDropTarget && "ring-2 ring-primary/70 bg-primary/15",
                 ]}
                 onclick={() => swatchClick(i, color)}
-                aria-label="Colour {color}{active ? ', tap again to edit' : ''}"
+                aria-label={active ? t("editor.toolbar.colour.active", { color }) : t("editor.toolbar.colour", { color })}
                 aria-pressed={active}
-                title={active ? "Tap again to edit, hold to move" : `${color} (hold to move or edit)`}
+                title={active ? t("editor.toolbar.colour.title-active") : t("editor.toolbar.colour.title", { color })}
               >
                 <span
                   class={[
@@ -908,8 +933,8 @@
           <button
             class={btn}
             onclick={addColor}
-            aria-label="Add colour"
-            title="Add colour"
+            aria-label={t("editor.toolbar.colour.add")}
+            title={t("editor.toolbar.colour.add")}
           >
             <IconPlus />
           </button>
@@ -923,15 +948,15 @@
             <button
               class={btnOn(active)}
               use:contextMenu={() => ({
-                title: `${spec.label} preset ${slot + 1} (${formatSize(v)})`,
+                title: t("editor.toolbar.size.menu", { label: spec.label, n: slot + 1, size: formatSize(v) }),
                 items: sizePresetMenu(slot, v),
               })}
               onclick={() => setSize(v)}
-              aria-label="{spec.label} {formatSize(v)}"
+              aria-label={t("editor.toolbar.size.aria", { label: spec.label, size: formatSize(v) })}
               aria-pressed={active}
               title={spec.presetsKey
-                ? `${spec.label}: ${formatSize(v)} (hold or right-click to customize)`
-                : `${spec.label}: ${formatSize(v)}`}
+                ? t("editor.toolbar.size.title-custom", { label: spec.label, size: formatSize(v) })
+                : t("editor.toolbar.size.title", { label: spec.label, size: formatSize(v) })}
             >
               <span
                 class="rounded-full bg-current"
@@ -950,9 +975,9 @@
               sizeOpen = !sizeOpen;
               figureOpen = fillOpen = fontOpen = false;
             }}
-            aria-label="Custom {spec.label.toLowerCase()}"
+            aria-label={t("editor.toolbar.size.custom", { label: spec.label })}
             aria-expanded={sizeOpen}
-            title="Custom {spec.label.toLowerCase()}"
+            title={t("editor.toolbar.size.custom", { label: spec.label })}
           >
             {formatSize(canvasManager.size)}
           </button>
@@ -964,12 +989,12 @@
             class={btn}
             disabled={!canSavePreset}
             onclick={savePreset}
-            aria-label="Save this pen as a preset"
+            aria-label={t("editor.toolbar.preset.save")}
             title={canSavePreset
-              ? "Save this pen as a preset"
+              ? t("editor.toolbar.preset.save")
               : presets.length >= MAX_PRESETS
-                ? `At most ${MAX_PRESETS} presets (hold one to remove it)`
-                : "This pen is already a preset"}
+                ? t("editor.toolbar.preset.save.max", { max: MAX_PRESETS })
+                : t("editor.toolbar.preset.save.exists")}
           >
             <IconBookmarkPlus />
           </button>
@@ -997,12 +1022,12 @@
           {#if spec.presetsKey}
             <div class="flex flex-col gap-1.5 pt-1 border-t border-content-1/10">
               <div class="flex items-center justify-between text-xs text-content-3">
-                <span>Save {formatSize(canvasManager.size)} to preset</span>
+                <span>{t("editor.toolbar.size.save-preset", { size: formatSize(canvasManager.size) })}</span>
                 <button
                   class="hover:text-content-1 transition-colors"
                   onclick={resetSizePresets}
                 >
-                  Reset
+                  {t("editor.toolbar.size.reset")}
                 </button>
               </div>
               <div class="grid grid-cols-3 gap-1">
@@ -1010,7 +1035,7 @@
                   <button
                     class="h-8 rounded-lg bg-base-2 hover:bg-overlay/30 active:scale-95 transition-all text-xs font-medium tabular-nums text-content-2 hover:text-content-1"
                     onclick={() => setSizePreset(slot, canvasManager.size)}
-                    title="Replace preset {slot + 1} ({formatSize(v)}) with {formatSize(canvasManager.size)}"
+                    title={t("editor.toolbar.size.replace-preset", { n: slot + 1, size: formatSize(v), to: formatSize(canvasManager.size) })}
                   >
                     {formatSize(v)}
                   </button>
@@ -1026,7 +1051,7 @@
           transition:fade={{ duration: 100 }}
           class="absolute {POPOVER[dock]} p-2 w-64 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10"
           role="group"
-          aria-label="Fill"
+          aria-label={t("editor.fill.group")}
         >
           <FillPicker
             value={canvasManager.shapeFill}
@@ -1044,7 +1069,7 @@
           transition:fade={{ duration: 100 }}
           class="absolute {POPOVER[dock]} p-1.5 w-44 rounded-xl bg-base-1/90 backdrop-blur-md shadow-lg border border-content-1/10 flex flex-col gap-0.5"
           role="listbox"
-          aria-label="Font"
+          aria-label={t("editor.toolbar.font-list")}
         >
           {#each TEXT_FONTS as f (f.id)}
             {@const active = textEditor.fontFamily === f.id}
@@ -1076,16 +1101,16 @@
           transition:fade={{ duration: 100 }}
           class="absolute {POPOVER[dock]} p-1.5 rounded-xl bg-base-1/85 backdrop-blur-md shadow-lg border border-content-1/10 grid grid-cols-3 gap-1"
           role="group"
-          aria-label="Shapes"
+          aria-label={t("editor.toolbar.shapes")}
         >
           {#each FIGURES as f (f)}
             {@const active = canvasManager.figure === f}
             <button
               class={btnOn(active)}
               onclick={() => selectFigure(f)}
-              aria-label={FIGURE_LABELS[f]}
+              aria-label={t(FIGURE_KEYS[f])}
               aria-pressed={active}
-              title={FIGURE_LABELS[f]}
+              title={t(FIGURE_KEYS[f])}
             >
               {@render figureGlyph(f)}
             </button>

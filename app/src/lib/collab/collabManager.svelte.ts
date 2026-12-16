@@ -14,6 +14,7 @@ import type {
   RoomRole,
 } from "#lib/tauri/bindings.ts";
 import type { HistoryChange } from "#lib/state/historyManager.svelte.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
@@ -202,7 +203,7 @@ class CollabManager {
           void this.leaveRoom();
           popupManager.add({
             type: "warning",
-            message: "You were removed from the session by the host.",
+            message: t("exporting.collab.kicked"),
           });
         },
       );
@@ -310,7 +311,7 @@ class CollabManager {
     if (++this.#presenceFailures === PRESENCE_FAILURES_BEFORE_WARNING) {
       popupManager.add({
         type: "warning",
-        message: "Peers may not see you: sending presence to the session keeps failing.",
+        message: t("exporting.collab.presence-failing"),
       });
     }
   }
@@ -361,7 +362,7 @@ class CollabManager {
     this.peers = {};
     popupManager.add({
       type: "warning",
-      message: "The live session was disconnected. Leave and rejoin to continue.",
+      message: t("exporting.collab.disconnected"),
     });
   }
 
@@ -370,7 +371,7 @@ class CollabManager {
     if (!this.session) return;
     popupManager.add({
       type: "warning",
-      message: "The live session could not catch up, so it was left. Join again to continue.",
+      message: t("exporting.collab.resync-failed"),
     });
     void this.leaveRoom();
   }
@@ -383,7 +384,7 @@ class CollabManager {
     this.#lastSyncWarningAt = now;
     popupManager.add({
       type: "warning",
-      message: "The live session is out of sync with some peers. It will keep trying.",
+      message: t("exporting.collab.out-of-sync"),
     });
   }
 
@@ -404,8 +405,8 @@ class CollabManager {
           type: "info",
           message:
             payload.role === "viewer"
-              ? "The host switched this session to view-only."
-              : "The host re-enabled editing in this session.",
+              ? t("exporting.collab.now-view-only")
+              : t("exporting.collab.now-editable"),
         });
       }
     } else {
@@ -418,8 +419,8 @@ class CollabManager {
           type: "info",
           message:
             payload.role === "viewer"
-              ? "The host restricted your access to view-only."
-              : "The host restored your editing access.",
+              ? t("exporting.collab.you-view-only")
+              : t("exporting.collab.you-editable"),
         });
       }
     }
@@ -436,7 +437,7 @@ class CollabManager {
     this.session = { ...sess, ticket: payload.ticket };
     popupManager.add({
       type: "info",
-      message: "The invite was reset. Share the new one with anyone who has not joined yet.",
+      message: t("exporting.collab.invite-reset"),
     });
   }
 
@@ -570,7 +571,7 @@ class CollabManager {
     if (tab.isLinked) {
       popupManager.add({
         type: "info",
-        message: "This notebook is open in another window too, so it cannot start a live session. Close the other window first.",
+        message: t("exporting.collab.open-elsewhere"),
       });
       return false;
     }
@@ -606,7 +607,7 @@ class CollabManager {
       this.disconnected = false;
       this.#presenceFailures = 0;
       this.#startPresence();
-      popupManager.add({ type: "success", message: "Live collaboration session started." });
+      popupManager.add({ type: "success", message: t("exporting.collab.session-started") });
       return true;
     } finally {
       this.hosting = false;
@@ -665,12 +666,13 @@ class CollabManager {
       this.#presenceFailures = 0;
       tab.viewOnlyGuest = this.isViewOnly;
       this.#startPresence();
+      const joinedTitle = res.data.title || t("exporting.collab.untitled");
       popupManager.add({
         type: "success",
         message:
           res.data.role === "viewer"
-            ? `Joined "${res.data.title || "notebook"}" (view-only).`
-            : `Joined "${res.data.title || "notebook"}".`,
+            ? t("exporting.collab.joined.view", { title: joinedTitle })
+            : t("exporting.collab.joined", { title: joinedTitle }),
       });
       // The ticket named its own relay, which replaces the user's setting.
       if (res.data.relayWarning) {
@@ -756,7 +758,7 @@ class CollabManager {
   }
 
   async shareNotebook(tab: Tab): Promise<string | null> {
-    const fileName = `${tab.note.meta.title.trim() || "Notebook"}.rnpf`;
+    const fileName = `${tab.note.meta.title.trim() || t("exporting.collab.untitled")}.rnpf`;
     return this.sharePreparedNotebook(tab, withoutActiveLayers(snapshotNote(tab.note)), fileName);
   }
 
@@ -781,7 +783,9 @@ class CollabManager {
       if (!tab) return null;
       popupManager.add({
         type: "success",
-        message: `Received "${res.data.note_data.meta.title || "notebook"}".`,
+        message: t("exporting.collab.received", {
+          title: res.data.note_data.meta.title || t("exporting.collab.untitled"),
+        }),
       });
       return tab;
     } finally {

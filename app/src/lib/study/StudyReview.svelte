@@ -11,6 +11,8 @@
   import { gradeBlockedBy, gradeCard } from "./grading";
   import { formatDue, nextDue, type Answer } from "./leitner";
   import { STUDY_REVIEW } from "./notebookTape";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import type { MessageKey } from "#lib/i18n/en.ts";
 
   /*
    * Reviews the notebook's flashcards (every tape is one): show the answer,
@@ -19,10 +21,10 @@
    * note's state (see `grading.ts`), so the window that owns the note saves it.
    */
 
-  const SCOPES: [DeckScope, string][] = [
-    ["page", "This page"],
-    ["section", "This section"],
-    ["notebook", "Notebook"],
+  const SCOPES: [DeckScope, MessageKey][] = [
+    ["page", "pages.study.scope.page"],
+    ["section", "pages.study.scope.section"],
+    ["notebook", "pages.study.scope.notebook"],
   ];
 
   const primary =
@@ -60,7 +62,7 @@
 
   const card = $derived(queue[at]);
   const blocked = $derived(gradeBlockedBy(tabManager.tab));
-  const position = $derived(queue.length === 0 ? "" : `${Math.min(at + 1, queue.length)} of ${queue.length}`);
+  const position = $derived(queue.length === 0 ? "" : t("pages.study.position", { current: Math.min(at + 1, queue.length), total: queue.length }));
   const area = $derived(card ? cardArea(card.page, card.tape) : undefined);
 
   /** When the next card is due, for the "all caught up" line. Re-read after each grade. */
@@ -127,9 +129,9 @@
 
 <svelte:window onkeydowncapture={onKey} />
 
-<Overlay title="Review cards" closeCb={close} {visible}>
+<Overlay title={t("pages.study.title")} closeCb={close} {visible}>
   <div class="shrink-0 flex flex-wrap items-center gap-2">
-    <div class="flex gap-1" role="group" aria-label="Pages to review">
+    <div class="flex gap-1" role="group" aria-label={t("pages.study.scope-label")}>
       {#each SCOPES as [value, label] (value)}
         <button
           class={[
@@ -139,7 +141,7 @@
           aria-pressed={scope === value}
           onclick={() => (scope = value)}
         >
-          {label}
+          {t(label)}
         </button>
       {/each}
     </div>
@@ -152,10 +154,10 @@
 
   {#if deck.length === 0}
     <p class="text-sm text-content-2">
-      No tape in this notebook yet. Cover something with the tape tool or "Cover with tape" in the selection menu.
+      {t("pages.study.empty")}
     </p>
   {:else if !card || !area}
-    <p class="text-sm text-content-2">All caught up.{nextText ? ` Next card is due ${nextText}.` : ""}</p>
+    <p class="text-sm text-content-2">{t("pages.study.caught-up")}{nextText ? ` ${t("pages.study.next-due", { when: nextText })}` : ""}</p>
   {:else}
     <!-- The card takes the dialog's spare height (at most 55vh), so the grading buttons stay in view. -->
     <button
@@ -163,7 +165,7 @@
       class="flex-1 min-h-0 max-h-[55vh] w-full rounded-xl bg-base-3 p-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       onclick={show}
       disabled={shown}
-      aria-label={shown ? "Card answer" : "Show answer"}
+      aria-label={shown ? t("pages.study.answer-label") : t("pages.study.show")}
     >
       <div class="flex h-full w-full items-center justify-center [container-type:size]">
         <CardImage {card} side={shown ? "back" : "front"} />
@@ -172,16 +174,16 @@
 
     <div class="shrink-0 flex flex-wrap items-center gap-2">
       {#if shown}
-        <button class={secondary} onclick={() => answer("again")} disabled={!!blocked} title={blocked ?? "Again (1)"}>
-          Again
+        <button class={secondary} onclick={() => answer("again")} disabled={!!blocked} title={blocked ?? t("pages.study.again-title")}>
+          {t("pages.study.again")}
         </button>
-        <button class={primary} onclick={() => answer("got-it")} disabled={!!blocked} title={blocked ?? "Got it (2)"}>
-          Got it
+        <button class={primary} onclick={() => answer("got-it")} disabled={!!blocked} title={blocked ?? t("pages.study.got-it-title")}>
+          {t("pages.study.got-it")}
         </button>
       {:else}
-        <button class={primary} onclick={show} title="Show answer (Space)">Show answer</button>
+        <button class={primary} onclick={show} title={t("pages.study.show-title")}>{t("pages.study.show")}</button>
       {/if}
-      <button class={secondary} onclick={goToPage} title="Open the page this card is on">Go to page</button>
+      <button class={secondary} onclick={goToPage} title={t("pages.study.go-title")}>{t("pages.study.go")}</button>
     </div>
   {/if}
 </Overlay>

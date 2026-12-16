@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import { IconChevronDown, IconExternalLink, IconSearch } from "@tabler/icons-svelte";
   import Overlay from "#lib/components/Overlay.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { matchesLicence, type LicenceData } from "#lib/licenses/licenseList.ts";
   import { shell } from "#lib/platform/index.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -73,7 +74,7 @@
   });
 </script>
 
-<Overlay title="Third-party licences" closeCb={close} {visible}>
+<Overlay title={t("settings.licences.title")} closeCb={close} {visible}>
   <!-- Stays at the top while the list scrolls under it. -->
   <div class="sticky -top-4 z-10 shrink-0 -mx-4 -mt-4 px-4 pt-4 pb-1 bg-base-1 flex flex-col gap-1">
     <label
@@ -84,8 +85,8 @@
         bind:this={search}
         bind:value={query}
         class="flex-1 min-w-0 h-full bg-transparent text-base focus:outline-none"
-        placeholder="Search by name or licence"
-        aria-label="Search by name or licence"
+        placeholder={t("settings.licences.search")}
+        aria-label={t("settings.licences.search")}
         onkeydown={(e) => {
           if (e.key !== "ArrowDown") return;
           e.preventDefault();
@@ -96,10 +97,10 @@
     <p class="px-1 text-xs text-content-3 tabular-nums" aria-live="polite">
       {#if data}
         {shown.length === data.packages.length
-          ? `${data.packages.length} packages`
-          : `${shown.length} of ${data.packages.length} packages`}
+          ? t("settings.licences.count", { n: data.packages.length })
+          : t("settings.licences.count-of", { shown: shown.length, total: data.packages.length })}
       {:else}
-        Loading…
+        {t("settings.licences.loading")}
       {/if}
     </p>
   </div>
@@ -124,14 +125,14 @@
               <span class="truncate text-sm font-semibold">{p.name}</span>
               <span class="text-xs text-content-3 tabular-nums">{p.version}</span>
             </span>
-            <span class="max-w-[45%] truncate text-sm text-content-2">{p.licence ?? "No licence id"}</span>
+            <span class="max-w-[45%] truncate text-sm text-content-2">{p.licence ?? t("settings.licences.no-licence")}</span>
             <IconChevronDown size={18} class={`shrink-0 text-content-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
           </button>
 
           {#if isOpen}
             <div class="px-3 pb-3 flex flex-col gap-3 text-sm select-text">
               {#if p.authors.length}
-                <p class="text-content-2"><span class="text-content-3">Authors</span> {p.authors.join(", ")}</p>
+                <p class="text-content-2"><span class="text-content-3">{t("settings.licences.authors")}</span> {p.authors.join(", ")}</p>
               {/if}
               {#if p.repository && WEB_URL.test(p.repository)}
                 {@const repository = p.repository}
@@ -140,7 +141,7 @@
                   class="h-10 px-3 w-fit flex flex-row items-center gap-2 rounded-xl text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all"
                   onclick={() => shell.openUrl(repository)}
                 >
-                  <IconExternalLink size={18} /> Repository
+                  <IconExternalLink size={18} /> {t("settings.licences.repository")}
                 </button>
               {/if}
               {#if p.note}
@@ -154,7 +155,7 @@
                 </div>
               {/each}
               {#if p.files.length === 0}
-                <p class="text-content-3">This package ships no licence file.</p>
+                <p class="text-content-3">{t("settings.licences.no-file")}</p>
               {/if}
             </div>
           {/if}
@@ -162,9 +163,9 @@
       {/each}
     </ul>
     {#if shown.length === 0}
-      <p class="text-sm text-content-3">No package matches.</p>
+      <p class="text-sm text-content-3">{t("settings.licences.none-match")}</p>
     {/if}
   {:else}
-    <p class="text-sm text-content-3">Loading…</p>
+    <p class="text-sm text-content-3">{t("settings.licences.loading")}</p>
   {/if}
 </Overlay>

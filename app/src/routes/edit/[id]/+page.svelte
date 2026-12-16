@@ -30,6 +30,7 @@
   import { isPatternLayer, isPdfLayer } from "#lib/editor/layers.ts";
   import { resolve } from "$app/paths";
   import { IconEye } from "@tabler/icons-svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
   import { zoomBoxManager } from "#lib/editor/state/zoomBoxManager.svelte.ts";
 
@@ -264,8 +265,8 @@
       stripOpen ? "bottom-[calc(clamp(210px,32vh,340px)_+_0.75rem)]" : "bottom-3",
     ]}
     onclick={() => canvasManager.toggleFocusMode()}
-    aria-label="Show toolbars"
-    title="Show toolbars (Ctrl+Shift+H)"
+    aria-label={t("shell.editor-page.show-toolbars")}
+    title={t("shell.editor-page.show-toolbars-title")}
   >
     <IconEye size={20} />
   </button>
@@ -280,6 +281,6 @@
     class="absolute top-3 left-1/2 -translate-x-1/2 z-30 h-8 px-3 flex flex-row items-center gap-1.5 rounded-full bg-base-1/85 backdrop-blur-md shadow border border-content-1/10 text-xs font-medium text-content-2 pointer-events-none"
   >
     <IconEye size={14} class="text-primary" />
-    <span>View-only session</span>
+    <span>{t("shell.editor-page.view-only")}</span>
   </div>
 {/if}

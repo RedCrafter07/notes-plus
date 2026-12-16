@@ -17,6 +17,7 @@
   import type { Backlink } from "#lib/tauri/bindings.ts";
   import { IconDots, IconLink, IconLinkOff } from "@tabler/icons-svelte";
   import PageThumbnail from "./PageThumbnail.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * The Links segment of the right bar: the links to this note ("Linked from")
@@ -90,8 +91,8 @@
 
 {#if shown}
   <div class="flex flex-col gap-3 pb-2">
-    <section class="p-1 rounded-xl bg-base-2" aria-label="Linked from">
-      <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">Linked from</h3>
+    <section class="p-1 rounded-xl bg-base-2" aria-label={t("pages.links-panel.linked-from")}>
+      <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">{t("pages.links-panel.linked-from")}</h3>
       {#if merged.length}
         <ul class="flex flex-col gap-1">
           {#each merged as row (backlinkKey(row))}
@@ -102,8 +103,8 @@
               <button
                 class="w-full p-1.5 flex flex-row items-center gap-2 rounded-xl text-left active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 onclick={() => openJotRef(backlinkRef(row))}
-                title="Open {r.title}: {r.meta}"
-                aria-label="Open {r.title}: {r.meta}"
+                title={t("pages.links-panel.open-backlink", { title: r.title, meta: r.meta })}
+                aria-label={t("pages.links-panel.open-backlink", { title: r.title, meta: r.meta })}
               >
                 <span class="w-14 shrink-0 p-1 rounded-lg bg-base-3 grid place-items-center overflow-hidden aspect-[1/1.41]">
                   {#if page}
@@ -121,12 +122,12 @@
           {/each}
         </ul>
       {:else}
-        <p class="px-2 pb-2 text-sm text-content-3">No other page links here yet.</p>
+        <p class="px-2 pb-2 text-sm text-content-3">{t("pages.links-panel.no-backlinks")}</p>
       {/if}
     </section>
 
-    <section class="p-1 rounded-xl bg-base-2" aria-label="On this page">
-      <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">On this page</h3>
+    <section class="p-1 rounded-xl bg-base-2" aria-label={t("pages.links-panel.on-this-page")}>
+      <h3 class="px-2 pt-1 pb-1 text-xs font-semibold uppercase tracking-wide text-content-3">{t("pages.links-panel.on-this-page")}</h3>
       {#if outgoing.length}
         <ul class="flex flex-col gap-1">
           {#each outgoing as row (row.id)}
@@ -137,8 +138,8 @@
               <button
                 class="flex-1 min-w-0 h-10 px-2 flex flex-row items-center gap-2 rounded-lg text-left active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 onclick={() => followLink(row.link)}
-                title="Open link: {row.text}"
-                aria-label="Open link: {row.text}"
+                title={t("pages.links-panel.open-link", { text: row.text })}
+                aria-label={t("pages.links-panel.open-link", { text: row.text })}
               >
                 {#if row.missing}
                   <IconLinkOff size={18} class="shrink-0 text-warning" />
@@ -151,8 +152,8 @@
                 <button
                   class="w-9 h-9 shrink-0 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onclick={(e) => openMenu(e.currentTarget, row)}
-                  aria-label="Actions for {row.text}"
-                  title="Link actions"
+                  aria-label={t("pages.links-panel.actions", { text: row.text })}
+                  title={t("pages.links-panel.actions-title")}
                 >
                   <IconDots size={18} />
                 </button>
@@ -161,7 +162,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="px-2 pb-2 text-sm text-content-3">No links on this page.</p>
+        <p class="px-2 pb-2 text-sm text-content-3">{t("pages.links-panel.no-links")}</p>
       {/if}
     </section>
   </div>

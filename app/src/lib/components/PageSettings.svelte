@@ -2,6 +2,8 @@
   import BackgroundPatterns from "#lib/editor/BackgroundPatterns.svelte";
   import {
     detectFormat,
+    formatHint,
+    formatLabel,
     formatSize,
     isEndless,
     isFreeInfinite,
@@ -35,6 +37,8 @@
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { collabManager } from "#lib/collab/collabManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
+  import type { MessageKey } from "#lib/i18n/en.ts";
 
   /*
    * Page setup. Every control applies to the page immediately (and is one
@@ -71,23 +75,24 @@
   const action =
     "h-11 w-11 shrink-0 grid place-items-center rounded-xl border-2 transition-all active:scale-95";
 
-  const PAPER_COLORS = [
-    { label: "White", bg: "#ffffff", line: "#d4d4d8" },
-    { label: "Cream", bg: "#fbf5e6", line: "#d9cfb6" },
-    { label: "Grey", bg: "#e9e9ec", line: "#c4c4cc" },
-    { label: "Dark", bg: "#1e1e2e", line: "#45475a" },
+  // Labels are keys, read with t() where shown, so a language change shows at once.
+  const PAPER_COLORS: { label: MessageKey; bg: string; line: string }[] = [
+    { label: "pages.page-settings.paper-color.white", bg: "#ffffff", line: "#d4d4d8" },
+    { label: "pages.page-settings.paper-color.cream", bg: "#fbf5e6", line: "#d9cfb6" },
+    { label: "pages.page-settings.paper-color.grey", bg: "#e9e9ec", line: "#c4c4cc" },
+    { label: "pages.page-settings.paper-color.dark", bg: "#1e1e2e", line: "#45475a" },
   ];
 
-  const PATTERNS: { id: BackgroundPattern | null; label: string }[] = [
-    { id: null, label: "Blank" },
-    { id: "Lines", label: "Ruled" },
-    { id: "Squares", label: "Grid" },
-    { id: "Dots", label: "Dots" },
-    { id: "Margin", label: "Margin" },
-    { id: "Cornell", label: "Cornell" },
-    { id: "Isometric", label: "Isometric" },
-    { id: "Staff", label: "Staff" },
-    { id: "Weekly", label: "Weekly" },
+  const PATTERNS: { id: BackgroundPattern | null; label: MessageKey }[] = [
+    { id: null, label: "pages.page-settings.pattern.blank" },
+    { id: "Lines", label: "pages.page-settings.pattern.ruled" },
+    { id: "Squares", label: "pages.page-settings.pattern.grid" },
+    { id: "Dots", label: "pages.page-settings.pattern.dots" },
+    { id: "Margin", label: "pages.page-settings.pattern.margin" },
+    { id: "Cornell", label: "pages.page-settings.pattern.cornell" },
+    { id: "Isometric", label: "pages.page-settings.pattern.isometric" },
+    { id: "Staff", label: "pages.page-settings.pattern.staff" },
+    { id: "Weekly", label: "pages.page-settings.pattern.weekly" },
   ];
 
   /** Line spacing while its slider is being dragged; applied on release. */
@@ -127,7 +132,7 @@
         pattern_color: page.pattern_color,
         background_color: page.background_color,
       },
-      "Apply page setup to all pages",
+      t("pages.history.apply-page-setup-all"),
     );
   }
 
@@ -177,12 +182,16 @@
 
   function setDate(next: number | null) {
     if (!page || next === (page.created_at ?? null)) return;
-    contentManager.setPageProps(pageIndex, { created_at: next }, next === null ? "Clear page date" : "Change page date");
+    contentManager.setPageProps(
+      pageIndex,
+      { created_at: next },
+      next === null ? t("pages.history.clear-page-date") : t("pages.history.change-page-date"),
+    );
   }
 </script>
 
 {#if page}
-  <Overlay {visible} closeCb={() => overlayManager.close()} title="Page setup" minHeight>
+  <Overlay {visible} closeCb={() => overlayManager.close()} title={t("pages.page-settings.title")} minHeight>
     <!-- inert: the controls here are custom (Slider, ColorInput), so only the
          inert attribute keeps every one of them from changing the page. -->
     <div class={["flex flex-col gap-4 transition-opacity", !editable && "opacity-45"]} inert={!editable}>
@@ -190,10 +199,10 @@
       <div class="flex-1">
         <Input
           id="page-name"
-          placeholder="Page {pageIndex + 1}"
+          placeholder={t("pages.page-settings.name-placeholder", { n: pageIndex + 1 })}
           bind:value={pageName}
           onBlur={() => {
-            const name = pageName.trim() || `Page ${pageIndex + 1}`;
+            const name = pageName.trim() || t("pages.default.page-name", { n: pageIndex + 1 });
             if (name !== page.name) set({ name });
           }}
         />
@@ -205,8 +214,8 @@
             ? contentManager.duplicatePages([pageIndex])
             : contentManager.duplicatePage(pageIndex)
         }
-        title="Duplicate page"
-        aria-label="Duplicate page"
+        title={t("pages.page-settings.duplicate")}
+        aria-label={t("pages.page-settings.duplicate")}
       >
         <IconCopy />
       </button>
@@ -216,8 +225,8 @@
           contentManager.deletePage(pageIndex);
           overlayManager.close();
         }}
-        title="Delete page (undo with Ctrl+Z)"
-        aria-label="Delete page"
+        title={t("pages.page-settings.delete")}
+        aria-label={t("pages.page-settings.delete-aria")}
       >
         <IconTrash />
       </button>
@@ -226,7 +235,7 @@
     <DatePicker value={page.created_at} onChange={setDate} />
 
     <section class="flex flex-col gap-2">
-      <h2 class="font-semibold text-content-2">Size</h2>
+      <h2 class="font-semibold text-content-2">{t("pages.page-settings.size")}</h2>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
         {#each PAGE_FORMATS as f (f.id)}
           {@const active = detected?.format.id === f.id}
@@ -249,50 +258,46 @@
                 <IconInfinity />
               {/if}
             </div>
-            <span class="font-semibold">{f.label}</span>
-            <span class="text-xs opacity-70">{f.hint}</span>
+            <span class="font-semibold">{formatLabel(f)}</span>
+            <span class="text-xs opacity-70">{formatHint(f)}</span>
           </button>
         {/each}
       </div>
       {#if !detected}
         <p class="text-sm text-content-3">
-          Custom size: {Math.round(page.width)} × {Math.round(page.height)}
+          {t("pages.page-settings.custom-size", { width: Math.round(page.width), height: Math.round(page.height) })}
         </p>
       {/if}
       {#if detected?.format.size && detected.format.id !== "square"}
         <div class="flex flex-row gap-2">
-          {#each [["portrait", "Portrait", IconRectangleVertical], ["landscape", "Landscape", IconRectangle]] as const as [o, label, Icon] (o)}
+          {#each [["portrait", "pages.page-settings.orientation.portrait", IconRectangleVertical], ["landscape", "pages.page-settings.orientation.landscape", IconRectangle]] as const as [o, label, Icon] (o)}
             <button
               class={[chip(orientation === o), "flex-1 flex-row gap-2 h-12"]}
               onclick={() => chooseOrientation(o)}
               aria-pressed={orientation === o}
             >
               <Icon />
-              {label}
+              {t(label)}
             </button>
           {/each}
         </div>
       {/if}
       {#if isEndless(page)}
         <p class="text-sm text-content-3">
-          Fixed width that grows downward as you write (OneNote style). Use Export
-          regions to split a long page into sheets when exporting.
+          {t("pages.page-settings.endless")}
         </p>
       {:else if isFreeInfinite(page)}
         <p class="text-sm text-content-3">
-          The page grows in every direction. Use the fit button (bottom left)
-          to find your way back to your notes.
+          {t("pages.page-settings.infinite")}
         </p>
       {/if}
     </section>
 
     {#if !isInfinite(page)}
       <section class="flex flex-col gap-2">
-        <h2 class="font-semibold text-content-2">Scale page and content</h2>
+        <h2 class="font-semibold text-content-2">{t("pages.page-settings.scale-heading")}</h2>
         <p class="text-sm text-content-3">
-          Makes the page and everything on it larger or smaller together, e.g. a scan that was
-          imported far too large, so that normal pen widths fit it. Changing the size above
-          instead keeps the content where it is.
+          {t("pages.page-settings.scale-note")}
         </p>
         <div class="flex flex-row flex-wrap items-center gap-2">
           {#each SCALE_TO as f (f.id)}
@@ -300,9 +305,9 @@
             <button
               class={[chip(scalePercent === Math.round(k * 1000) / 10), "h-11 px-3"]}
               onclick={() => chooseScale(k)}
-              title="Scale so the page is as wide as {f.label}"
+              title={t("pages.page-settings.scale-to-title", { format: formatLabel(f) })}
             >
-              {f.label} width
+              {t("pages.page-settings.scale-to", { format: formatLabel(f) })}
             </button>
           {/each}
           <label class="flex flex-row items-center gap-1">
@@ -313,7 +318,7 @@
               step="0.1"
               bind:value={scalePercent}
               class="w-24 h-11 px-3 rounded-xl bg-base-2 border-2 border-content-1/10 focus:outline-none focus:border-primary tabular-nums"
-              aria-label="Scale in percent"
+              aria-label={t("pages.page-settings.scale-percent")}
             />
             <span class="text-content-2">%</span>
           </label>
@@ -327,14 +332,14 @@
             {#if alike.length > 1}
               <label class="flex flex-row items-center gap-2 text-sm text-content-2">
                 <input type="checkbox" bind:checked={scaleAllAlike} class="w-4 h-4 accent-primary" />
-                All {alike.length} pages of this size
+                {t("pages.page-settings.scale-all-alike", { n: alike.length })}
               </label>
             {/if}
             <button
               class="ml-auto h-11 px-4 rounded-xl border-2 border-primary text-primary font-semibold hover:bg-primary hover:text-base-1 active:scale-95 transition-all"
               onclick={applyScale}
             >
-              Scale
+              {t("pages.page-settings.scale-button")}
             </button>
           </div>
         {/if}
@@ -344,7 +349,7 @@
     {#if page.background_asset && page.width > 0 && page.height > 0}
       {@const bgAsset = page.background_asset}
       <section class="flex flex-col gap-2">
-        <h2 class="font-semibold text-content-2">PDF background</h2>
+        <h2 class="font-semibold text-content-2">{t("pages.page-settings.pdf-heading")}</h2>
         <div class="flex flex-row flex-wrap gap-2">
           <button
             class="{chip(false)} flex-row gap-2 h-11 px-4"
@@ -352,7 +357,7 @@
               const src = contentManager.assets(bgAsset);
               if (!src) return;
               cropDialog.open({
-                title: "Crop PDF page",
+                title: t("pages.page-settings.crop-pdf-title"),
                 src,
                 initial: page.background_crop ?? null,
                 onApply: (next) => {
@@ -362,7 +367,7 @@
               });
             }}
           >
-            <IconCrop size={18} /> Crop PDF page…
+            <IconCrop size={18} /> {t("pages.page-settings.crop-pdf")}
           </button>
           {#if page.background_crop}
             <button
@@ -372,7 +377,7 @@
                 if (pageIndex === contentManager.currentPage) canvasManager.fitPage();
               }}
             >
-              <IconRotate size={18} /> Reset crop
+              <IconRotate size={18} /> {t("pages.page-settings.reset-crop")}
             </button>
           {/if}
         </div>
@@ -380,7 +385,7 @@
     {/if}
 
     <section class="flex flex-col gap-2">
-      <h2 class="font-semibold text-content-2">Paper</h2>
+      <h2 class="font-semibold text-content-2">{t("pages.page-settings.paper")}</h2>
       <div class="grid grid-cols-3 gap-2">
         {#each PATTERNS as p (p.label)}
           {@const active = page.pattern === p.id}
@@ -399,7 +404,7 @@
                 </div>
               {/if}
             </div>
-            <span class="text-sm">{p.label}</span>
+            <span class="text-sm">{t(p.label)}</span>
           </button>
         {/each}
       </div>
@@ -413,7 +418,7 @@
             aria-pressed={active}
           >
             <span class="w-5 h-5 rounded-full border border-content-1/30" style="background-color: {c.bg};"></span>
-            {c.label}
+            {t(c.label)}
           </button>
         {/each}
       </div>
@@ -421,13 +426,13 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <ColorInput
           id="bg-color"
-          description="Paper colour"
+          description={t("pages.page-settings.paper-colour")}
           value={page.background_color}
           onChange={(v) => set({ background_color: v })}
         />
         <ColorInput
           id="pattern-color"
-          description="Line colour"
+          description={t("pages.page-settings.line-colour")}
           value={page.pattern_color}
           onChange={(v) => set({ pattern_color: v })}
         />
@@ -436,12 +441,12 @@
       {#if page.pattern && spacing}
         <div class="flex flex-col gap-1">
           <span class="flex flex-row justify-between text-sm text-content-2">
-            <span>Line spacing</span>
+            <span>{t("pages.page-settings.line-spacing")}</span>
             <span class="tabular-nums">{scaleDraft ?? page.pattern_scale}</span>
           </span>
           <!-- Shown while dragging, applied (one undo step) on release. -->
           <Slider
-            label="Line spacing"
+            label={t("pages.page-settings.line-spacing")}
             min={spacing.min}
             max={spacing.max}
             step={spacing.step}
@@ -462,7 +467,7 @@
         onclick={applyToAll}
       >
         <IconStack2 />
-        Apply size and paper to all {contentManager.pages.length} pages
+        {t("pages.page-settings.apply-all", { n: contentManager.pages.length })}
       </button>
     {/if}
     </div>

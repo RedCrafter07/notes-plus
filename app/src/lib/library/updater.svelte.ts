@@ -1,4 +1,5 @@
 import { commands, updater as platformUpdater, type PlatformUpdate } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { saveTab } from "#lib/editor/handleSave.svelte.ts";
 import { textEditor } from "#lib/editor/state/textEditor.svelte.ts";
 import { mathEditor } from "#lib/editor/state/mathEditor.svelte.ts";
@@ -61,8 +62,8 @@ class Updater {
       if (update && !manual)
         popupManager.add({
           type: "info",
-          title: "Update available",
-          message: `RedNotes Plus ${update.version} is ready to install from Settings > About.`,
+          title: t("settings.updater.available.title"),
+          message: t("settings.updater.available.message", { version: update.version }),
         });
     } catch (e) {
       // Offline or the server unreachable: quiet on start, shown on request.
@@ -79,8 +80,8 @@ class Updater {
     if (!(await saveEverything())) {
       popupManager.add({
         type: "warning",
-        title: "Update not installed",
-        message: "Some notes could not be saved. Save or close them, then try again.",
+        title: t("settings.updater.not-installed.title"),
+        message: t("settings.updater.not-installed.message"),
       });
       return;
     }

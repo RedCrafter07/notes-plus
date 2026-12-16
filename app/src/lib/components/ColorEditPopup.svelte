@@ -2,6 +2,7 @@
   import { IconTrash, IconX } from "@tabler/icons-svelte";
   import { fade, scale } from "svelte/transition";
   import { quintOut } from "svelte/easing";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import ColorPicker from "./ColorPicker.svelte";
 
   let {
@@ -39,12 +40,12 @@
     transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
   >
     <div class="flex flex-row items-center">
-      <h2 class="font-display text-lg font-medium">Edit color</h2>
+      <h2 class="font-display text-lg font-medium">{t("common.color-edit.title")}</h2>
       <button
         class="ml-auto text-content-1 opacity-50 transition-all hover:text-destructive hover:opacity-100 active:scale-90"
         onclick={onClose}
-        title="Close"
-        aria-label="Close"
+        title={t("common.close")}
+        aria-label={t("common.close")}
       >
         <IconX />
       </button>
@@ -58,7 +59,7 @@
         onclick={onDelete}
       >
         <IconTrash size={20} />
-        <span>Remove color</span>
+        <span>{t("common.color-edit.remove")}</span>
       </button>
     {/if}
   </div>

@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Block, MathBlock, Point } from "#lib/tauri/bindings.ts";
@@ -227,7 +228,7 @@ class MathEditor {
   }
 
   #apply(d: MathDraft, next: Block | undefined) {
-    tabManager.transact(d.original ? "Edit formula" : "Add formula", () => {
+    tabManager.transact(d.original ? t("common.history.edit-formula") : t("common.history.add-formula"), () => {
       const layer = contentManager.layers.find((l) => l.id === d.layerId);
       if (!layer) return;
 

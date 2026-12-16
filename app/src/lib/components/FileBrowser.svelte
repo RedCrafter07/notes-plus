@@ -38,6 +38,7 @@
   import { draggable, libraryDrag, type DragItem, type ReorderContext } from "#lib/library/dragDrop.svelte.ts";
   import { newNote } from "#lib/util/notes.svelte.ts";
   import type { File } from "#lib/tauri/bindings.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Notebooks by folder. The breadcrumb shows where you are and every part of
@@ -198,7 +199,7 @@
           prefs.sort = k;
         },
       })),
-      "Sort by",
+      t("library.browser.sort"),
     );
   }
 
@@ -271,8 +272,8 @@
     </button>
     <button
       class="w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 touch-none cursor-grab shrink-0"
-      aria-label="Drag {file.title}"
-      title="Drag to move or reorder"
+      aria-label={t("library.drag.notebook", { title: file.title })}
+      title={t("library.drag.hint")}
       use:draggable={{ item: () => dragItemFor(file), grip: true, reorder: reorderCtx, onDrop: afterDrop }}
     >
       <IconGripHorizontal size={18} />
@@ -283,7 +284,7 @@
 <div class="flex flex-row gap-3 min-w-0">
   {#if prefs.tree && tree.length > 0}
     <!-- The folder tree: any notebook can be dropped on any folder from here. -->
-    <nav class="hidden lg:flex flex-col gap-0.5 w-56 shrink-0 p-1.5 rounded-xl bg-base-3 self-start max-h-[70vh] overflow-y-auto" aria-label="Folder tree">
+    <nav class="hidden lg:flex flex-col gap-0.5 w-56 shrink-0 p-1.5 rounded-xl bg-base-3 self-start max-h-[70vh] overflow-y-auto" aria-label={t("library.browser.tree")}>
       <button
         class={[
           "h-9 px-2 flex flex-row items-center gap-2 rounded-lg text-left transition-all",
@@ -293,7 +294,7 @@
         data-drop-folder=""
         onclick={() => fs.goToRoot()}
       >
-        <IconHome size={16} class="shrink-0" /> All notebooks
+        <IconHome size={16} class="shrink-0" /> {t("library.browser.all")}
       </button>
       {#each tree as t (t.path)}
         {@const here = fs.path === t.path}
@@ -316,14 +317,14 @@
   {/if}
 
   <div class="flex-1 min-w-0 flex flex-col gap-3">
-    <nav class="flex flex-row items-center gap-1 min-w-0" aria-label="Folder">
+    <nav class="flex flex-row items-center gap-1 min-w-0" aria-label={t("library.browser.folder-nav")}>
       <button
         class={[tool, "w-11 disabled:opacity-30 disabled:pointer-events-none", dropping(parentFolder(fs.path))]}
         onclick={() => fs.goBack()}
         disabled={fs.isRoot}
         data-drop-folder={fs.isRoot ? undefined : parentFolder(fs.path)}
-        aria-label="Up one folder"
-        title="Up one folder"
+        aria-label={t("library.browser.up")}
+        title={t("library.browser.up")}
       >
         <IconArrowUp />
       </button>
@@ -338,7 +339,7 @@
           onclick={() => fs.goToRoot()}
           aria-current={crumbs.length === 0 ? "location" : undefined}
         >
-          <IconHome size={18} /> All notebooks
+          <IconHome size={18} /> {t("library.browser.all")}
         </button>
         {#each crumbs as part, i (i)}
           {@const last = i === crumbs.length - 1}
@@ -361,9 +362,9 @@
       <button
         class={[tool, "px-3 gap-1.5 text-content-2"]}
         onclick={() => newNote(fs.path || null)}
-        title={fs.path ? `New notebook in ${fs.path}` : "New notebook"}
+        title={fs.path ? t("library.browser.new-in", { path: fs.path }) : t("library.browser.new")}
       >
-        <IconPlus size={18} /> <span class="hidden sm:inline">New here</span>
+        <IconPlus size={18} /> <span class="hidden sm:inline">{t("library.browser.new-here")}</span>
       </button>
       {#if visibleFiles.length > 0}
         <button
@@ -373,20 +374,20 @@
             else selecting = true;
           }}
           aria-pressed={selecting}
-          aria-label="Select notebooks"
-          title={selecting ? "Stop selecting" : "Select several notebooks to move or reorder"}
+          aria-label={t("library.browser.select")}
+          title={selecting ? t("library.browser.select-stop") : t("library.browser.select-start")}
         >
           <IconSquareCheck size={20} />
         </button>
       {/if}
-      <button class={[tool, "w-11", prefs.sort === "custom" && "text-primary"]} onclick={sortMenu} aria-label="Sort by" title="Sort: {SORT_LABELS[prefs.sort]}">
+      <button class={[tool, "w-11", prefs.sort === "custom" && "text-primary"]} onclick={sortMenu} aria-label={t("library.browser.sort")} title={t("library.browser.sort-title", { label: SORT_LABELS[prefs.sort] })}>
         <IconSortDescending size={20} />
       </button>
       <button
         class={[tool, "w-11"]}
         onclick={() => (prefs.view = prefs.view === "grid" ? "list" : "grid")}
-        aria-label={prefs.view === "grid" ? "Show as list" : "Show as grid"}
-        title={prefs.view === "grid" ? "Show as list" : "Show as grid"}
+        aria-label={prefs.view === "grid" ? t("library.browser.view-list") : t("library.browser.view-grid")}
+        title={prefs.view === "grid" ? t("library.browser.view-list") : t("library.browser.view-grid")}
       >
         {#if prefs.view === "grid"}<IconLayoutList size={20} />{:else}<IconLayoutGrid size={20} />{/if}
       </button>
@@ -395,8 +396,8 @@
           class={[tool, "w-11 hidden lg:flex", prefs.tree && "text-primary"]}
           onclick={() => (prefs.tree = !prefs.tree)}
           aria-pressed={prefs.tree}
-          aria-label="Folder tree"
-          title={prefs.tree ? "Hide the folder tree" : "Show the folder tree"}
+          aria-label={t("library.browser.tree")}
+          title={prefs.tree ? t("library.browser.tree-hide") : t("library.browser.tree-show")}
         >
           <IconLayoutSidebar size={20} />
         </button>
@@ -405,9 +406,9 @@
 
     {#if selecting}
       <div class="flex flex-row flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-base-3 text-sm">
-        <span class="font-semibold">{selectedFiles.length} selected</span>
+        <span class="font-semibold">{t("library.select.count", { n: selectedFiles.length })}</span>
         <span class="text-content-3 hidden md:inline">
-          Drag any selected notebook onto a folder to move them all{!tag && prefs.sort === "custom" ? ", or between cards to reorder" : ""}.
+          {t("library.select.hint")}{!tag && prefs.sort === "custom" ? t("library.select.hint-reorder") : ""}.
         </span>
         <div class="flex-1"></div>
         <button
@@ -417,7 +418,7 @@
             else selected = new Set(visibleFiles.map((f) => f.path));
           }}
         >
-          {selectedFiles.length === visibleFiles.length ? "Select none" : "Select all"}
+          {selectedFiles.length === visibleFiles.length ? t("library.select.none") : t("library.select.all")}
         </button>
         <button
           class="h-9 px-3 flex flex-row items-center gap-1.5 rounded-lg text-content-1 hover:bg-overlay/30 active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none"
@@ -427,23 +428,23 @@
             clearSelection(true);
           }}
         >
-          <IconFolderSymlink size={18} /> Move to…
+          <IconFolderSymlink size={18} /> {t("library.select.move")}
         </button>
         <button
           class="h-9 px-3 rounded-lg bg-primary/15 text-primary font-semibold hover:bg-primary/25 active:scale-95 transition-all"
           onclick={() => clearSelection(true)}
         >
-          Done
+          {t("library.select.done")}
         </button>
       </div>
     {:else if !tag && prefs.sort === "custom" && files.length > 1}
       <p class="text-xs text-content-3 px-1">
-        Custom order: drag notebooks between cards to reorder this folder, or onto a folder to move them.
+        {t("library.custom-order.hint")}
       </p>
     {/if}
 
     {#if tags.length}
-      <div class="flex flex-row flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag">
+      <div class="flex flex-row flex-wrap items-center gap-1.5" role="group" aria-label={t("library.browser.tag-filter")}>
         <IconTag size={18} class="text-content-3 mr-1" />
         {#each tags as t (t)}
           {@const on = tag?.toLowerCase() === t.toLowerCase()}
@@ -512,7 +513,7 @@
               </div>
               <span class="flex flex-col min-w-0 px-1">
                 <span class="font-semibold truncate">{folder.name}</span>
-                <span class="text-xs text-content-3">{n} notebook{n === 1 ? "" : "s"}</span>
+                <span class="text-xs text-content-3">{t("library.count.notebooks", { n })}</span>
               </span>
             </button>
             <button
@@ -520,8 +521,8 @@
                 "absolute w-8 h-8 grid place-items-center rounded-lg bg-base-1/80 text-content-3 hover:text-content-1 shadow-sm touch-none cursor-grab transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100",
                 prefs.view === "list" ? "right-2 top-1/2 -translate-y-1/2" : "top-3 left-1/2 -translate-x-1/2",
               ]}
-              aria-label="Drag folder {folder.name}"
-              title="Drag into another folder"
+              aria-label={t("library.drag.folder", { name: folder.name })}
+              title={t("library.drag.folder-hint")}
               use:draggable={{ item: () => ({ kind: "folder", path }), grip: true }}
             >
               <IconGripHorizontal size={16} />
@@ -548,7 +549,7 @@
       </div>
       {#if folders.length === 0 && files.length === 0}
         <p class="text-content-3 text-center py-6">
-          {fs.isRoot ? "No notebooks yet. Create one with New Notebook." : "This folder is empty."}
+          {fs.isRoot ? t("library.empty.root") : t("library.empty.folder")}
         </p>
       {/if}
     {/if}
@@ -581,13 +582,13 @@
     {:else}
       <IconNotebook size={18} class="text-primary shrink-0" />
       <span class="truncate">
-        {it.files.length === 1 ? it.files[0].title : `${it.files.length} notebooks`}
+        {it.files.length === 1 ? it.files[0].title : t("library.count.notebooks", { n: it.files.length })}
       </span>
     {/if}
     {#if libraryDrag.target !== undefined}
-      <span class="text-content-3 font-normal shrink-0">→ {libraryDrag.target || "All notebooks"}</span>
+      <span class="text-content-3 font-normal shrink-0">→ {libraryDrag.target || t("library.browser.all")}</span>
     {:else if libraryDrag.reorder}
-      <span class="text-content-3 font-normal shrink-0">Reorder</span>
+      <span class="text-content-3 font-normal shrink-0">{t("library.drag.reorder")}</span>
     {/if}
   </div>
 {/if}

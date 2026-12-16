@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import type { Point, TextAlign, TextRun } from "#lib/tauri/bindings.ts";
@@ -236,7 +237,7 @@ class TextEditor {
       return;
     }
 
-    tabManager.transact(d.original ? "Edit text" : "Add text", () => {
+    tabManager.transact(d.original ? t("common.history.edit-text") : t("common.history.add-text"), () => {
       const layer = contentManager.layers.find((l) => l.id === d.layerId);
       if (!layer) return;
 

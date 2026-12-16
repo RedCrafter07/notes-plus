@@ -3,6 +3,7 @@ import type { ImportedBlock, ImportedMedia, ImportedPage, ImportedTextRun } from
 import { makeContentLayer, makePatternLayer, makePdfLayer } from "../layers";
 import { shapePoints } from "../shapes";
 import { normalizeRuns } from "../text";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * Turns what an importer returned (`plugins/importTypes.ts`) into pages
@@ -131,7 +132,7 @@ export function toPage(
   asset: (m: ImportedMedia) => string,
   background?: { asset: string; text: string },
 ): Page {
-  const content = makeContentLayer("Layer 1");
+  const content = makeContentLayer(t("pages.default.layer-name", { n: 1 }));
   content.blocks = p.blocks.map((b) => toBlock(b, asset)).filter((b) => b !== null);
   return {
     ...template,

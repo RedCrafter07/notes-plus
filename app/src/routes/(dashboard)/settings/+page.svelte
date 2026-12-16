@@ -29,19 +29,21 @@
   import { matchesSetting, pickActiveCategory, type SectionMetric } from "#lib/library/settingsSearch.ts";
   import { capabilities, commands, shell } from "#lib/platform/index.ts";
   import { t } from "#lib/i18n/index.svelte.ts";
+  import { searchTerms } from "#lib/i18n/searchTerms.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
   import type { Language, NotebooksLocation, PageRailMode } from "#lib/tauri/bindings.ts";
 
-  const RETENTION_OPTIONS: { days: number; label: string }[] = [
-    { days: 7, label: "7 days" },
-    { days: 30, label: "30 days" },
-    { days: 90, label: "90 days" },
-    { days: 365, label: "1 year" },
-    { days: 0, label: "Forever" },
-  ];
+  // Labels are read at render, so they follow the language.
+  const RETENTION_OPTIONS = $derived<{ days: number; label: string }[]>([
+    { days: 7, label: t("settings.saving.retention.days", { n: 7 }) },
+    { days: 30, label: t("settings.saving.retention.days", { n: 30 }) },
+    { days: 90, label: t("settings.saving.retention.days", { n: 90 }) },
+    { days: 365, label: t("settings.saving.retention.year") },
+    { days: 0, label: t("settings.saving.retention.forever") },
+  ]);
 
   let query = $state("");
   let activeId = $state<SettingsCategoryId>("general");
@@ -60,12 +62,11 @@
     { id: "en", label: t("settings.language.en") },
     { id: "de", label: t("settings.language.de") },
   ]);
+  // Search matches the English and the current-language text (`searchTerms`).
   const showLanguage = $derived(
     matchesSetting(
       query,
-      "General",
-      "Language",
-      t("settings.language.label"),
+      ...searchTerms("settings.category.general", "settings.language.label"),
       ...languageOptions.map((o) => o.label),
     ),
   );
@@ -75,33 +76,33 @@
   const showTransformAnywhere = $derived(
     matchesSetting(
       query,
-      "Editing",
-      "Move selections from anywhere",
-      "With something selected, drag anywhere on the page to move it, and use two fingers to scale and rotate it instead of the view. A tap outside the selection still deselects. Text and images stay upright when rotated.",
+      ...searchTerms(
+        "settings.category.editing",
+        "settings.editing.transform-anywhere.label",
+        "settings.editing.transform-anywhere.description",
+      ),
     ),
   );
   const showShapeSnap = $derived(
     matchesSetting(
       query,
-      "Editing",
-      "Hold to draw shapes",
-      "Draw a line, rectangle, triangle, circle or ellipse and keep the pen still at the end: it turns into a clean shape. A line's end then follows the pen until you lift it. Small strokes, like handwriting, never change.",
+      ...searchTerms("settings.category.editing", "settings.editing.shape-snap.label", "settings.editing.shape-snap.description"),
     ),
   );
   const showRulerGrid = $derived(
     matchesSetting(
       query,
-      "Editing",
-      "Ruler follows the grid",
-      "On grid and dot paper, the ruler counts grid boxes instead of centimetres and snaps onto the grid lines when level or upright, so lines drawn along it lie on the grid. On other paper it measures in centimetres.",
+      ...searchTerms("settings.category.editing", "settings.editing.ruler-grid.label", "settings.editing.ruler-grid.description"),
     ),
   );
   const showAttachmentsLayer = $derived(
     matchesSetting(
       query,
-      "Editing",
-      "Put attachments on their own layer",
-      "Inserted images and PDF pages placed onto a page go onto a dedicated \"Attachments\" layer below the Background pattern layer instead of the active layer, so ruling can sit above them and ink stays separate.",
+      ...searchTerms(
+        "settings.category.editing",
+        "settings.editing.attachments-layer.label",
+        "settings.editing.attachments-layer.description",
+      ),
     ),
   );
   const editingHasMatch = $derived(
@@ -112,38 +113,35 @@
   const showLastPage = $derived(
     matchesSetting(
       query,
-      "Pages",
-      "New pages copy the current page",
-      "A new page gets the size, paper and colour of the page you are on. Turn this off to always start from a blank A4 page.",
+      ...searchTerms(
+        "settings.category.pages",
+        "settings.pages.last-page.label",
+        "settings.pages.last-page.description",
+      ),
     ),
   );
   const showPageDates = $derived(
     matchesSetting(
       query,
-      "Pages",
-      "Show the date on pages",
-      "Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports, thumbnails and the presenter view. You can edit or set any page's date in Page setup.",
+      ...searchTerms("settings.category.pages", "settings.pages.dates.label", "settings.pages.dates.description"),
     ),
   );
   const showDarkPages = $derived(
     matchesSetting(
       query,
-      "Pages",
-      "Dark pages",
-      "Shows light pages dark while you work, e.g. in a dim lecture hall: white paper turns dark grey, imported PDF pages are inverted, and dark ink is shown light. Your notes keep their colours: exports, thumbnails and the presenter view are unchanged. Ink that is hard to read on dark paper is always shown lighter.",
+      ...searchTerms("settings.category.pages", "settings.pages.dark.label", "settings.pages.dark.description"),
     ),
   );
-  const PAGE_RAIL_OPTIONS: { id: PageRailMode; label: string; hint: string }[] = [
-    { id: "off", label: "Off", hint: "No page bar. Change pages with the page counter, the page overview or by scrolling." },
-    { id: "left_hand", label: "Left hand", hint: "On the right edge. Moves to the left when the toolbar is docked on the right." },
-    { id: "right_hand", label: "Right hand", hint: "On the left edge. Moves to the right when the toolbar is docked on the left." },
-  ];
+  const PAGE_RAIL_OPTIONS = $derived<{ id: PageRailMode; label: string; hint: string }[]>([
+    { id: "off", label: t("settings.pages.rail.off"), hint: t("settings.pages.rail.off.hint") },
+    { id: "left_hand", label: t("settings.pages.rail.left"), hint: t("settings.pages.rail.left.hint") },
+    { id: "right_hand", label: t("settings.pages.rail.right"), hint: t("settings.pages.rail.right.hint") },
+  ]);
   const showPageRail = $derived(
     matchesSetting(
       query,
-      "Pages",
-      "Page switcher bar",
-      "A bar along one side of the editor with a tick for each page: hover, drag or tap it to change page. Pick the hand you write with, so the bar sits on the edge that hand does not rest on. Off by default.",
+      ...searchTerms("settings.category.pages", "settings.pages.rail.label", "settings.pages.rail.description"),
+      "Off by default.",
       ...PAGE_RAIL_OPTIONS.flatMap((o) => [o.label, o.hint]),
     ),
   );
@@ -153,26 +151,31 @@
   const showAutosave = $derived(
     matchesSetting(
       query,
-      "Saving",
-      "Save automatically",
-      "autosave Saves open notes a moment after you stop writing. New notes are saved into your notebooks folder. Turn this off to save only with Ctrl+S or the save button on the tab.",
+      ...searchTerms("settings.category.saving", "settings.saving.autosave.label", "settings.saving.autosave.description"),
+      "autosave",
     ),
   );
   const showPromptExternal = $derived(
     matchesSetting(
       query,
-      "Saving",
-      "Offer to save external notebooks to the library",
-      "When you open a .rnpf file from outside your library (e.g. Downloads, drag and drop, or Open with), open the “Save to library…” dialog right away. Off: show a banner in the editor instead.",
+      ...searchTerms(
+        "settings.category.saving",
+        "settings.saving.prompt-external.label",
+        "settings.saving.prompt-external.description",
+      ),
     ),
   );
   const showVersionHistory = $derived(
     capabilities.versionHistory &&
       matchesSetting(
         query,
-        "Saving",
-        "Keep earlier versions",
-        "Saves periodic backups of a note before overwriting it, so you can restore an earlier copy from Version history. Keep versions for retention days forever",
+        ...searchTerms(
+          "settings.category.saving",
+          "settings.saving.versions.label",
+          "settings.saving.versions.description",
+          "settings.saving.retention.label",
+        ),
+        "retention days forever",
       ),
   );
   let notebooksLocation = $state<NotebooksLocation | null>(null);
@@ -189,7 +192,7 @@
       if (!next) return;
       notebooksLocation = next;
       await loadNotebooks();
-      popupManager.add({ type: "success", message: `Notebooks folder set to ${next.label}.` });
+      popupManager.add({ type: "success", message: t("settings.saving.folder.set", { label: next.label }) });
     } finally {
       changingFolder = false;
     }
@@ -202,7 +205,7 @@
       if (!next) return;
       notebooksLocation = next;
       await loadNotebooks();
-      popupManager.add({ type: "success", message: `Connected to ${next.label}.` });
+      popupManager.add({ type: "success", message: t("settings.saving.folder.connected", { label: next.label }) });
     } finally {
       changingFolder = false;
     }
@@ -218,8 +221,8 @@
         popupManager.add({
           type: "success",
           message: capabilities.revealInFolder
-            ? "Switched back to the default notebooks folder."
-            : "Switched back to browser storage.",
+            ? t("settings.saving.folder.reset-done")
+            : t("settings.saving.folder.reset-web"),
         });
       }
     } finally {
@@ -232,16 +235,19 @@
     try {
       await shell.revealItemInDir(notebooksLocation.label);
     } catch (e) {
-      popupManager.add({ type: "destructive", message: `Could not open the folder: ${e}` });
+      popupManager.add({ type: "destructive", message: t("settings.saving.folder.open-failed", { error: String(e) }) });
     }
   }
 
   const showNotebooksFolder = $derived(
     matchesSetting(
       query,
-      "Saving",
-      "Notebooks folder",
-      "Where your library notebooks are stored. Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files.",
+      ...searchTerms(
+        "settings.category.saving",
+        "settings.saving.folder.label",
+        "settings.saving.folder.description",
+        "settings.saving.folder.description-web",
+      ),
     ),
   );
   const savingHasMatch = $derived(
@@ -255,9 +261,11 @@
     capabilities.nativeTitleBar &&
       matchesSetting(
         query,
-        "Window",
-        "Use the system title bar",
-        "Show your operating system's title bar above the tabs instead of putting the window buttons into the tab bar. Useful with tiling window managers, or if moving and resizing the window misbehaves.",
+        ...searchTerms(
+          "settings.category.window",
+          "settings.window.system-title-bar.label",
+          "settings.window.system-title-bar.description",
+        ),
       ),
   );
 
@@ -266,9 +274,11 @@
     capabilities.presenter &&
       matchesSetting(
         query,
-        "Presenting",
-        "Full screen on a second display",
-        "Presenter mode (F5) fills your second display. Turn this off to open it as a maximized window there instead, e.g. to keep the taskbar. Without a second display it always opens as a window behind the editor.",
+        ...searchTerms(
+          "settings.category.presenting",
+          "settings.presenting.fullscreen.label",
+          "settings.presenting.fullscreen.description",
+        ),
       ),
   );
 
@@ -277,11 +287,13 @@
     capabilities.collab &&
       matchesSetting(
         query,
-        "Collaboration",
-        "Display name",
-        "Relay URL",
+        ...searchTerms(
+          "settings.category.collaboration",
+          "settings.collab.name.label",
+          "settings.collab.relay.label",
+          "settings.collab.relay.hint",
+        ),
         "iroh-relay",
-        "Leave empty to use n0's public relays. Enter a self-hosted iroh-relay URL for school or private networks.",
       ),
   );
 
@@ -388,15 +400,15 @@
 </script>
 
 <div bind:this={container} class="flex flex-row gap-6 items-start">
-  <nav class="flex flex-col gap-1 w-56 shrink-0 sticky top-0" aria-label="Settings categories">
-    <h2 class="text-2xl font-semibold px-3 pb-2">Settings</h2>
+  <nav class="flex flex-col gap-1 w-56 shrink-0 sticky top-0" aria-label={t("settings.nav.label")}>
+    <h2 class="text-2xl font-semibold px-3 pb-2">{t("settings.title")}</h2>
     <div class="flex flex-row items-center gap-2 px-3 h-10 mb-2 rounded-xl bg-base-2 border border-content-1/10 focus-within:border-primary/60 transition-colors">
       <IconSearch size={18} class="text-content-3 shrink-0" />
       <input
         type="text"
         bind:value={query}
-        placeholder="Search settings…"
-        aria-label="Search settings"
+        placeholder={t("settings.search.placeholder")}
+        aria-label={t("settings.search.label")}
         autocomplete="off"
         class="w-full min-w-0 bg-transparent text-sm focus:outline-none select-text"
         onkeydown={(e) => {
@@ -410,8 +422,8 @@
         <button
           type="button"
           class="text-content-3 hover:text-content-1 transition-colors"
-          title="Clear search"
-          aria-label="Clear search"
+          title={t("settings.search.clear")}
+          aria-label={t("settings.search.clear")}
           onclick={() => (query = "")}
         >
           <IconX size={16} />
@@ -444,7 +456,7 @@
     {#if generalHasMatch}
       <section id="general" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconLanguage /> General
+          <IconLanguage /> {t("settings.category.general")}
         </h3>
         <div class="flex gap-4 flex-col">
           {#if showLanguage}
@@ -469,14 +481,14 @@
     {#if editingHasMatch}
       <section id="editing" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconPointer /> Editing
+          <IconPointer /> {t("settings.category.editing")}
         </h3>
         <div class="flex gap-4 flex-col">
           {#if showTransformAnywhere}
             <Switch
               id="transform-anywhere"
-              label="Move selections from anywhere"
-              description="With something selected, drag anywhere on the page to move it, and use two fingers to scale and rotate it instead of the view. A tap outside the selection still deselects. Text and images stay upright when rotated."
+              label={t("settings.editing.transform-anywhere.label")}
+              description={t("settings.editing.transform-anywhere.description")}
               checked={settingsStore.store.transform_anywhere}
               onChange={(v) => updateSettings({ transform_anywhere: v })}
             />
@@ -484,8 +496,8 @@
           {#if showShapeSnap}
             <Switch
               id="shape-snap"
-              label="Hold to draw shapes"
-              description="Draw a line, rectangle, triangle, circle or ellipse and keep the pen still at the end: it turns into a clean shape. A line's end then follows the pen until you lift it. Small strokes, like handwriting, never change."
+              label={t("settings.editing.shape-snap.label")}
+              description={t("settings.editing.shape-snap.description")}
               checked={settingsStore.store.shape_snap}
               onChange={(v) => updateSettings({ shape_snap: v })}
             />
@@ -493,8 +505,8 @@
           {#if showRulerGrid}
             <Switch
               id="ruler-grid"
-              label="Ruler follows the grid"
-              description="On grid and dot paper, the ruler counts grid boxes instead of centimetres and snaps onto the grid lines when level or upright, so lines drawn along it lie on the grid. On other paper it measures in centimetres."
+              label={t("settings.editing.ruler-grid.label")}
+              description={t("settings.editing.ruler-grid.description")}
               checked={settingsStore.store.ruler_grid}
               onChange={(v) => updateSettings({ ruler_grid: v })}
             />
@@ -502,8 +514,8 @@
           {#if showAttachmentsLayer}
             <Switch
               id="attachments-own-layer"
-              label="Put attachments on their own layer"
-              description="Inserted images and PDF pages placed onto a page go onto a dedicated &quot;Attachments&quot; layer below the Background pattern layer instead of the active layer, so ruling can sit above them and ink stays separate."
+              label={t("settings.editing.attachments-layer.label")}
+              description={t("settings.editing.attachments-layer.description")}
               checked={settingsStore.store.attachments_own_layer}
               onChange={(v) => updateSettings({ attachments_own_layer: v })}
             />
@@ -515,14 +527,14 @@
     {#if pagesHasMatch}
       <section id="pages" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconFileText /> Pages
+          <IconFileText /> {t("settings.category.pages")}
         </h3>
         <div class="flex gap-4 flex-col">
           {#if showLastPage}
             <Switch
               id="use-last-page-settings"
-              label="New pages copy the current page"
-              description="A new page gets the size, paper and colour of the page you are on. Turn this off to always start from a blank A4 page."
+              label={t("settings.pages.last-page.label")}
+              description={t("settings.pages.last-page.description")}
               checked={settingsStore.store.use_last_page_settings}
               onChange={(v) => updateSettings({ use_last_page_settings: v })}
             />
@@ -530,8 +542,8 @@
           {#if showPageDates}
             <Switch
               id="page-dates"
-              label="Show the date on pages"
-              description="Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports, thumbnails and the presenter view. You can edit or set any page's date in Page setup."
+              label={t("settings.pages.dates.label")}
+              description={t("settings.pages.dates.description")}
               checked={settingsStore.store.page_dates}
               onChange={(v) => updateSettings({ page_dates: v })}
             />
@@ -539,8 +551,8 @@
           {#if showDarkPages}
             <Switch
               id="dark-pages"
-              label="Dark pages"
-              description="Shows light pages dark while you work, e.g. in a dim lecture hall: white paper turns dark grey, imported PDF pages are inverted, and dark ink is shown light. Your notes keep their colours: exports, thumbnails and the presenter view are unchanged. Ink that is hard to read on dark paper is always shown lighter."
+              label={t("settings.pages.dark.label")}
+              description={t("settings.pages.dark.description")}
               checked={settingsStore.store.dark_pages}
               onChange={(v) => updateSettings({ dark_pages: v })}
             />
@@ -548,13 +560,12 @@
           {#if showPageRail}
             <div class="flex flex-col gap-2">
               <div class="flex flex-col">
-                <span class="font-semibold">Page switcher bar</span>
+                <span class="font-semibold">{t("settings.pages.rail.label")}</span>
                 <span class="text-sm text-content-2">
-                  A bar along one side of the editor with a tick for each page: hover, drag or tap it to change page.
-                  Pick the hand you write with, so the bar sits on the edge that hand does not rest on.
+                  {t("settings.pages.rail.description")}
                 </span>
               </div>
-              <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label="Page switcher bar">
+              <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label={t("settings.pages.rail.aria")}>
                 {#each PAGE_RAIL_OPTIONS as opt (opt.id)}
                   {@const active = settingsStore.store.page_rail === opt.id}
                   <button
@@ -583,14 +594,14 @@
     {#if savingHasMatch}
       <section id="saving" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconDeviceFloppy /> Saving
+          <IconDeviceFloppy /> {t("settings.category.saving")}
         </h3>
         <div class="flex gap-4 flex-col">
           {#if showAutosave}
             <Switch
               id="autosave"
-              label="Save automatically"
-              description="Saves open notes a moment after you stop writing. New notes are saved into your notebooks folder. Turn this off to save only with Ctrl+S or the save button on the tab."
+              label={t("settings.saving.autosave.label")}
+              description={t("settings.saving.autosave.description")}
               checked={settingsStore.store.autosave}
               onChange={(v) => updateSettings({ autosave: v })}
             />
@@ -598,8 +609,8 @@
           {#if showPromptExternal}
             <Switch
               id="prompt-save-external"
-              label="Offer to save external notebooks to the library"
-              description="When you open a .rnpf file from outside your library (e.g. Downloads, drag and drop, or Open with), open the “Save to library…” dialog right away. Off: show a banner in the editor instead."
+              label={t("settings.saving.prompt-external.label")}
+              description={t("settings.saving.prompt-external.description")}
               checked={settingsStore.store.prompt_save_external}
               onChange={(v) => updateSettings({ prompt_save_external: v })}
             />
@@ -607,8 +618,8 @@
           {#if showVersionHistory}
             <Switch
               id="version-history"
-              label="Keep earlier versions"
-              description="Saves periodic backups of a note before overwriting it, so you can restore an earlier copy from Version history."
+              label={t("settings.saving.versions.label")}
+              description={t("settings.saving.versions.description")}
               checked={settingsStore.store.version_history}
               onChange={(v) => updateSettings({ version_history: v })}
             />
@@ -618,8 +629,8 @@
                 !settingsStore.store.version_history && "opacity-45 pointer-events-none",
               ]}
             >
-              <span class="text-sm font-semibold text-content-2">Keep versions for</span>
-              <div class="flex flex-row flex-wrap gap-2" role="radiogroup" aria-label="Keep versions for">
+              <span class="text-sm font-semibold text-content-2">{t("settings.saving.retention.label")}</span>
+              <div class="flex flex-row flex-wrap gap-2" role="radiogroup" aria-label={t("settings.saving.retention.label")}>
                 {#each RETENTION_OPTIONS as opt (opt.days)}
                   {@const active = settingsStore.store.version_history_days === opt.days}
                   <button
@@ -639,36 +650,36 @@
                 {/each}
               </div>
               <p class="text-xs text-content-3">
-                Thinned to hourly after an hour and daily after a day, within a per-note size budget.
+                {t("settings.saving.retention.hint")}
               </p>
             </div>
           {/if}
           {#if showNotebooksFolder && notebooksLocation}
             <div class="flex flex-col gap-2 pt-2 border-t border-content-1/10">
               <div class="flex flex-col gap-0.5">
-                <span class="font-semibold">Notebooks folder</span>
+                <span class="font-semibold">{t("settings.saving.folder.label")}</span>
                 <p class="text-sm text-content-2">
                   {capabilities.revealInFolder
-                    ? "Where your library notebooks are stored. Switching folders does not move or delete existing files."
-                    : "Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files."}
+                    ? t("settings.saving.folder.description")
+                    : t("settings.saving.folder.description-web")}
                 </p>
               </div>
               <div
                 class="px-3 py-2 rounded-xl bg-base-1 text-sm font-mono text-content-1 truncate select-text"
                 title={notebooksLocation.label}
               >
-                {notebooksLocation.label || "Default"}
+                {notebooksLocation.label || t("settings.saving.folder.default")}
               </div>
               {#if notebooksLocation.needs_permission}
                 <p class="flex flex-row gap-2 items-center text-sm text-content-2 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2">
                   <IconInfoCircle size={18} class="shrink-0 text-primary" />
-                  Your browser requires permission again after reloading to access this folder.
+                  {t("settings.saving.folder.needs-permission")}
                 </p>
               {:else if !notebooksLocation.supported}
                 <p class="text-xs text-content-3">
                   {typeof window !== "undefined" && !window.isSecureContext
-                    ? "Folder access requires HTTPS or localhost; notebooks are stored in browser storage."
-                    : "This browser does not support folder access; notebooks are stored in browser storage."}
+                    ? t("settings.saving.folder.insecure")
+                    : t("settings.saving.folder.unsupported")}
                 </p>
               {/if}
               <div class="flex flex-row flex-wrap gap-2">
@@ -679,7 +690,7 @@
                     class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                     onclick={grantFolderAccess}
                   >
-                    Grant access
+                    {t("settings.saving.folder.grant")}
                   </button>
                 {/if}
                 {#if notebooksLocation.supported}
@@ -694,7 +705,7 @@
                     ]}
                     onclick={chooseFolder}
                   >
-                    Choose folder…
+                    {t("settings.saving.folder.choose")}
                   </button>
                 {/if}
                 {#if notebooksLocation.is_custom}
@@ -704,7 +715,7 @@
                     class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                     onclick={resetFolder}
                   >
-                    Use default
+                    {t("settings.saving.folder.reset")}
                   </button>
                 {/if}
                 {#if capabilities.revealInFolder && notebooksLocation.label}
@@ -713,7 +724,7 @@
                     class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all cursor-pointer"
                     onclick={openNotebooksFolder}
                   >
-                    <IconFolderOpen size={18} /> Open folder
+                    <IconFolderOpen size={18} /> {t("settings.saving.folder.open")}
                   </button>
                 {/if}
               </div>
@@ -726,20 +737,20 @@
     {#if windowHasMatch}
       <section id="window" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconAppWindow /> Window
+          <IconAppWindow /> {t("settings.category.window")}
         </h3>
         <div class="flex gap-4 flex-col">
           <Switch
             id="system-title-bar"
-            label="Use the system title bar"
-            description="Show your operating system's title bar above the tabs instead of putting the window buttons into the tab bar. Useful with tiling window managers, or if moving and resizing the window misbehaves."
+            label={t("settings.window.system-title-bar.label")}
+            description={t("settings.window.system-title-bar.description")}
             checked={settingsStore.store.system_title_bar}
             onChange={(v) => updateSettings({ system_title_bar: v })}
           />
           {#if titleBar.needsRestart}
             <p class="flex flex-row gap-2 items-center text-sm text-content-2 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2">
               <IconInfoCircle size={18} class="shrink-0 text-primary" />
-              Restart RedNotes Plus to apply this. On Linux the title bar can only be chosen when the window opens.
+              {t("settings.window.restart")}
             </p>
           {/if}
         </div>
@@ -749,13 +760,13 @@
     {#if presentingHasMatch}
       <section id="presenting" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconPresentation /> Presenting
+          <IconPresentation /> {t("settings.category.presenting")}
         </h3>
         <div class="flex gap-4 flex-col">
           <Switch
             id="present-fullscreen"
-            label="Full screen on a second display"
-            description="Presenter mode (F5) fills your second display. Turn this off to open it as a maximized window there instead, e.g. to keep the taskbar. Without a second display it always opens as a window behind the editor."
+            label={t("settings.presenting.fullscreen.label")}
+            description={t("settings.presenting.fullscreen.description")}
             checked={settingsStore.store.present_fullscreen}
             onChange={(v) => updateSettings({ present_fullscreen: v })}
           />
@@ -766,25 +777,25 @@
     {#if collaborationHasMatch}
       <section id="collaboration" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
         <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-          <IconUsers /> Collaboration
+          <IconUsers /> {t("settings.category.collaboration")}
         </h3>
         <div class="flex gap-4 flex-col">
           <label class="flex flex-col gap-1.5">
-            <span class="text-sm font-semibold text-content-2">Display name</span>
+            <span class="text-sm font-semibold text-content-2">{t("settings.collab.name.label")}</span>
             <input
               type="text"
               value={settingsStore.store.collab_name}
-              placeholder="Guest"
+              placeholder={t("settings.collab.name.placeholder")}
               onchange={(e) => updateSettings({ collab_name: e.currentTarget.value.trim() })}
               class="h-11 px-3 rounded-xl bg-base-1 border-2 border-transparent focus:border-primary focus:outline-none text-sm"
             />
           </label>
           <label class="flex flex-col gap-1.5">
-            <span class="text-sm font-semibold text-content-2">Relay URL (optional)</span>
+            <span class="text-sm font-semibold text-content-2">{t("settings.collab.relay.label")}</span>
             <input
               type="url"
               value={settingsStore.store.collab_relay_url ?? ""}
-              placeholder="Default (n0 public relays)"
+              placeholder={t("settings.collab.relay.placeholder")}
               onchange={(e) => {
                 const v = e.currentTarget.value.trim();
                 if (!v) {
@@ -800,7 +811,7 @@
                 } catch {
                   popupManager.add({
                     type: "warning",
-                    message: "Enter a valid http:// or https:// relay URL.",
+                    message: t("settings.collab.relay.invalid"),
                   });
                   e.currentTarget.value = settingsStore.store.collab_relay_url ?? "";
                 }
@@ -808,7 +819,7 @@
               class="h-11 px-3 rounded-xl bg-base-1 border-2 border-transparent focus:border-primary focus:outline-none text-sm font-mono"
             />
             <span class="text-xs text-content-3">
-              Leave empty to use n0's public relays. Enter a self-hosted iroh-relay URL for school or private networks.
+              {t("settings.collab.relay.hint")}
             </span>
           </label>
         </div>
@@ -822,13 +833,13 @@
 
     {#if !anyMatch}
       <div class="flex flex-col items-start gap-3 p-6 rounded-xl bg-base-2 text-content-2">
-        <p>No settings match “{query.trim()}”.</p>
+        <p>{t("settings.search.none", { query: query.trim() })}</p>
         <button
           type="button"
           class="h-10 px-4 rounded-xl bg-base-3 text-content-1 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
           onclick={() => (query = "")}
         >
-          Clear search
+          {t("settings.search.clear")}
         </button>
       </div>
     {/if}

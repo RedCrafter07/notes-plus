@@ -12,6 +12,7 @@
     IconStar,
   } from "@tabler/icons-svelte";
   import { commandRegistry } from "#lib/commands/registry.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { groups } from "#lib/editor/sections.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
   import { openNotebook } from "#lib/library/actions.svelte.ts";
@@ -56,6 +57,33 @@
   /** Rows shown at most. */
   const LIMIT = 40;
 
+  /*
+   * `kind` stays an English id, because `pages()` matches on it; only the
+   * text shown at the end of a row is translated.
+   */
+  function kindLabel(kind: string): string {
+    switch (kind) {
+      case "Command":
+        return t("shell.quick-open.kind-command");
+      case "Bookmark":
+        return t("shell.quick-open.kind-bookmark");
+      case "Page":
+        return t("shell.quick-open.kind-page");
+      case "Section":
+        return t("shell.quick-open.kind-section");
+      case "Open tab":
+        return t("shell.quick-open.kind-tab");
+      case "Notebook":
+        return t("shell.quick-open.kind-notebook");
+      case "In notes":
+        return t("shell.quick-open.kind-in-notes");
+      case "Pinned":
+        return t("shell.quick-open.kind-pinned");
+      default:
+        return kind;
+    }
+  }
+
   let query = $state("");
   let selected = $state(0);
   let input = $state<HTMLInputElement>();
@@ -98,7 +126,7 @@
               key: `section-${g.section.id}`,
               kind: "Section",
               label: g.section.name,
-              detail: g.pages.length === 1 ? "1 page" : `${g.pages.length} pages`,
+              detail: t("shell.quick-open.section-pages", { n: g.pages.length }),
               icon: IconBookmark,
               run: () => (contentManager.currentPage = g.start),
             },
@@ -109,15 +137,15 @@
   }
 
   function tabs(): Item[] {
-    return tabManager.tabs.flatMap((t, i) =>
+    return tabManager.tabs.flatMap((tab, i) =>
       i === tabManager.activeTab
         ? []
         : [
             {
-              key: `tab-${t.note.meta.id}`,
+              key: `tab-${tab.note.meta.id}`,
               kind: "Open tab",
-              label: t.note.meta.title,
-              detail: `Ctrl+${i + 1}`,
+              label: tab.note.meta.title,
+              detail: t("shell.quick-open.tab-shortcut", { n: i + 1 }),
               icon: IconAppWindow,
               run: () => switchTab(i),
             },
@@ -166,7 +194,7 @@
       .map((h) => ({
         key: `hit-${h.path}-${h.page}`,
         kind: "In notes",
-        label: `${h.title} · ${h.page_name ?? `Page ${h.page! + 1}`}`,
+        label: `${h.title} · ${h.page_name ?? t("shell.quick-open.page-number", { n: h.page! + 1 })}`,
         detail: h.snippet ?? undefined,
         icon: IconFileSearch,
         run: () => openAtPage(h.path, h.page),
@@ -241,7 +269,7 @@
       onclick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="true"
-      aria-label="Quick open"
+      aria-label={t("shell.quick-open.aria")}
       tabindex="-1"
     >
       <label class="flex flex-row items-center gap-3 px-4 h-14 border-b border-content-1/10 shrink-0">
@@ -251,8 +279,8 @@
           bind:value={query}
           onkeydown={keydown}
           class="flex-1 bg-transparent text-lg focus:outline-none"
-          placeholder={inEditor ? "Pages, notebooks, commands…" : "Notebooks, commands…"}
-          aria-label="Search"
+          placeholder={inEditor ? t("shell.quick-open.placeholder-editor") : t("shell.quick-open.placeholder")}
+          aria-label={t("shell.quick-open.search-aria")}
           aria-controls="quick-open-results"
           aria-activedescendant={results.length ? `quick-open-${selected}` : undefined}
           autocomplete="off"
@@ -279,10 +307,10 @@
               <span class="truncate">{item.label}</span>
               {#if item.detail}<span class="truncate text-xs text-content-3">{item.detail}</span>{/if}
             </span>
-            <span class="shrink-0 text-xs text-content-3">{item.kind}</span>
+            <span class="shrink-0 text-xs text-content-3">{kindLabel(item.kind)}</span>
           </li>
         {:else}
-          <li class="px-3 py-6 text-center text-content-3">Nothing matches “{query}”.</li>
+          <li class="px-3 py-6 text-center text-content-3">{t("shell.quick-open.empty", { query })}</li>
         {/each}
       </ul>
     </div>

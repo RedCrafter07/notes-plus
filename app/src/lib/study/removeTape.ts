@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import { removalMessage, removeTapesFromLayers, removeTapesFromPages, type TapeRemoval } from "#lib/editor/tape.ts";
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
@@ -31,7 +32,7 @@ export function removePageTape() {
     return;
   }
 
-  contentManager.restructure("Remove tape", (pages) =>
+  contentManager.restructure(t("common.history.remove-tape"), (pages) =>
     pages.map((p, j) => (j === i ? { ...p, layers: r.layers } : p)),
   );
   forgetRemoved(r);
@@ -60,7 +61,7 @@ export function confirmRemoveNotebookTape() {
     return;
   }
 
-  contentManager.restructure("Remove notebook tape", () => r.pages);
+  contentManager.restructure(t("common.history.remove-notebook-tape"), () => r.pages);
   forgetRemoved(r);
   popupManager.add({ type: "success", message: removalMessage(r.cardIds.length, r.kept, "notebook") });
 }

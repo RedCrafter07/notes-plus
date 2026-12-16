@@ -11,23 +11,25 @@ import {
   IconUsers,
 } from "@tabler/icons-svelte";
 import { capabilities } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /**
  * The settings categories, in the order they appear on `/settings` and in its
  * sidebar. Each `id` is the section anchor (`#pen`, `#about`, …); QuickOpen
- * offers one command per category.
+ * offers one command per category. `label` is a getter, so it reads the
+ * language in use when it is read, not when this module loads.
  */
 export const SETTINGS_CATEGORIES = [
-  { id: "general", label: "General", icon: IconLanguage },
-  { id: "pen", label: "Pen and touch", icon: IconPencil },
-  { id: "editing", label: "Editing", icon: IconPointer },
-  { id: "pages", label: "Pages", icon: IconFileText },
-  { id: "saving", label: "Saving", icon: IconDeviceFloppy },
-  { id: "window", label: "Window", icon: IconAppWindow },
-  { id: "presenting", label: "Presenting", icon: IconPresentation },
-  { id: "collaboration", label: "Collaboration", icon: IconUsers },
-  { id: "plugins", label: "Plugins", icon: IconPuzzle },
-  { id: "about", label: "About", icon: IconInfoCircle },
+  { id: "general", get label() { return t("settings.category.general"); }, icon: IconLanguage },
+  { id: "pen", get label() { return t("settings.category.pen"); }, icon: IconPencil },
+  { id: "editing", get label() { return t("settings.category.editing"); }, icon: IconPointer },
+  { id: "pages", get label() { return t("settings.category.pages"); }, icon: IconFileText },
+  { id: "saving", get label() { return t("settings.category.saving"); }, icon: IconDeviceFloppy },
+  { id: "window", get label() { return t("settings.category.window"); }, icon: IconAppWindow },
+  { id: "presenting", get label() { return t("settings.category.presenting"); }, icon: IconPresentation },
+  { id: "collaboration", get label() { return t("settings.category.collaboration"); }, icon: IconUsers },
+  { id: "plugins", get label() { return t("settings.category.plugins"); }, icon: IconPuzzle },
+  { id: "about", get label() { return t("settings.category.about"); }, icon: IconInfoCircle },
 ] as const;
 
 export type SettingsCategoryId = (typeof SETTINGS_CATEGORIES)[number]["id"];

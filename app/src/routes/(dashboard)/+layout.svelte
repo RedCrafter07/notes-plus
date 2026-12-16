@@ -51,7 +51,7 @@
       <p
         class={[
           "overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 motion-reduce:transition-none",
-          collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
+          collapsed ? "max-w-0 opacity-0" : "max-w-48 opacity-100",
         ]}
       >
         {live(item.label)}
@@ -77,7 +77,7 @@
   <div
     class={[
       "bg-base-2 flex flex-col gap-8 p-4 shrink-0 overflow-hidden border-r border-content-1/10 transition-[width] duration-200 motion-reduce:transition-none",
-      settingsStore.store.sidebar_collapsed ? "w-20" : "w-56",
+      settingsStore.store.sidebar_collapsed ? "w-20" : "w-64",
     ]}
   >
     <div class="h-10 px-3 whitespace-nowrap">
@@ -119,7 +119,7 @@
         <p
           class={[
             "overflow-hidden transition-[max-width,opacity] duration-200 motion-reduce:transition-none",
-            settingsStore.store.sidebar_collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
+            settingsStore.store.sidebar_collapsed ? "max-w-0 opacity-0" : "max-w-48 opacity-100",
           ]}
         >
           {t("sidebar.collapse")}

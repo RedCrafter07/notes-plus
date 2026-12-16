@@ -8,6 +8,7 @@
 import { INLINE_MATH_SCALE } from "../text";
 import { getMathShape, MATH_TEXT_FONT, type MathState } from "../render/math";
 import { atomGeometry } from "./inlineMath";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 export const ATOM_SELECTOR = "[data-rn-math]";
 
@@ -29,7 +30,7 @@ export function createMathAtom(latex: string): HTMLSpanElement {
   atom.dataset.latex = latex;
   atom.contentEditable = "false";
   atom.setAttribute("role", "img");
-  atom.setAttribute("aria-label", `Formula: ${latex}`);
+  atom.setAttribute("aria-label", t("editor.math.atom.aria", { latex }));
   atom.className = ATOM_CLASS;
   atom.append(hiddenSource(latex));
   return atom;

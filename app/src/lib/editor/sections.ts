@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import type { Page, PageSection } from "#lib/tauri/bindings.ts";
 
 /*
@@ -143,10 +144,13 @@ export function groupIntoSection(pages: Page[], indices: number[], name: string)
   return movePages(pages, sorted, sorted[0], section);
 }
 
-/** A name like "Section 3" that no section uses yet. */
+/**
+ * A name like "Section 3" that no section uses yet. The name is stored in the
+ * note, so it is written in the language in use when the section is made.
+ */
 export function nextSectionName(pages: Page[]): string {
   const names = new Set(pages.map((p) => p.section?.name));
   let n = groups(pages).filter((g) => g.section).length + 1;
-  while (names.has(`Section ${n}`)) n++;
-  return `Section ${n}`;
+  while (names.has(t("misc.sections.default-name", { n }))) n++;
+  return t("misc.sections.default-name", { n });
 }

@@ -1,5 +1,6 @@
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
 import { openPdf, type PdfSource } from "./pdf.svelte";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /** The PDF import dialog: open while a source is loaded. */
 class PdfImport {
@@ -16,7 +17,7 @@ class PdfImport {
       console.error(e);
       popupManager.add({
         type: "destructive",
-        message: `"${file.name}" could not be opened as a PDF.`,
+        message: t("pages.import.pdf-not-opened", { name: file.name }),
       });
     } finally {
       this.loading = false;

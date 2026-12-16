@@ -1,6 +1,9 @@
 <script lang="ts">
   import { IconPencil } from "@tabler/icons-svelte";
   import Switch from "#lib/components/Switch.svelte";
+  import type { MessageKey } from "#lib/i18n/en.ts";
+  import { searchTerms } from "#lib/i18n/searchTerms.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { matchesSetting } from "#lib/library/settingsSearch.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { PRESSURE_THINNING, pressurePreview } from "#lib/editor/pressure.ts";
@@ -17,43 +20,49 @@
     hasMatch?: boolean;
   } = $props();
 
-  const CATEGORY = "Pen and touch";
-
-  const PRESSURE_OPTIONS: { id: PenPressure; label: string }[] = [
-    { id: "off", label: "Off" },
-    { id: "light", label: "Light" },
-    { id: "strong", label: "Strong" },
+  // The options hold catalogue keys, read with `t` where they are shown.
+  const PRESSURE_OPTIONS: { id: PenPressure; label: MessageKey }[] = [
+    { id: "off", label: "settings.option.off" },
+    { id: "light", label: "settings.option.light" },
+    { id: "strong", label: "settings.option.strong" },
   ];
-  const BARREL_OPTIONS: { id: BarrelButton; label: string; hint: string }[] = [
-    { id: "lasso", label: "Lasso", hint: "Switches to the lasso, which stays until nothing is selected." },
-    { id: "eraser", label: "Eraser while held", hint: "Erases while you hold it; lifting the pen brings your tool back." },
+  const BARREL_OPTIONS: { id: BarrelButton; label: MessageKey; hint: MessageKey }[] = [
+    { id: "lasso", label: "settings.pen.side-button.lasso", hint: "settings.pen.side-button.lasso.hint" },
+    { id: "eraser", label: "settings.pen.side-button.eraser", hint: "settings.pen.side-button.eraser.hint" },
     {
       id: "highlighter",
-      label: "Highlighter while held",
-      hint: "Highlights with the highlighter's colour and width while you hold it.",
+      label: "settings.pen.side-button.highlighter",
+      hint: "settings.pen.side-button.highlighter.hint",
     },
   ];
-  const BARREL_DOUBLE_OPTIONS: { id: BarrelDoublePress; label: string; hint: string }[] = [
-    { id: "last_tool", label: "Last tool", hint: "Flips between your current and previous tool." },
-    { id: "two_tools", label: "Two tools", hint: "Swaps between the two tools you pick below, such as pen and lasso." },
-    { id: "cycle_presets", label: "Cycle presets", hint: "Steps through your saved pen presets." },
-    { id: "undo", label: "Undo", hint: "Undoes the last edit." },
-    { id: "focus_mode", label: "Hide toolbars", hint: "Hides or shows the tab bar and toolbars." },
-    { id: "off", label: "Off", hint: "Double-pressing the side button does nothing." },
+  const BARREL_DOUBLE_OPTIONS: { id: BarrelDoublePress; label: MessageKey; hint: MessageKey }[] = [
+    { id: "last_tool", label: "settings.pen.double.last-tool", hint: "settings.pen.double.last-tool.hint" },
+    { id: "two_tools", label: "settings.pen.double.two-tools", hint: "settings.pen.double.two-tools.hint" },
+    { id: "cycle_presets", label: "settings.pen.double.cycle", hint: "settings.pen.double.cycle.hint" },
+    { id: "undo", label: "settings.pen.double.undo", hint: "settings.pen.double.undo.hint" },
+    { id: "focus_mode", label: "settings.pen.double.focus", hint: "settings.pen.double.focus.hint" },
+    { id: "off", label: "settings.pen.double.off", hint: "settings.pen.double.off.hint" },
   ];
   /** The two pickers of the "Two tools" double-press; each writes its own setting. */
-  const TWO_TOOL_PICKERS: { label: string; value: () => string; set: (id: Tool) => void }[] = [
+  const TWO_TOOL_PICKERS: { label: MessageKey; value: () => string; set: (id: Tool) => void }[] = [
     {
-      label: "First tool",
+      label: "settings.pen.two-tools.first",
       value: () => settingsStore.store.barrel_tool_a,
       set: (id) => updateSettings({ barrel_tool_a: id }),
     },
     {
-      label: "Second tool",
+      label: "settings.pen.two-tools.second",
       value: () => settingsStore.store.barrel_tool_b,
       set: (id) => updateSettings({ barrel_tool_b: id }),
     },
   ];
+
+  /** The hint of the option with this id, or "" for an id no option has. */
+  function hintFor(options: { id: string; hint: MessageKey }[], id: string): string {
+    const hint = options.find((o) => o.id === id)?.hint;
+    return hint ? t(hint) : "";
+  }
+
   // The same tool twice, after the fallback an unknown id gets: a double-press then does nothing.
   const sameTwoTools = $derived.by(() => {
     const [first, second] = twoToolsPair(
@@ -67,41 +76,34 @@
   const PREVIEW_H = 48;
   const previewPoints = pressurePreview(PREVIEW_W, PREVIEW_H);
 
+  // Search matches the English and the current-language text (`searchTerms`).
   const showStylus = $derived(
     matchesSetting(
       query,
-      CATEGORY,
-      "Stylus tool switching",
-      "The eraser end of your stylus erases while it touches the page, and the side button does what you choose below. The tip always uses the tool chosen in the toolbar. Turn this off if your stylus has no such buttons, or if it switches unintentionally.",
-      "Side button",
-      ...BARREL_OPTIONS.flatMap((o) => [o.label, o.hint]),
-      "Side button double-press",
-      ...BARREL_DOUBLE_OPTIONS.flatMap((o) => [o.label, o.hint]),
+      ...searchTerms("settings.category.pen", "settings.pen.stylus.label", "settings.pen.stylus.description"),
+      ...searchTerms("settings.pen.side-button"),
+      ...BARREL_OPTIONS.flatMap((o) => searchTerms(o.label, o.hint)),
+      ...searchTerms("settings.pen.double.label"),
+      ...BARREL_DOUBLE_OPTIONS.flatMap((o) => searchTerms(o.label, o.hint)),
     ),
   );
   const showPressure = $derived(
     matchesSetting(
       query,
-      CATEGORY,
-      "Pen pressure",
-      "How much pressing harder widens the pen's line. Applies to new strokes; what you have written keeps its look. The highlighter always draws an even line.",
-      ...PRESSURE_OPTIONS.map((o) => o.label),
+      ...searchTerms("settings.category.pen", "settings.pen.pressure.label", "settings.pen.pressure.description"),
+      ...PRESSURE_OPTIONS.flatMap((o) => searchTerms(o.label)),
     ),
   );
   const showTouchDraw = $derived(
     matchesSetting(
       query,
-      CATEGORY,
-      "Draw with a finger",
-      "One finger draws, erases or selects with the current tool, as the pen does; two fingers move and zoom the page. For touch screens without a stylus. Also the hand button in the toolbar.",
+      ...searchTerms("settings.category.pen", "settings.pen.touch.label", "settings.pen.touch.description"),
     ),
   );
   const showShiftScroll = $derived(
     matchesSetting(
       query,
-      CATEGORY,
-      "Shift swaps scroll axes",
-      "Hold Shift while scrolling to move the canvas sideways instead of up and down, and vice versa. Turn this off if your system already swaps the axes itself — otherwise the two cancel each other out.",
+      ...searchTerms("settings.category.pen", "settings.pen.shift.label", "settings.pen.shift.description"),
     ),
   );
 
@@ -114,14 +116,14 @@
 {#if visible}
   <section id="pen" class="scroll-mt-4 flex flex-col gap-4 p-4 rounded-xl bg-base-2">
     <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-      <IconPencil /> Pen and touch
+      <IconPencil /> {t("settings.category.pen")}
     </h3>
     <div class="flex gap-4 flex-col">
       {#if showStylus}
         <Switch
           id="stylus-tool-switch"
-          label="Stylus tool switching"
-          description="The eraser end of your stylus erases while it touches the page, and the side button does what you choose below. The tip always uses the tool chosen in the toolbar. Turn this off if your stylus has no such buttons, or if it switches unintentionally."
+          label={t("settings.pen.stylus.label")}
+          description={t("settings.pen.stylus.description")}
           checked={!settingsStore.store.disable_tool_switch}
           onChange={(v) => updateSettings({ disable_tool_switch: !v })}
         />
@@ -131,8 +133,8 @@
             settingsStore.store.disable_tool_switch && "opacity-40 pointer-events-none",
           ]}
         >
-          <span class="text-sm text-content-2">Side button</span>
-          <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label="Side button">
+          <span class="text-sm text-content-2">{t("settings.pen.side-button")}</span>
+          <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label={t("settings.pen.side-button")}>
             {#each BARREL_OPTIONS as o (o.id)}
               {@const active = settingsStore.store.barrel_button === o.id}
               <button
@@ -142,21 +144,21 @@
                 ]}
                 role="radio"
                 aria-checked={active}
-                title={o.hint}
+                title={t(o.hint)}
                 onclick={() => updateSettings({ barrel_button: o.id })}
               >
-                {o.label}
+                {t(o.label)}
               </button>
             {/each}
           </div>
           <span class="text-sm text-content-3">
-            {BARREL_OPTIONS.find((o) => o.id === settingsStore.store.barrel_button)?.hint}
+            {hintFor(BARREL_OPTIONS, settingsStore.store.barrel_button)}
           </span>
-          <span class="text-sm text-content-2 mt-2">Side button double-press</span>
+          <span class="text-sm text-content-2 mt-2">{t("settings.pen.double.label")}</span>
           <span class="text-xs text-content-3">
-            Double-press while hovering, or hold the side button and double-tap the screen.
+            {t("settings.pen.double.hint")}
           </span>
-          <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label="Side button double-press">
+          <div class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit" role="radiogroup" aria-label={t("settings.pen.double.label")}>
             {#each BARREL_DOUBLE_OPTIONS as o (o.id)}
               {@const active = settingsStore.store.barrel_double_press === o.id}
               <button
@@ -166,23 +168,23 @@
                 ]}
                 role="radio"
                 aria-checked={active}
-                title={o.hint}
+                title={t(o.hint)}
                 onclick={() => updateSettings({ barrel_double_press: o.id })}
               >
-                {o.label}
+                {t(o.label)}
               </button>
             {/each}
           </div>
           <span class="text-sm text-content-3">
-            {BARREL_DOUBLE_OPTIONS.find((o) => o.id === settingsStore.store.barrel_double_press)?.hint}
+            {hintFor(BARREL_DOUBLE_OPTIONS, settingsStore.store.barrel_double_press)}
           </span>
           {#if settingsStore.store.barrel_double_press === "two_tools"}
             {#each TWO_TOOL_PICKERS as picker (picker.label)}
-              <span class="text-sm text-content-2 mt-2">{picker.label}</span>
+              <span class="text-sm text-content-2 mt-2">{t(picker.label)}</span>
               <div
                 class="flex flex-row flex-wrap gap-1 p-1 rounded-xl bg-base-3 w-fit"
                 role="radiogroup"
-                aria-label={picker.label}
+                aria-label={t(picker.label)}
               >
                 {#each SWITCHABLE_TOOLS as id (id)}
                   {@const def = toolDef(id)}
@@ -205,9 +207,9 @@
             {/each}
             <span class="text-xs text-content-3">
               {#if sameTwoTools}
-                Pick two different tools; until then a double-press does nothing.
+                {t("settings.pen.two-tools.same")}
               {:else}
-                A double-press switches from the first tool to the second, and from any other tool to the first.
+                {t("settings.pen.two-tools.swap")}
               {/if}
             </span>
           {/if}
@@ -216,14 +218,13 @@
       {#if showPressure}
         <div class="flex flex-col gap-2">
           <div class="flex flex-col">
-            <span class="font-semibold">Pen pressure</span>
+            <span class="font-semibold">{t("settings.pen.pressure.label")}</span>
             <span class="text-sm text-content-2">
-              How much pressing harder widens the pen's line. Applies to new strokes; what you have
-              written keeps its look. The highlighter always draws an even line.
+              {t("settings.pen.pressure.description")}
             </span>
           </div>
           <div class="flex flex-row flex-wrap items-center gap-3">
-            <div class="flex flex-row gap-1 p-1 rounded-xl bg-base-3" role="radiogroup" aria-label="Pen pressure">
+            <div class="flex flex-row gap-1 p-1 rounded-xl bg-base-3" role="radiogroup" aria-label={t("settings.pen.pressure.label")}>
               {#each PRESSURE_OPTIONS as o (o.id)}
                 {@const active = settingsStore.store.pen_pressure === o.id}
                 <button
@@ -235,14 +236,14 @@
                   aria-checked={active}
                   onclick={() => updateSettings({ pen_pressure: o.id })}
                 >
-                  {o.label}
+                  {t(o.label)}
                 </button>
               {/each}
             </div>
             <svg
               viewBox="0 0 {PREVIEW_W} {PREVIEW_H}"
               class="h-12 w-60 rounded-lg bg-content-1 text-base-3"
-              aria-label="Preview: a line drawn light, then firm, then light"
+              aria-label={t("settings.pen.pressure.preview")}
               role="img"
             >
               <path
@@ -256,8 +257,8 @@
       {#if showTouchDraw}
         <Switch
           id="touch-draw"
-          label="Draw with a finger"
-          description="One finger draws, erases or selects with the current tool, as the pen does; two fingers move and zoom the page. For touch screens without a stylus. Also the hand button in the toolbar."
+          label={t("settings.pen.touch.label")}
+          description={t("settings.pen.touch.description")}
           checked={settingsStore.store.touch_draw}
           onChange={(v) => updateSettings({ touch_draw: v })}
         />
@@ -265,8 +266,8 @@
       {#if showShiftScroll}
         <Switch
           id="shift-swaps-scroll-axes"
-          label="Shift swaps scroll axes"
-          description="Hold Shift while scrolling to move the canvas sideways instead of up and down, and vice versa. Turn this off if your system already swaps the axes itself — otherwise the two cancel each other out."
+          label={t("settings.pen.shift.label")}
+          description={t("settings.pen.shift.description")}
           checked={settingsStore.store.shift_swaps_scroll_axes}
           onChange={(v) => updateSettings({ shift_swaps_scroll_axes: v })}
         />

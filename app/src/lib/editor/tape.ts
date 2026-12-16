@@ -1,3 +1,4 @@
+import { t } from "#lib/i18n/index.svelte.ts";
 import type { Block, Layer, Page } from "#lib/tauri/bindings.ts";
 import type { ContentBounds, Point2D } from "#lib/util/canvasBounds.ts";
 import { newId, normalizeRotation, rotatedCorners } from "./blocks";
@@ -225,7 +226,7 @@ export function removeTapesFromPages(pages: readonly Page[]): TapeRemoval & { pa
 
 /** "1 tape" or "3 tapes". */
 export function tapeCount(n: number): string {
-  return `${n} ${n === 1 ? "tape" : "tapes"}`;
+  return t("misc.tape.count", { n });
 }
 
 /**
@@ -233,13 +234,12 @@ export function tapeCount(n: number): string {
  * "notebook"), noting the `kept` that a lock protected.
  */
 export function removalMessage(removed: number, kept: number, place: "page" | "notebook"): string {
-  const where = place === "page" ? "this page" : "this notebook";
   const sentences = [
     removed > 0
-      ? `Removed ${tapeCount(removed)} from ${where}.`
-      : `There is no tape to remove ${place === "page" ? "on" : "in"} ${where}.`,
+      ? t(place === "page" ? "misc.tape.removed.page" : "misc.tape.removed.notebook", { count: tapeCount(removed) })
+      : t(place === "page" ? "misc.tape.none.page" : "misc.tape.none.notebook"),
   ];
-  if (kept > 0) sentences.push(`${tapeCount(kept)} on locked layers ${kept === 1 ? "was" : "were"} kept.`);
+  if (kept > 0) sentences.push(t("misc.tape.kept", { n: kept, count: tapeCount(kept) }));
   return sentences.join(" ");
 }
 

@@ -45,6 +45,7 @@
   import TagInput from "./TagInput.svelte";
   import FolderPicker from "./FolderPicker.svelte";
   import Overlay from "./Overlay.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * The dialogs behind the notebook context menu: rename a notebook, move it
@@ -146,11 +147,11 @@
     try {
       source = await loadCoverSource(file);
     } catch {
-      popupManager.add({ type: "warning", message: `"${file.name}" is not a picture that can be opened.` });
+      popupManager.add({ type: "warning", message: t("pages.notebook-dialogs.not-picture", { name: file.name }) });
       return;
     }
     cropDialog.open({
-      title: "Crop cover",
+      title: t("pages.notebook-dialogs.crop-cover"),
       src: source.src,
       initial: null,
       aspect: COVER_W / COVER_H,
@@ -167,8 +168,8 @@
     } catch (e) {
       const message =
         e instanceof PictureTooLargeError
-          ? "The picture is too large for a cover. Choose a smaller one."
-          : "The picture could not be prepared for a cover.";
+          ? t("pages.notebook-dialogs.picture-too-large")
+          : t("pages.notebook-dialogs.picture-failed");
       popupManager.add({ type: "warning", message });
     }
   }
@@ -191,7 +192,7 @@
       p2pCopied = true;
       setTimeout(() => (p2pCopied = false), 1500);
     } else {
-      popupManager.add({ type: "destructive", message: `Could not copy ticket: ${res.error}` });
+      popupManager.add({ type: "destructive", message: t("pages.notebook-dialogs.copy-failed", { error: res.error }) });
     }
   }
 
@@ -220,14 +221,15 @@
     }
   }
 
+  // Keys, not text: the labels are read at render, so a language change shows at once.
   const titles = {
-    rename: "Rename notebook",
-    move: "Move to folder",
-    tags: "Tags",
-    cover: "Cover",
-    renameFolder: "Rename folder",
-    saveToLibrary: "Save to library",
-    share: "Share notebook",
+    rename: "pages.notebook-dialogs.title.rename",
+    move: "pages.notebook-dialogs.title.move",
+    tags: "pages.notebook-dialogs.tags",
+    cover: "pages.notebook-dialogs.cover.title",
+    renameFolder: "pages.notebook-dialogs.title.rename-folder",
+    saveToLibrary: "pages.notebook-dialogs.save-to-library",
+    share: "pages.notebook-dialogs.title.share",
   } as const;
 
   const coverSwatch =
@@ -239,14 +241,14 @@
     !d
       ? ""
       : d.kind === "move"
-        ? "Move"
+        ? t("pages.notebook-dialogs.move")
         : d.kind === "tags" || d.kind === "cover"
-          ? "Save"
+          ? t("pages.notebook-dialogs.save")
           : d.kind === "saveToLibrary"
-            ? "Save to library"
+            ? t("pages.notebook-dialogs.save-to-library")
             : d.kind === "share"
-              ? "Save copy…"
-              : "Rename",
+              ? t("pages.notebook-dialogs.share.save-copy")
+              : t("pages.notebook-dialogs.rename"),
   );
   const canConfirm = $derived(
     !d
@@ -259,7 +261,7 @@
   );
 </script>
 
-<Overlay visible={!!d} closeCb={close} title={d ? titles[d.kind] : ""} minHeight>
+<Overlay visible={!!d} closeCb={close} title={d ? t(titles[d.kind]) : ""} minHeight>
   {#if d}
     <form
       class="flex flex-col gap-4"
@@ -270,15 +272,13 @@
     >
       {#if d.kind === "saveToLibrary"}
         <p class="text-content-2">
-          This notebook is a file outside your library, so it is not on Home
-          or in search. A copy goes into your library and this tab continues
-          with it; the original file stays where it is.
+          {t("pages.notebook-dialogs.save-to-library.note")}
         </p>
         <input
           bind:this={input}
           bind:value={text}
           class="h-12 px-3 rounded-xl bg-base-3 text-lg focus:outline-none focus:ring-2 focus:ring-primary"
-          aria-label="Notebook name"
+          aria-label={t("pages.notebook-dialogs.name-label")}
           autocomplete="off"
         />
         <FolderPicker id="library-folder" bind:value={folder} />
@@ -290,33 +290,31 @@
         />
       {:else if d.kind === "share"}
         <p class="text-content-2">
-          Saves a copy of <span class="font-semibold text-content-1">{d.tab.note.meta.title}</span> to
-          send to someone. It gets its own identity and opens on the first page;
-          your notebook is not changed.
+          {t("pages.notebook-dialogs.share.intro-before")} <span class="font-semibold text-content-1">{d.tab.note.meta.title}</span>{t("pages.notebook-dialogs.share.intro-after")}
         </p>
         <div class="flex flex-col gap-3">
-          <Switch id="share-folder" label="Leave out the folder" checked={strip.folder} onChange={(v) => { strip.folder = v; }} />
-          <Switch id="share-tags" label="Leave out the tags" checked={strip.tags} onChange={(v) => { strip.tags = v; }} />
+          <Switch id="share-folder" label={t("pages.notebook-dialogs.share.leave-folder")} checked={strip.folder} onChange={(v) => { strip.folder = v; }} />
+          <Switch id="share-tags" label={t("pages.notebook-dialogs.share.leave-tags")} checked={strip.tags} onChange={(v) => { strip.tags = v; }} />
           <Switch
             id="share-dates"
-            label="Leave out dates"
-            description="When the notebook and its pages were created and edited."
+            label={t("pages.notebook-dialogs.share.leave-dates")}
+            description={t("pages.notebook-dialogs.share.leave-dates.note")}
             checked={strip.timestamps}
             onChange={(v) => { strip.timestamps = v; }}
           />
-          <Switch id="share-bookmarks" label="Leave out bookmarks" checked={strip.bookmarks} onChange={(v) => { strip.bookmarks = v; }} />
-          <Switch id="share-regions" label="Leave out export regions" checked={strip.regions} onChange={(v) => { strip.regions = v; }} />
+          <Switch id="share-bookmarks" label={t("pages.notebook-dialogs.share.leave-bookmarks")} checked={strip.bookmarks} onChange={(v) => { strip.bookmarks = v; }} />
+          <Switch id="share-regions" label={t("pages.notebook-dialogs.share.leave-regions")} checked={strip.regions} onChange={(v) => { strip.regions = v; }} />
           <Switch
             id="share-links"
-            label="Leave out links to other notebooks"
-            description="Links to your other notebooks, with their titles. Links within this notebook stay."
+            label={t("pages.notebook-dialogs.share.leave-links")}
+            description={t("pages.notebook-dialogs.share.leave-links.note")}
             checked={strip.links}
             onChange={(v) => { strip.links = v; }}
           />
           <Switch
             id="share-all-pages"
-            label="All {pageCount} pages"
-            description="Off: share only some pages, with only their images."
+            label={t("pages.notebook-dialogs.share.all-pages", { n: pageCount })}
+            description={t("pages.notebook-dialogs.share.all-pages.note")}
             checked={allPages}
             onChange={(v) => { allPages = v; }}
           />
@@ -333,8 +331,8 @@
                     "flex-1 min-w-0 h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2",
                     rangeValid ? "focus:ring-primary" : "ring-2 ring-destructive",
                   ]}
-                  placeholder="e.g. 1-3, 7"
-                  aria-label="Pages to share"
+                  placeholder={t("pages.notebook-dialogs.share.range-placeholder")}
+                  aria-label={t("pages.notebook-dialogs.share.range-label")}
                   aria-invalid={!rangeValid}
                   autocomplete="off"
                 />
@@ -343,14 +341,14 @@
                   class="h-11 px-3 rounded-xl border-2 border-content-1/10 text-content-2 hover:text-content-1 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
                   onclick={() => setPickedIds(sharePages.map((p) => p.id))}
                 >
-                  All
+                  {t("pages.notebook-dialogs.share.all")}
                 </button>
                 <button
                   type="button"
                   class="h-11 px-3 rounded-xl border-2 border-content-1/10 text-content-2 hover:text-content-1 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
                   onclick={() => setPickedIds([])}
                 >
-                  None
+                  {t("pages.notebook-dialogs.share.none")}
                 </button>
               </div>
               <div class="max-h-72 overflow-y-auto p-3 rounded-xl bg-base-1/60 border border-content-1/10">
@@ -366,7 +364,7 @@
           {/if}
           {#if p2pTicket}
             <div class="flex flex-col gap-3 p-3 rounded-xl bg-base-2 border border-content-1/10">
-              <span class="text-sm font-semibold">Peer-to-peer share ticket</span>
+              <span class="text-sm font-semibold">{t("pages.notebook-dialogs.share.ticket-label")}</span>
               {#if p2pQr}
                 <div class="mx-auto w-44 h-44 rounded-xl overflow-hidden bg-white p-2">
                   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -378,7 +376,7 @@
                   type="text"
                   readonly
                   value={p2pTicket}
-                  aria-label="Peer-to-peer share ticket"
+                  aria-label={t("pages.notebook-dialogs.share.ticket-label")}
                   class="flex-1 min-w-0 h-10 px-3 rounded-xl bg-base-1 text-xs font-mono text-content-2 border border-content-1/10"
                 />
                 <button
@@ -386,7 +384,7 @@
                   class="h-10 px-3 flex flex-row items-center gap-1.5 rounded-xl bg-primary text-base-1 text-sm font-semibold active:scale-95 transition-all"
                   onclick={copyP2pTicket}
                 >
-                  {#if p2pCopied}<IconCheck size={16} /> Copied{:else}<IconCopy size={16} /> Copy{/if}
+                  {#if p2pCopied}<IconCheck size={16} /> {t("pages.notebook-dialogs.share.copied")}{:else}<IconCopy size={16} /> {t("pages.notebook-dialogs.share.copy")}{/if}
                 </button>
               </div>
             </div>
@@ -395,16 +393,15 @@
       {:else if d.kind === "move"}
         <p class="text-content-2">
           {#if d.files.length === 1}
-            Where should <span class="font-semibold text-content-1">{d.files[0].title}</span> go?
+            {t("pages.notebook-dialogs.move.before")} <span class="font-semibold text-content-1">{d.files[0].title}</span>{t("pages.notebook-dialogs.move.after")}
           {:else}
-            Where should these <span class="font-semibold text-content-1">{d.files.length} notebooks</span> go?
+            {t("pages.notebook-dialogs.move.many-before")} <span class="font-semibold text-content-1">{t("pages.notebook-dialogs.notebooks", { n: d.files.length })}</span>{t("pages.notebook-dialogs.move.after")}
           {/if}
         </p>
         <FolderPicker id="move-folder" bind:value={folder} />
       {:else if d.kind === "tags"}
         <p class="text-content-2">
-          Tags for <span class="font-semibold text-content-1">{d.file.title}</span>, to find and
-          filter it on the dashboard and in search (Ctrl+K).
+          {t("pages.notebook-dialogs.tags.before")} <span class="font-semibold text-content-1">{d.file.title}</span>{t("pages.notebook-dialogs.tags.after")}
         </p>
         <TagInput
           id="notebook-tags"
@@ -414,8 +411,7 @@
         />
       {:else if d.kind === "cover"}
         <p class="text-content-2">
-          Shown in your library for <span class="font-semibold text-content-1">{d.file.title}</span>:
-          a colour, a picture, a title, a subtitle or an icon. Leave them all empty for no cover.
+          {t("pages.notebook-dialogs.cover.before")} <span class="font-semibold text-content-1">{d.file.title}</span>{t("pages.notebook-dialogs.cover.after")}
         </p>
         <div class="flex flex-col sm:flex-row gap-4">
         <div class="mx-auto sm:mx-0 self-center sm:self-start w-36 shrink-0 aspect-[3/4] relative overflow-hidden rounded-lg bg-base-3 shadow-sm">
@@ -435,13 +431,13 @@
         </div>
         <div class="flex-1 min-w-0 flex flex-col gap-4">
         <div class="flex flex-col gap-2">
-          <span class="text-sm font-semibold text-content-2">Colour</span>
-          <div class="flex flex-row flex-wrap gap-1" role="group" aria-label="Colour">
+          <span class="text-sm font-semibold text-content-2">{t("pages.notebook-dialogs.cover.colour")}</span>
+          <div class="flex flex-row flex-wrap gap-1" role="group" aria-label={t("pages.notebook-dialogs.cover.colour")}>
             <button
               type="button"
               class={coverSwatch}
-              aria-label="No colour"
-              title="No colour"
+              aria-label={t("pages.notebook-dialogs.cover.no-colour")}
+              title={t("pages.notebook-dialogs.cover.no-colour")}
               aria-pressed={coverEdit.color === null}
               onclick={() => (coverEdit.color = null)}
             >
@@ -476,14 +472,14 @@
           </div>
         </div>
         <div class="flex flex-col gap-2">
-          <span class="text-sm font-semibold text-content-2">Picture</span>
+          <span class="text-sm font-semibold text-content-2">{t("pages.notebook-dialogs.cover.picture")}</span>
           <div class="flex flex-row flex-wrap gap-2">
             <button
               type="button"
               class="h-10 px-3 flex flex-row items-center gap-2 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95 transition-all"
               onclick={choosePicture}
             >
-              <IconPhoto size={18} /> Choose picture…
+              <IconPhoto size={18} /> {t("pages.notebook-dialogs.cover.choose")}
             </button>
             {#if coverImage}
               <button
@@ -491,13 +487,13 @@
                 class="h-10 px-3 flex flex-row items-center gap-2 rounded-xl text-content-2 hover:text-destructive hover:bg-destructive/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95 transition-all"
                 onclick={() => (coverPicture = { kind: "Remove" })}
               >
-                <IconPhotoX size={18} /> Remove picture
+                <IconPhotoX size={18} /> {t("pages.notebook-dialogs.cover.remove")}
               </button>
             {/if}
           </div>
         </div>
           <label class="flex flex-col gap-2">
-            <span class="text-sm font-semibold text-content-2">Title</span>
+            <span class="text-sm font-semibold text-content-2">{t("pages.notebook-dialogs.cover.title-label")}</span>
             <input
               bind:value={coverEdit.title}
               placeholder={d.file.title}
@@ -507,10 +503,10 @@
             />
           </label>
           <label class="flex flex-col gap-2">
-            <span class="text-sm font-semibold text-content-2">Subtitle</span>
+            <span class="text-sm font-semibold text-content-2">{t("pages.notebook-dialogs.cover.subtitle")}</span>
             <input
               bind:value={coverEdit.subtitle}
-              placeholder="Semester 3"
+              placeholder={t("pages.notebook-dialogs.cover.subtitle-placeholder")}
               maxlength={80}
               class="h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2 focus:ring-primary"
               autocomplete="off"
@@ -519,7 +515,7 @@
         </div>
         </div>
         <div class="flex flex-col gap-2">
-          <span class="text-sm font-semibold text-content-2">Icon</span>
+          <span class="text-sm font-semibold text-content-2">{t("pages.notebook-dialogs.cover.icon")}</span>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
             class="grid grid-cols-[repeat(auto-fill,2.75rem)] gap-1 max-h-48 overflow-y-auto touch-pan-y p-1"
@@ -529,8 +525,8 @@
               type="button"
               data-cell
               class={iconCell}
-              aria-label="No icon"
-              title="No icon"
+              aria-label={t("pages.notebook-dialogs.cover.no-icon")}
+              title={t("pages.notebook-dialogs.cover.no-icon")}
               aria-pressed={coverEdit.icon === null}
               onclick={() => (coverEdit.icon = null)}
             >
@@ -556,15 +552,14 @@
       {:else}
         {#if d.kind === "renameFolder"}
           <p class="text-content-2">
-            Every notebook in this folder moves along. Use slashes to nest it,
-            like <span class="font-mono">Uni/Physics</span>.
+            {t("pages.notebook-dialogs.rename-folder.before")} <span class="font-mono">Uni/Physics</span>.
           </p>
         {/if}
         <input
           bind:this={input}
           bind:value={text}
           class="h-12 px-3 rounded-xl bg-base-3 text-lg focus:outline-none focus:ring-2 focus:ring-primary"
-          aria-label={d.kind === "rename" ? "Notebook name" : "Folder path"}
+          aria-label={d.kind === "rename" ? t("pages.notebook-dialogs.name-label") : t("pages.notebook-dialogs.folder-path-label")}
           autocomplete="off"
         />
       {/if}
@@ -575,7 +570,7 @@
           class="h-11 px-4 rounded-xl text-content-2 hover:bg-overlay/30 active:scale-95 transition-all"
           onclick={close}
         >
-          Cancel
+          {t("pages.notebook-dialogs.cancel")}
         </button>
         {#if d.kind === "share" && capabilities.collab}
           <button
@@ -585,7 +580,7 @@
             onclick={sendViaTicket}
           >
             <IconShare size={18} />
-            {busyTicket ? "Preparing…" : "Send via P2P ticket"}
+            {busyTicket ? t("pages.notebook-dialogs.share.preparing") : t("pages.notebook-dialogs.share.send-ticket")}
           </button>
         {/if}
         <button

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IconBucketOff, IconDropletHalf2, IconPalette } from "@tabler/icons-svelte";
   import Slider from "#lib/components/Slider.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { TINT_OPACITY, type FillMode, type ShapeFill } from "./fills";
 
   /*
@@ -25,11 +26,14 @@
     oncommit?: (f: ShapeFill) => void;
   } = $props();
 
-  const MODES: { mode: FillMode; label: string; icon: typeof IconBucketOff }[] = [
-    { mode: "none", label: "No fill", icon: IconBucketOff },
-    { mode: "tint", label: "Tint", icon: IconDropletHalf2 },
-    { mode: "custom", label: "Colour", icon: IconPalette },
-  ];
+  // A function, not a constant: the labels are read at render, so they follow the language.
+  function modes(): { mode: FillMode; label: string; icon: typeof IconBucketOff }[] {
+    return [
+      { mode: "none", label: t("editor.fill.mode.none"), icon: IconBucketOff },
+      { mode: "tint", label: t("editor.fill.mode.tint"), icon: IconDropletHalf2 },
+      { mode: "custom", label: t("editor.fill.mode.custom"), icon: IconPalette },
+    ];
+  }
 
   function set(f: ShapeFill) {
     onchange(f);
@@ -40,8 +44,8 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  <div class="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Fill">
-    {#each MODES as m (m.mode)}
+  <div class="grid grid-cols-3 gap-1" role="radiogroup" aria-label={t("editor.fill.group")}>
+    {#each modes() as m (m.mode)}
       {@const active = value.mode === m.mode}
       <button
         class={[
@@ -69,7 +73,7 @@
     <div class="flex flex-row flex-wrap gap-1">
       {#each palette as c, i (i)}
         {@const active = c === value.color}
-        <button class={swatch} onclick={() => set({ ...value, color: c })} aria-label="Fill {c}" aria-pressed={active} title={c}>
+        <button class={swatch} onclick={() => set({ ...value, color: c })} aria-label={t("editor.fill.swatch", { color: c })} aria-pressed={active} title={c}>
           <span
             class={[
               "rounded-md transition-all border border-content-1/30",
@@ -81,11 +85,11 @@
       {/each}
     </div>
     <div class="flex flex-row justify-between text-sm text-content-2">
-      <span>Opacity</span>
+      <span>{t("editor.fill.opacity")}</span>
       <span class="tabular-nums">{Math.round(value.opacity * 100)} %</span>
     </div>
     <Slider
-      label="Fill opacity"
+      label={t("editor.fill.opacity-slider")}
       min={5}
       max={100}
       step={5}

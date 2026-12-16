@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { IconLink, IconPencil } from "@tabler/icons-svelte";
   import Input from "./Input.svelte";
@@ -74,7 +75,7 @@
   }
 </script>
 
-<Overlay title="Jot down" {closeCb} {visible} minHeight>
+<Overlay title={t("shell.jot-down.title")} {closeCb} {visible} minHeight>
   <form
     class="flex flex-col gap-3"
     onsubmit={async (e) => {
@@ -82,12 +83,12 @@
       await submit(note);
     }}
   >
-    <Input bind:component={input} bind:value={note} id="note" placeholder="Very important">
+    <Input bind:component={input} bind:value={note} id="note" placeholder={t("shell.jot-down.placeholder")}>
       <button
         type="submit"
         class="w-9 h-9 shrink-0 grid place-items-center rounded-lg bg-primary text-base-1 active:scale-90 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        title="Add jot note (Enter)"
-        aria-label="Add jot note"
+        title={t("shell.jot-down.add-title")}
+        aria-label={t("shell.jot-down.add-aria")}
       >
         <IconPencil size={18} />
       </button>
@@ -100,20 +101,20 @@
           class={[toggle, linkPage ? toggleOn : toggleOff]}
           onclick={() => (linkPage = !linkPage)}
           aria-pressed={linkPage}
-          title="Link to current page (Alt+L)"
+          title={t("shell.jot-down.link-title")}
         >
           <IconLink size={18} />
           <span class="truncate max-w-52">
-            {currentRef.note_title} · p. {currentRef.page_number}
+            {t("shell.jot-down.page-chip", { title: currentRef.note_title, page: currentRef.page_number })}
           </span>
         </button>
       </div>
     {/if}
 
-    <DatePicker label="Due date" value={dueAt} bind:open={calendar} onChange={(ms) => (dueAt = ms)} />
+    <DatePicker label={t("shell.jot-down.due-label")} value={dueAt} bind:open={calendar} onChange={(ms) => (dueAt = ms)} />
 
     <p class="text-xs text-content-3">
-      Enter adds the jot. Escape closes.{currentRef ? " Alt+L links this page." : ""}
+      {currentRef ? t("shell.jot-down.hint-link") : t("shell.jot-down.hint")}
     </p>
   </form>
 </Overlay>

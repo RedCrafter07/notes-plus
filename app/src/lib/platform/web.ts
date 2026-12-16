@@ -36,6 +36,8 @@ import {
 import { createDefaultBlobStore, type BlobStore } from "./webStorage";
 import { chooseSaveFile, writeFileCopy } from "./webSaveFile";
 import { loadCommonWasm, type CommonWasm } from "./webWasm";
+import { t } from "#lib/i18n/index.svelte.ts";
+import type { MessageKey } from "#lib/i18n/en.ts";
 
 /*
  * Web / PWA backend target (`TARGET=web`).
@@ -182,8 +184,51 @@ function sanitizeFileName(title: string): string {
 
 // The library copy is saved, so a failed file copy is a warning, not an error.
 function fileCopyWarning(reason: string): string {
-  return `The notebook was saved in the library, but the file copy could not be written: ${reason}`;
+  return t("exporting.store.file-copy-failed", { reason });
 }
+
+/*
+ * Store actions that can be refused or fail. Each message names its action as
+ * a whole sentence, so the German word order is right ("Could not X" is not
+ * built from a fragment).
+ */
+type StoreAction =
+  | "rename-note"
+  | "move-note"
+  | "change-tags"
+  | "change-cover"
+  | "delete-note"
+  | "duplicate-note"
+  | "rename-folder"
+  | "open-notes"
+  | "save-note";
+/** The actions that can also fail with a reason (opening notes reports per path). */
+type FailedAction = Exclude<StoreAction, "open-notes">;
+
+/** Said when the notebooks folder needs access granted again; `{label}` is its name. */
+const LOCKED_MESSAGES: Record<StoreAction, MessageKey> = {
+  "rename-note": "exporting.store.rename-note.locked",
+  "move-note": "exporting.store.move-note.locked",
+  "change-tags": "exporting.store.change-tags.locked",
+  "change-cover": "exporting.store.change-cover.locked",
+  "delete-note": "exporting.store.delete-note.locked",
+  "duplicate-note": "exporting.store.duplicate-note.locked",
+  "rename-folder": "exporting.store.rename-folder.locked",
+  "open-notes": "exporting.store.open-notes.locked",
+  "save-note": "exporting.store.save-note.locked",
+};
+
+/** Said when the action failed; `{reason}` is the error's message. */
+const FAILED_MESSAGES: Record<FailedAction, MessageKey> = {
+  "rename-note": "exporting.store.rename-note.failed",
+  "move-note": "exporting.store.move-note.failed",
+  "change-tags": "exporting.store.change-tags.failed",
+  "change-cover": "exporting.store.change-cover.failed",
+  "delete-note": "exporting.store.delete-note.failed",
+  "duplicate-note": "exporting.store.duplicate-note.failed",
+  "rename-folder": "exporting.store.rename-folder.failed",
+  "save-note": "exporting.store.save-note.failed",
+};
 
 // Mirrors `NoteData::used_assets`: what a save keeps. The cover picture is
 // counted here too, because it is referred to from meta and not from a page.
@@ -239,7 +284,6 @@ const DOWNLOAD_GAP_MS = 400;
 
 const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-const INVALID_ID_MESSAGE = "Could not save the note: its id is not a valid file name.";
 
 // Injected by vite (`define` in vite.config.ts); absent under vitest.
 declare const __APP_VERSION__: string | undefined;
@@ -356,12 +400,10 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     return JSON.stringify(entries);
   }
 
-  async function requireReadyStore(action: string): Promise<BlobStore | null> {
+  async function requireReadyStore(action: StoreAction): Promise<BlobStore | null> {
     const res = await resolveActiveStore();
     if (res.kind === "locked") {
-      emitError(
-        `Could not ${action}: grant access to the notebooks folder "${res.label}" first.`,
-      );
+      emitError(t(LOCKED_MESSAGES[action], { label: res.label }));
       return null;
     }
     return res.store;
@@ -497,7 +539,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         });
       } catch (err) {
         emitError(
-          `Could not open ${file.name}: ${err instanceof Error ? err.message : String(err)}`,
+          t("exporting.store.open-file-failed", { name: file.name, reason: err instanceof Error ? err.message : String(err) }),
         );
       }
     }
@@ -526,7 +568,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       } catch (err) {
         // A folder, or a file the OS will not give up: nothing to import.
         emitError(
-          `Could not read ${file.name}: ${err instanceof Error ? err.message : String(err)}`,
+          t("exporting.store.read-file-failed", { name: file.name, reason: err instanceof Error ? err.message : String(err) }),
         );
         continue;
       }
@@ -552,7 +594,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       }
     }
     if (refused > 0) {
-      emitDialog("Info", "Only notebooks (.rnpf), images and PDFs can be dropped in the browser.");
+      emitDialog("Info", t("exporting.store.drop-refused"));
     }
   }
 
@@ -682,7 +724,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
   async function patchMeta(
     path: string,
     patch: { title?: string; folder?: string | null; tags?: string[] },
-    what: string,
+    what: FailedAction,
   ): Promise<boolean> {
     const store = await requireReadyStore(what);
     if (!store) return false;
@@ -695,7 +737,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       return true;
     } catch (err) {
       handleStoreError(err);
-      emitError(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+      emitError(t(FAILED_MESSAGES[what], { reason: err instanceof Error ? err.message : String(err) }));
       return false;
     }
   }
@@ -707,7 +749,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     style: CoverStyle,
     picture: CoverPicture,
   ): Promise<boolean> {
-    const what = "change the cover";
+    const what = "change-cover";
     const store = await requireReadyStore(what);
     if (!store) return false;
     try {
@@ -733,7 +775,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       return true;
     } catch (err) {
       handleStoreError(err);
-      emitError(`Could not ${what}: ${err instanceof Error ? err.message : String(err)}`);
+      emitError(t(FAILED_MESSAGES[what], { reason: err instanceof Error ? err.message : String(err) }));
       return false;
     }
   }
@@ -811,7 +853,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         };
       } catch (err) {
         emitError(
-          `Could not open notebooks folder: ${err instanceof Error ? err.message : String(err)}`,
+          t("exporting.store.open-folder-failed", { reason: err instanceof Error ? err.message : String(err) }),
         );
         return null;
       }
@@ -822,7 +864,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       if (!saved) return currentNotebooksLocation();
       const perm = await requestDirectoryPermission(saved);
       if (perm !== "granted") {
-        emitError(`Permission to access "${saved.name}" was denied.`);
+        emitError(t("exporting.store.access-denied", { name: saved.name }));
         return null;
       }
       adoptFolder(saved);
@@ -903,7 +945,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         return { root, problems };
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not index notebooks: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t("exporting.store.index-failed", { reason: err instanceof Error ? err.message : String(err) }));
         return null;
       }
     },
@@ -970,7 +1012,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     },
 
     trashNoteFile: async (path: string): Promise<boolean> => {
-      const store = await requireReadyStore("delete the note");
+      const store = await requireReadyStore("delete-note");
       if (!store) return false;
       try {
         const deleted = await store.deleteNote(path);
@@ -981,7 +1023,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         return true;
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not delete the note: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t(FAILED_MESSAGES["delete-note"], { reason: err instanceof Error ? err.message : String(err) }));
         return false;
       }
     },
@@ -989,20 +1031,20 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     renameNote: async (path: string, title: string) => {
       const trimmed = title.trim();
       if (!trimmed) return false;
-      return patchMeta(path, { title: trimmed }, "rename the note");
+      return patchMeta(path, { title: trimmed }, "rename-note");
     },
 
     moveNote: (path: string, folder: string | null) =>
-      patchMeta(path, { folder }, "move the note"),
+      patchMeta(path, { folder }, "move-note"),
 
     setNoteTags: (path: string, tags: string[]) =>
-      patchMeta(path, { tags }, "change the tags"),
+      patchMeta(path, { tags }, "change-tags"),
 
     setNoteCover: (path: string, style: CoverStyle, picture: CoverPicture) =>
       setCover(path, style, picture),
 
     duplicateNote: async (path: string): Promise<string | null> => {
-      const store = await requireReadyStore("duplicate the note");
+      const store = await requireReadyStore("duplicate-note");
       if (!store) return null;
       try {
         const bytes = await store.getNote(path);
@@ -1026,13 +1068,13 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         return target;
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not duplicate the note: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t(FAILED_MESSAGES["duplicate-note"], { reason: err instanceof Error ? err.message : String(err) }));
         return null;
       }
     },
 
     renameFolder: async (from: string, to: string, skip: string[]): Promise<number> => {
-      const store = await requireReadyStore("rename the folder");
+      const store = await requireReadyStore("rename-folder");
       if (!store) return 0;
       try {
         const wasm = await getWasm();
@@ -1076,7 +1118,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         return changed;
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not rename the folder: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t(FAILED_MESSAGES["rename-folder"], { reason: err instanceof Error ? err.message : String(err) }));
         return 0;
       }
     },
@@ -1112,7 +1154,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
 
     // Opening & saving notes.
     openNotes: async (paths: string[]): Promise<OpenData[]> => {
-      const store = await requireReadyStore("open notes");
+      const store = await requireReadyStore("open-notes");
       if (!store) return [];
       const wasm = await getWasm();
       const opened: OpenData[] = [];
@@ -1122,7 +1164,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
           if (note) opened.push(note);
         } catch (err) {
           handleStoreError(err);
-          emitError(`Could not open ${path}: ${err instanceof Error ? err.message : String(err)}`);
+          emitError(t("exporting.store.open-path-failed", { path, reason: err instanceof Error ? err.message : String(err) }));
         }
       }
       return opened;
@@ -1148,7 +1190,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       path: string,
       preview: string | null,
     ): Promise<boolean> => {
-      const targetStore = sessionStores.get(assets) ?? (await requireReadyStore("save the note"));
+      const targetStore = sessionStores.get(assets) ?? (await requireReadyStore("save-note"));
       if (!targetStore) return false;
       try {
         const wasm = await getWasm();
@@ -1166,7 +1208,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         return true;
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not save the note: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t(FAILED_MESSAGES["save-note"], { reason: err instanceof Error ? err.message : String(err) }));
         return false;
       }
     },
@@ -1185,7 +1227,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       preview: string | null,
     ): Promise<string | null> => {
       if (!isSafeNoteId(noteData.meta.id)) {
-        emitError(INVALID_ID_MESSAGE);
+        emitError(t("exporting.store.invalid-id"));
         return null;
       }
       const path = `${noteData.meta.id}.rnpf`;
@@ -1199,7 +1241,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       preview: string | null,
     ): Promise<string | null> => {
       if (!isSafeNoteId(noteData.meta.id)) {
-        emitError(INVALID_ID_MESSAGE);
+        emitError(t("exporting.store.invalid-id"));
         return null;
       }
       // The picker goes first, before any await, while the click's user
@@ -1207,7 +1249,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       const fileName = `${sanitizeFileName(noteData.meta.title)}.rnpf`;
       const target = await chooseSaveFile(fileName);
       if (target.kind === "cancelled") return null;
-      const targetStore = sessionStores.get(assets) ?? (await requireReadyStore("save the note"));
+      const targetStore = sessionStores.get(assets) ?? (await requireReadyStore("save-note"));
       if (!targetStore) return null;
       const path = `${noteData.meta.id}.rnpf`;
       const used = usedAssetIds(noteData);
@@ -1225,12 +1267,9 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       } catch (err) {
         handleStoreError(err);
         const reason = err instanceof Error ? err.message : String(err);
-        emitError(`Could not save the note: ${reason}`);
+        emitError(t(FAILED_MESSAGES["save-note"], { reason }));
         if (target.kind === "file") {
-          emitDialog(
-            "Warning",
-            `The file you chose was left empty, because the notebook could not be built: ${reason}`,
-          );
+          emitDialog("Warning", t("exporting.store.file-left-empty", { reason }));
         }
         return null;
       }
@@ -1241,20 +1280,14 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         await recordRecent(path);
       } catch (err) {
         handleStoreError(err);
-        emitError(`Could not save the note: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t(FAILED_MESSAGES["save-note"], { reason: err instanceof Error ? err.message : String(err) }));
         if (target.kind === "file") {
           try {
             await writeFileCopy(target.handle, bytes);
-            emitDialog(
-              "Warning",
-              "The notebook was not saved in the library. A copy was written to the file you chose.",
-            );
+            emitDialog("Warning", t("exporting.store.file-copy-written"));
           } catch (copyErr) {
             const reason = copyErr instanceof Error ? copyErr.message : String(copyErr);
-            emitDialog(
-              "Warning",
-              `The notebook was not saved in the library, and the file you chose could not be written either: ${reason}`,
-            );
+            emitDialog("Warning", t("exporting.store.library-and-file-failed", { reason }));
           }
         }
         return null;
@@ -1292,7 +1325,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         triggerDownload(bytes, name);
         return name;
       } catch (err) {
-        emitError(`Could not share the note: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t("exporting.store.share-failed", { reason: err instanceof Error ? err.message : String(err) }));
         return null;
       }
     },
@@ -1328,7 +1361,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         };
       } catch (err) {
         emitError(
-          `Could not open embedded note: ${err instanceof Error ? err.message : String(err)}`,
+          t("exporting.store.embedded-failed", { reason: err instanceof Error ? err.message : String(err) }),
         );
         return null;
       }
@@ -1359,7 +1392,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         triggerDownload(bytes, name);
         return name;
       } catch (err) {
-        emitError(`Could not export file: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t("exporting.store.export-file-failed", { reason: err instanceof Error ? err.message : String(err) }));
         return null;
       }
     },
@@ -1373,7 +1406,7 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
         }
         return files[0].name;
       } catch (err) {
-        emitError(`Could not export files: ${err instanceof Error ? err.message : String(err)}`);
+        emitError(t("exporting.store.export-files-failed", { reason: err instanceof Error ? err.message : String(err) }));
         return null;
       }
     },
@@ -1427,35 +1460,35 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     // Collaboration & P2P sharing (lazy-loads `collab-wasm` only on demand).
     collabHostRoom: async () => ({
       status: "error" as const,
-      error: "Hosting live peer-to-peer sessions requires the desktop app.",
+      error: t("exporting.collab.web.host"),
     }),
     // Answered without loading collab-wasm: the UI is hidden by `capabilities.collab`.
     collabJoinRoom: async () => ({
       status: "error" as const,
-      error: "Joining live peer-to-peer sessions requires the desktop app.",
+      error: t("exporting.collab.web.join"),
     }),
     collabSendChange: async () => ({ status: "ok" as const, data: null }),
     collabSendPresence: async () => ({ status: "ok" as const, data: null }),
     collabKickPeer: async () => ({
       status: "error" as const,
-      error: "Host moderation requires the desktop app.",
+      error: t("exporting.collab.web.moderation"),
     }),
     collabSetRoomRole: async () => ({
       status: "error" as const,
-      error: "Host moderation requires the desktop app.",
+      error: t("exporting.collab.web.moderation"),
     }),
     collabSetPeerRole: async () => ({
       status: "error" as const,
-      error: "Host moderation requires the desktop app.",
+      error: t("exporting.collab.web.moderation"),
     }),
     collabLeaveRoom: async () => ({ status: "ok" as const, data: null }),
     collabShareNotebook: async () => ({
       status: "error" as const,
-      error: "Direct peer-to-peer sharing requires the desktop app; use Export or Save a copy on web.",
+      error: t("exporting.collab.web.share"),
     }),
     collabReceiveNotebook: async () => ({
       status: "error" as const,
-      error: "Receiving peer-to-peer notebooks requires the desktop app; open .rnpf files directly.",
+      error: t("exporting.collab.web.receive"),
     }),
   } satisfies PlatformCommands;
 

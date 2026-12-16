@@ -24,18 +24,6 @@ export const FIGURES = [
 
 export type Figure = (typeof FIGURES)[number];
 
-export const FIGURE_LABELS: Record<Figure, string> = {
-  line: "Line",
-  arrow: "Arrow",
-  rectangle: "Rectangle (square when close)",
-  ellipse: "Ellipse (circle when close)",
-  triangle: "Triangle",
-  "right-triangle": "Right triangle",
-  axes: "Axes, positive only",
-  "axes-cross": "Axes, positive and negative",
-  "axes-3d": "Axes, three-dimensional",
-};
-
 /** A box this close to square (fraction of its longer side) makes a square or circle. */
 const SQUARE = 0.08;
 /** Arrowhead length: this many stroke widths... */

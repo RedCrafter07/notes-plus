@@ -20,6 +20,7 @@
   import { updater } from "#lib/library/updater.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   const recentNotes = $derived(recentStore.store);
   const pinnedNotes = $derived(pinnedStore.store);
@@ -39,7 +40,7 @@
       if (!next) return;
       folderLocation = next;
       await loadNotebooks();
-      popupManager.add({ type: "success", message: `Connected to ${next.label}.` });
+      popupManager.add({ type: "success", message: t("library.home.connected", { label: next.label }) });
     } finally {
       reconnecting = false;
     }
@@ -60,9 +61,9 @@
     <div class="flex flex-row flex-wrap gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10">
       <IconFolder class="text-primary shrink-0" />
       <span class="flex-1 min-w-60">
-        <span class="font-semibold">Reconnect notebooks folder “{folderLocation.label}”?</span>
+        <span class="font-semibold">{t("library.home.reconnect-title", { label: folderLocation.label })}</span>
         <span class="text-content-2">
-          Your browser needs permission again after reloading to read and save notes there.
+          {t("library.home.reconnect-text")}
         </span>
       </span>
       <button
@@ -71,7 +72,7 @@
         class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
         onclick={reconnectFolder}
       >
-        Grant access
+        {t("library.home.grant")}
       </button>
     </div>
   {/if}
@@ -80,9 +81,9 @@
     <div class="flex flex-row flex-wrap gap-3 items-center p-3 rounded-xl border-2 border-primary/50 bg-primary/10">
       <IconRefresh class="text-primary shrink-0" />
       <span class="flex-1 min-w-60">
-        <span class="font-semibold">Check for updates when the app starts?</span>
+        <span class="font-semibold">{t("library.home.updates-title")}</span>
         <span class="text-content-2">
-          One small request to GitHub; nothing is installed without you. You can change this in Settings > About.
+          {t("library.home.updates-text")}
         </span>
       </span>
       <button
@@ -92,13 +93,13 @@
           updater.check(false);
         }}
       >
-        Check automatically
+        {t("library.home.updates-yes")}
       </button>
       <button
         class="h-10 px-4 rounded-xl text-content-2 hover:bg-overlay/30 font-semibold active:scale-95 transition-all"
         onclick={() => updateSettings({ update_checks: false })}
       >
-        Don't check
+        {t("library.home.updates-no")}
       </button>
     </div>
   {:else if updater.status === "available" && updater.update}
@@ -108,8 +109,8 @@
     >
       <IconRefresh class="text-primary shrink-0" />
       <span class="flex-1">
-        <span class="font-semibold">RedNotes Plus {updater.update.version} is available.</span>
-        <span class="text-content-2">See what's new and install it.</span>
+        <span class="font-semibold">{t("library.home.update-available", { version: updater.update.version })}</span>
+        <span class="text-content-2">{t("library.home.update-see")}</span>
       </span>
       <IconChevronRight class="text-content-3 shrink-0" />
     </button>
@@ -117,7 +118,7 @@
   {#if pinnedNotes.length > 0}
     <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
       <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-        <IconPinFilled /> Pinned
+        <IconPinFilled /> {t("library.home.pinned")}
       </h3>
       <div class={grid}>
         {#each pinnedNotes as e (e.file.path)}
@@ -130,15 +131,15 @@
   <div class="flex flex-col gap-4 p-4 rounded-xl bg-base-2">
     <div class="flex flex-row items-center gap-2">
       <h3 class="text-xl flex flex-row gap-2 items-center font-semibold flex-1">
-        <IconClock /> Recent files
+        <IconClock /> {t("library.home.recent")}
       </h3>
       {#if recentNotes.length > 0}
         <button
           class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
           onclick={clearRecent}
-          title="Clear the list (the notebooks stay)"
+          title={t("library.home.clear-hint")}
         >
-          Clear recent
+          {t("library.home.clear")}
         </button>
       {/if}
     </div>
@@ -155,7 +156,7 @@
       </div>
     {:else}
       <p class="text-content-2">
-        Notebooks you open show up here.
+        {t("library.home.recent-empty")}
       </p>
     {/if}
   </div>
@@ -171,14 +172,14 @@
       >
         <IconAlertTriangle class="text-destructive shrink-0" />
         <span class="flex-1">
-          <span class="font-semibold">{n} {n === 1 ? "note can't" : "notes can't"} be opened.</span>
-          <span class="text-content-2">See what's wrong and what you can do.</span>
+          <span class="font-semibold">{t("library.home.problems", { n })}</span>
+          <span class="text-content-2">{t("library.home.problems-hint")}</span>
         </span>
         <IconChevronRight class="text-content-3 shrink-0" />
       </button>
     {/if}
     <h3 class="text-xl flex flex-row gap-2 items-center font-semibold">
-      <IconFolder /> Browse files
+      <IconFolder /> {t("library.home.browse")}
     </h3>
     <FileBrowser />
   </div>

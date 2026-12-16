@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { page } from "$app/state";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { updater } from "#lib/library/updater.svelte.ts";
   import { capabilities, commands, events, platformWindow } from "#lib/platform/index.ts";
   import type { OpenData, PluginInstalled } from "#lib/tauri/bindings.ts";
@@ -80,7 +81,7 @@
       if (message === last && Date.now() - lastAt < 3000) return;
       last = message;
       lastAt = Date.now();
-      popupManager.add({ type: "destructive", message: `Something went wrong: ${message}` });
+      popupManager.add({ type: "destructive", message: t("shell.app.error-toast", { message }) });
     };
     const onRejection = (e: PromiseRejectionEvent) => report(e.reason);
     const onError = (e: ErrorEvent) => report(e.error ?? e.message);
@@ -226,7 +227,7 @@
   function announcePluginInstall(payload: PluginInstalled) {
     popupManager.add({
       ...installNotice(payload),
-      action: { label: "Open settings", onClick: () => openSettingsSection("plugins") },
+      action: { label: t("shell.app.open-settings"), onClick: () => openSettingsSection("plugins") },
     });
   }
   const hideChrome = $derived(canvasManager.focusMode && !!page.route.id?.startsWith("/edit"));
@@ -260,7 +261,7 @@
         <svelte:boundary onerror={(e) => console.error(e)}>
           {@render children()}
           {#snippet failed(error, reset)}
-            <ErrorPanel {error} {reset} where="this page" />
+            <ErrorPanel {error} {reset} where={t("shell.error.where-page")} />
           {/snippet}
         </svelte:boundary>
       </div>

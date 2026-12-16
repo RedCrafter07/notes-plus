@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { popupManager, type PopupType } from "#lib/state/popupManager.svelte.ts";
   import {
     IconAlertCircle,
@@ -49,7 +50,7 @@
         <button
           type="button"
           class="flex-1 min-w-0 flex items-start gap-2.5 text-left rounded-xl p-0.5 hover:bg-overlay/20 transition-colors cursor-pointer"
-          title="Open notifications"
+          title={t("shell.notifications.open-title")}
           onclick={() => popupManager.openCenter(popup.id)}
         >
           <span
@@ -100,8 +101,8 @@
           <button
             type="button"
             class="w-8 h-8 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-90 transition-all cursor-pointer"
-            aria-label="Dismiss notification"
-            title="Dismiss"
+            aria-label={t("shell.notifications.dismiss-aria")}
+            title={t("shell.notifications.dismiss")}
             onclick={(e) => {
               e.stopPropagation();
               popupManager.remove();

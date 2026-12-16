@@ -2,6 +2,7 @@ import type { Backlink, Block, BlockLink, Layer, Meta, Page } from "#lib/tauri/b
 import { unionBounds, type ContentBounds, type Point2D } from "#lib/util/canvasBounds.ts";
 import { blockBounds, newId } from "./blocks";
 import { isContentLayer } from "./layers";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /*
  * Links from ink, text and images to a page or a note (format v11). A link
@@ -119,9 +120,7 @@ export function sameTabPage<T>(shown: { tab: T; page: number }, current: { tab: 
  */
 export function deletedPageNotice(kind: Resolved["kind"], pageId: string | undefined, pageFound: boolean): string | null {
   if (!pageId || pageFound) return null;
-  return kind === "here"
-    ? "The linked page was deleted, so the notebook stays where it is."
-    : "The linked page was deleted, so the notebook opened where it was left.";
+  return kind === "here" ? t("pages.links.deleted-here") : t("pages.links.deleted-elsewhere");
 }
 
 /** A copy of `b` with `link` set, or with it removed for `null`. Keeps the id. */
@@ -313,7 +312,7 @@ export function linkTitle(link: BlockLink, ctx: LinkCtx): string {
   else if (r.kind === "tab") title = ctx.tabs.find((t) => t.index === r.tab)?.title;
   else if (r.kind === "file") title = ctx.files.find((f) => f.path === r.path)?.title;
   if (title === undefined) return link.label;
-  const name = title.trim() || "Untitled";
+  const name = title.trim() || t("pages.links.untitled");
   const cut = link.page ? link.label.lastIndexOf(" · ") : -1;
   return cut >= 0 ? name + link.label.slice(cut) : name;
 }

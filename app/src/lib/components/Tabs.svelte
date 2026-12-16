@@ -1,5 +1,6 @@
 <script lang="ts">
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { handleSave, saveTab } from "#lib/editor/handleSave.svelte.ts";
@@ -116,14 +117,14 @@
    */
   async function moveToNewWindow(tab: Tab) {
     if (tab.isLinked) {
-      popupManager.add({ type: "info", message: "This notebook is open in another window too, so it cannot move." });
+      popupManager.add({ type: "info", message: t("shell.tabs.move-linked") });
       return;
     }
     // The session's peers follow this window's tab; a new window would not.
     if (collabManager.ownsTab(tab)) {
       popupManager.add({
         type: "info",
-        message: "This notebook is in a live session, so it cannot move. Leave the session first.",
+        message: t("shell.tabs.move-live"),
       });
       return;
     }
@@ -132,7 +133,7 @@
     await mathEditor.settled();
     if (tab.savePromise) await tab.savePromise;
     if ((tab.unsaved || !tab.path) && !(await saveTab(tab, { silent: true }))) {
-      popupManager.add({ type: "destructive", message: "The notebook could not be saved, so it stays in this window." });
+      popupManager.add({ type: "destructive", message: t("shell.tabs.move-failed") });
       return;
     }
     const index = tabManager.tabs.indexOf(tab);
@@ -148,13 +149,13 @@
     if (capabilities.multiWindow) {
       items.push(
         {
-          label: "Duplicate in new window",
+          label: t("shell.tabs.duplicate-window"),
           icon: IconCopy,
           disabled: collabManager.ownsTab(tab),
           onSelect: () => linkedNotes.duplicateInNewWindow(tab),
         },
         {
-          label: "Move to new window",
+          label: t("shell.tabs.move-window"),
           icon: IconExternalLink,
           disabled: tab.isLinked,
           onSelect: () => moveToNewWindow(tab),
@@ -162,7 +163,7 @@
       );
     }
     items.push({
-      label: "Close tab",
+      label: t("shell.tabs.close-tab"),
       icon: IconX,
       onSelect: () => {
         const i = tabManager.tabs.indexOf(tab);
@@ -210,8 +211,8 @@
   const moreOpen = $derived(contextMenuState.menu?.opener === moreButton);
   const moreLabel = $derived(
     inMore("bell") && unread > 0
-      ? `More actions, ${unread} unread notification${unread === 1 ? "" : "s"}`
-      : "More actions",
+      ? t("shell.tabs.more-unread", { n: unread })
+      : t("shell.tabs.more"),
   );
 
   function exportTab() {
@@ -229,29 +230,29 @@
   function moreItems(): MenuItem[] {
     const items: MenuItem[] = [];
     if (inMore("present")) {
-      items.push({ label: "Present (F5)", icon: IconPresentation, onSelect: togglePresenting });
+      items.push({ label: t("shell.tabs.present-menu"), icon: IconPresentation, onSelect: togglePresenting });
     }
     if (inMore("collab")) {
       items.push({
-        label: "Collaborate and share…",
+        label: t("shell.tabs.collab-menu"),
         icon: IconUsers,
         onSelect: () => overlayManager.setOpen(COLLAB_OVERLAY),
       });
     }
     if (inMore("bell")) {
       items.push({
-        label: "Notifications",
+        label: t("shell.tabs.notifications"),
         icon: IconBell,
         badge: unread > 0 ? { count: unread, tone: unreadTone } : undefined,
         onSelect: () => popupManager.toggleCenter(),
       });
     }
     if (inMore("export")) {
-      items.push({ label: "Export… (Ctrl+E)", icon: IconFileExport, onSelect: exportTab });
+      items.push({ label: t("shell.tabs.export-menu"), icon: IconFileExport, onSelect: exportTab });
     }
     if (hasActiveTab) {
       items.push({
-        label: "Notebook settings…",
+        label: t("shell.tabs.settings-menu"),
         icon: IconSettings,
         separator: items.length > 0,
         onSelect: () => overlayManager.setOpen("notebook-settings"),
@@ -333,16 +334,16 @@
       updateTab(-1);
       goto(resolve("/(dashboard)"));
     }}
-    title="Home"
-    aria-label="Home"
+    title={t("shell.tabs.home")}
+    aria-label={t("shell.tabs.home")}
   >
     <IconHome size={BAR_ICON} />
   </button>
   <button
     class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl active:scale-90 border-2 bg-overlay/5 hover:bg-overlay/30 border-content-1/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     onclick={() => palette.toggle()}
-    aria-label="Quick open"
-    title="Quick open: pages, notebooks, commands (Ctrl+K)"
+    aria-label={t("shell.tabs.quick-open")}
+    title={t("shell.tabs.quick-open-title")}
   >
     <IconSearch size={BAR_ICON} />
   </button>
@@ -392,7 +393,7 @@
               <IconLink
                 size={14}
                 class="text-primary shrink-0"
-                aria-label="Synced with another window"
+                aria-label={t("shell.tabs.synced")}
               />
             {/if}
             <span class="truncate">{`${tab.note.meta.title}${tab.unsaved ? " *" : ""}`}</span>
@@ -402,8 +403,8 @@
           <button
             data-no-tear
             class="w-9 h-9 -my-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-success hover:bg-overlay/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            aria-label="Save"
-            title="Save (Ctrl+S)"
+            aria-label={t("shell.tabs.save")}
+            title={t("shell.tabs.save-title")}
             onclick={async () => {
               await handleSave(false);
             }}
@@ -414,8 +415,8 @@
         <button
           data-no-tear
           class="w-9 h-9 -my-1 -mr-1 grid place-items-center rounded-lg opacity-50 hover:opacity-100 hover:text-destructive hover:bg-overlay/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          title="Close {tab.note.meta.title}"
-          aria-label="Close {tab.note.meta.title}"
+          title={t("shell.tabs.close-named", { name: tab.note.meta.title })}
+          aria-label={t("shell.tabs.close-named", { name: tab.note.meta.title })}
           onclick={() => {
             tabManager.remove(i);
           }}
@@ -431,8 +432,8 @@
     onclick={() => {
       editorComponents.toggleRightBar();
     }}
-    aria-label={editorComponents.rightBarOpen ? "Hide pages and layers" : "Show pages and layers"}
-    title="Pages and layers"
+    aria-label={editorComponents.rightBarOpen ? t("shell.tabs.pages-hide") : t("shell.tabs.pages-show")}
+    title={t("shell.tabs.pages-layers")}
   >
     {#if editorComponents.rightBarOpen}
       <IconNotebookOff size={BAR_ICON} />
@@ -444,8 +445,8 @@
   <button
     class="aspect-square h-full shrink-0 transition-all cursor-pointer flex items-center justify-center text-content-2 hover:text-content-1 rounded-xl bg-overlay/5 hover:bg-overlay/30 active:scale-90 border-2 border-content-1/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     onclick={exportTab}
-    aria-label="Export"
-    title="Export (Ctrl+E)"
+    aria-label={t("shell.tabs.export")}
+    title={t("shell.tabs.export-title")}
   >
     <IconFileExport size={BAR_ICON} />
   </button>
@@ -459,8 +460,8 @@
         : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
     ]}
     onclick={togglePresenting}
-    aria-label={presenter.active ? "Stop presenting" : "Present on a second screen"}
-    title={presenter.active ? "Stop presenting (F5)" : "Present on a second screen (F5)"}
+    aria-label={presenter.active ? t("shell.tabs.present-stop") : t("shell.tabs.present")}
+    title={presenter.active ? t("shell.tabs.present-stop-title") : t("shell.tabs.present-title")}
   >
     {#if presenter.active}<IconPresentationOff size={BAR_ICON} />{:else}<IconPresentation size={BAR_ICON} />{/if}
   </button>
@@ -478,8 +479,8 @@
           : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
       ]}
       onclick={() => overlayManager.setOpen(COLLAB_OVERLAY)}
-      aria-label={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
-      title={collabManager.active ? "Manage live collaboration" : "Collaborate and share"}
+      aria-label={collabManager.active ? t("shell.tabs.collab-manage") : t("shell.tabs.collab")}
+      title={collabManager.active ? t("shell.tabs.collab-manage") : t("shell.tabs.collab")}
     >
       <IconUsers size={BAR_ICON} />
       {#if collabManager.active && collabManager.peerList.length > 0}
@@ -500,8 +501,8 @@
           : "text-content-2 hover:text-content-1 bg-overlay/5 hover:bg-overlay/30 border-content-1/10",
       ]}
       onclick={() => popupManager.toggleCenter()}
-      aria-label="Notifications"
-      title="Notifications"
+      aria-label={t("shell.tabs.notifications")}
+      title={t("shell.tabs.notifications")}
     >
       <IconBell size={BAR_ICON} />
       {#if unread > 0}{@render unreadBadge()}{/if}
@@ -520,7 +521,7 @@
       aria-haspopup="menu"
       aria-expanded={moreOpen}
       aria-label={moreLabel}
-      title="More actions"
+      title={t("shell.tabs.more")}
     >
       <IconDots size={BAR_ICON} />
       {#if inMore("bell") && unread > 0}{@render unreadBadge()}{/if}

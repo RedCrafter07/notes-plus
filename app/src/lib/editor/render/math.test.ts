@@ -6,7 +6,7 @@ import {
   loadMath,
   mathSourcesOfPage,
   MATH_STARTUP_TIMEOUT_MS,
-  MATH_TIMEOUT_MESSAGE,
+  mathTimeoutMessage,
   MATH_TIMEOUT_MS,
   resetMathForTests,
   setMathWorkerForTests,
@@ -195,7 +195,7 @@ describe("timeouts", () => {
     expect(getMathShape("slow")).toEqual({ status: "pending" });
 
     vi.advanceTimersByTime(1);
-    expect(getMathShape("slow")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(getMathShape("slow")).toEqual({ status: "failed", error: mathTimeoutMessage() });
     expect(first.terminated).toBe(true);
 
     // The formula behind it was not at fault: it goes to a fresh worker.
@@ -212,15 +212,15 @@ describe("timeouts", () => {
     expect(getMathShape("a")).toEqual({ status: "pending" });
 
     vi.advanceTimersByTime(1);
-    expect(getMathShape("a")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(getMathShape("a")).toEqual({ status: "failed", error: mathTimeoutMessage() });
   });
 
   it("fails the whole queue when the worker never starts, so the wait is not repeated", () => {
     getMathShape("a");
     getMathShape("b");
     vi.advanceTimersByTime(MATH_STARTUP_TIMEOUT_MS);
-    expect(getMathShape("a")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
-    expect(getMathShape("b")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(getMathShape("a")).toEqual({ status: "failed", error: mathTimeoutMessage() });
+    expect(getMathShape("b")).toEqual({ status: "failed", error: mathTimeoutMessage() });
     expect(workers).toHaveLength(1);
   });
 
@@ -231,7 +231,7 @@ describe("timeouts", () => {
     vi.advanceTimersByTime(MATH_TIMEOUT_MS);
 
     first.answer(first.sent[0], SHAPE);
-    expect(getMathShape("slow")).toEqual({ status: "failed", error: MATH_TIMEOUT_MESSAGE });
+    expect(getMathShape("slow")).toEqual({ status: "failed", error: mathTimeoutMessage() });
   });
 });
 

@@ -8,6 +8,7 @@
   import { cleanInlineLatex, inlinePopoverPlacement } from "./math/inlineMath";
   import { insertSnippet, nextSlot, SYMBOL_TABS, type PaletteItem } from "./math/mathSnippets";
   import { getMathShape, MATH_TEXT_FONT, type MathState } from "./render/math";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   const POPOVER_WIDTH = 352;
   // The popover is placed so this much of it fits above the keyboard; its palette scrolls in what is left.
@@ -221,7 +222,7 @@
       spellcheck="false"
       autocapitalize="off"
       autocomplete="off"
-      aria-label="LaTeX source"
+      aria-label={t("editor.math.source")}
       placeholder={"\\frac{a}{b} + x^2"}
       class="shrink-0 block w-full min-h-[4.5rem] rounded-xl bg-base-2 border-2 border-transparent focus:border-primary outline-none px-3 py-2 font-mono text-sm text-content-1 resize-y"
     ></textarea>
@@ -232,7 +233,7 @@
 
     <!-- Symbols and templates for pen and touch. The grid scrolls when the window is short. -->
     <div class="min-h-0 flex flex-col gap-2">
-      <div class="shrink-0 flex flex-wrap gap-1" role="tablist" aria-label="Symbol groups">
+      <div class="shrink-0 flex flex-wrap gap-1" role="tablist" aria-label={t("editor.math.symbol-groups")}>
         {#each SYMBOL_TABS as t (t.id)}
           <button
             type="button"
@@ -271,14 +272,14 @@
 
     <div class="shrink-0 flex items-center gap-2">
       {#if !inline && d}
-        <div class="flex items-center gap-1" role="group" aria-label="Style">
+        <div class="flex items-center gap-1" role="group" aria-label={t("editor.math.style")}>
           <button
             type="button"
             aria-pressed={!d.inline}
             onclick={() => mathEditor.setInline(false)}
             class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {!d.inline ? toggleOn : toggleOff}"
           >
-            Display
+            {t("editor.math.display")}
           </button>
           <button
             type="button"
@@ -286,7 +287,7 @@
             onclick={() => mathEditor.setInline(true)}
             class="h-10 px-3 rounded-xl text-sm font-semibold active:scale-95 transition-all {d.inline ? toggleOn : toggleOff}"
           >
-            Inline
+            {t("editor.math.inline")}
           </button>
         </div>
       {/if}
@@ -298,7 +299,7 @@
         onclick={cancel}
         class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
       >
-        Cancel
+        {t("editor.math.cancel")}
       </button>
       <button
         type="button"
@@ -308,7 +309,7 @@
         onclick={done}
         class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-50"
       >
-        Done
+        {t("editor.math.done")}
       </button>
     </div>
   </div>

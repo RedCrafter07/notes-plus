@@ -1,6 +1,7 @@
 <script lang="ts">
   import { events, type Unlisten } from "#lib/platform/index.ts";
   import { importers } from "#lib/plugins/importers.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { cubicOut } from "svelte/easing";
   import { fade, scale } from "svelte/transition";
 
@@ -11,20 +12,15 @@
   let others = $state(0);
   const count = $derived(notebooks + attachments + others);
   const inEditor = $derived(page.route.id?.startsWith("/edit") ?? false);
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   /** What dropping will do, e.g. "Drop to add 2 images or PDFs and open 1 notebook". */
   const label = $derived.by(() => {
     const parts = [];
     if (attachments)
-      parts.push(
-        inEditor
-          ? `add ${plural(attachments, "image or PDF", "images or PDFs")}`
-          : "add images or PDFs: open a notebook first",
-      );
-    if (notebooks) parts.push(`open ${plural(notebooks, "notebook", "notebooks")}`);
+      parts.push(inEditor ? t("shell.drop.add", { n: attachments }) : t("shell.drop.add-needs-notebook"));
+    if (notebooks) parts.push(t("shell.drop.open", { n: notebooks }));
     // Files of other apps, which a plugin's importer may open (`importers`).
-    if (others) parts.push(`import ${plural(others, "file", "files")}`);
-    return `Drop to ${parts.join(" and ")}`;
+    if (others) parts.push(t("shell.drop.import", { n: others }));
+    return t("shell.drop.label", { what: parts.join(t("shell.drop.join")) });
   });
 
   $effect(() => {

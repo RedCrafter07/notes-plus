@@ -5,6 +5,7 @@
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { followLink, linkContext } from "#lib/util/notes.svelte.ts";
   import { IconLink } from "@tabler/icons-svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { mathEditor } from "./state/mathEditor.svelte";
   import { textEditor } from "./state/textEditor.svelte";
@@ -101,8 +102,8 @@
           if (active === g.id) active = undefined;
         }}
         use:contextMenu={() => menuFor(g)}
-        aria-label="Open link: {titleOf(g)}"
-        title="Open link: {titleOf(g)}"
+        aria-label={t("editor.link-badge.open", { title: titleOf(g) })}
+        title={t("editor.link-badge.open", { title: titleOf(g) })}
       >
         <span
           class="w-7 h-7 grid place-items-center rounded-lg bg-base-1/80 backdrop-blur-md border border-content-1/10 shadow text-primary"

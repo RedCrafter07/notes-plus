@@ -3,6 +3,7 @@
   import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-svelte";
   import JotPagePicker, { JOT_PAGE_PICKER } from "./JotPagePicker.svelte";
   import JotRow from "./JotRow.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { jotStore } from "#lib/state/jotStore.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
@@ -23,8 +24,8 @@
   /** For overdue dates; refreshed each minute. */
   let now = $state(Date.now());
   $effect(() => {
-    const t = setInterval(() => (now = Date.now()), 60_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(timer);
   });
 
   function focusText(id: string, atEnd = false) {
@@ -70,8 +71,8 @@
     if (gone.jot.text.trim()) {
       popupManager.add({
         type: "info",
-        message: "Jot note deleted.",
-        action: { label: "Undo", onClick: () => jotStore.restore(gone.jot, gone.index) },
+        message: t("shell.jot-notes.deleted"),
+        action: { label: t("shell.jot-notes.undo"), onClick: () => jotStore.restore(gone.jot, gone.index) },
       });
     }
   }
@@ -86,25 +87,25 @@
   <div class="flex flex-row items-center gap-2">
     <h3 class="flex flex-row gap-2 items-center font-semibold text-xl flex-1">
       <IconPencil />
-      Jot notes
+      {t("shell.jot-notes.title")}
     </h3>
     {#if hasCompletedJots}
       <button
         type="button"
         class="flex flex-row gap-1 items-center h-10 px-3 rounded-xl text-content-2 hover:text-destructive hover:bg-destructive/10 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         onclick={() => jotStore.clearCompleted()}
-        title="Remove all checked jot notes"
+        title={t("shell.jot-notes.clear-completed-title")}
       >
-        <IconTrash size={16} /> Clear completed
+        <IconTrash size={16} /> {t("shell.jot-notes.clear-completed")}
       </button>
     {/if}
     <button
       type="button"
       class="flex flex-row gap-1 items-center h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       onclick={() => overlayManager.setOpen("jotDown")}
-      title="Jot down (Ctrl+J)"
+      title={t("shell.jot-notes.jot-down-title")}
     >
-      <IconPlus size={18} /> Jot down
+      <IconPlus size={18} /> {t("shell.jot-notes.jot-down")}
     </button>
   </div>
 
@@ -141,7 +142,6 @@
   />
 
   <p class="text-xs text-content-3">
-    Quick thoughts that don't belong in a notebook yet. Press Ctrl+J anywhere to add one. In the list,
-    Enter adds a jot below, Up and Down move between jots, and Delete removes one.
+    {t("shell.jot-notes.hint")}
   </p>
 </div>

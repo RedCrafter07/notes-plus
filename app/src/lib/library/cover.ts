@@ -8,16 +8,17 @@
 import { encodeCanvas } from "#lib/util/encode.ts";
 import type { CoverPicture, CoverStyle, CropRect, NoteCover } from "#lib/tauri/bindings.ts";
 import { coverIcon } from "#lib/library/coverIcons.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 export const COVER_COLORS = [
-  { key: "red", name: "Red" },
-  { key: "peach", name: "Peach" },
-  { key: "yellow", name: "Yellow" },
-  { key: "green", name: "Green" },
-  { key: "teal", name: "Teal" },
-  { key: "blue", name: "Blue" },
-  { key: "mauve", name: "Mauve" },
-  { key: "pink", name: "Pink" },
+  { key: "red", get name() { return t("library.cover.color.red"); } },
+  { key: "peach", get name() { return t("library.cover.color.peach"); } },
+  { key: "yellow", get name() { return t("library.cover.color.yellow"); } },
+  { key: "green", get name() { return t("library.cover.color.green"); } },
+  { key: "teal", get name() { return t("library.cover.color.teal"); } },
+  { key: "blue", get name() { return t("library.cover.color.blue"); } },
+  { key: "mauve", get name() { return t("library.cover.color.mauve"); } },
+  { key: "pink", get name() { return t("library.cover.color.pink"); } },
 ] as const;
 
 export type CoverColor = (typeof COVER_COLORS)[number]["key"];

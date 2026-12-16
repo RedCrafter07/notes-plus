@@ -7,6 +7,8 @@ import { pages } from "./de/pages.ts";
 import { settings } from "./de/settings.ts";
 import { library } from "./de/library.ts";
 import { exporting } from "./de/exporting.ts";
+import { common } from "./de/common.ts";
+import { misc } from "./de/misc.ts";
 
 /**
  * The interface strings in German, one file per area under `de/`. Typed as a
@@ -21,4 +23,6 @@ export const de: Record<MessageKey, Message> = {
   ...settings,
   ...library,
   ...exporting,
+  ...common,
+  ...misc,
 };

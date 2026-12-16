@@ -56,6 +56,7 @@
   import { LEVEL_MIN_TURN } from "./straighten/level";
   import type { Strengths } from "./straighten/session";
   import { besideBox, overlaps } from "./popoverPlace";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
 
   let height = $state(0);
@@ -206,12 +207,15 @@
     mathEditor.edit(target.layerId, target.block);
   }
 
-  const ARRANGE: { how: Arrange; label: string; icon: typeof IconStackFront }[] = [
-    { how: "front", label: "Bring to front", icon: IconStackFront },
-    { how: "forward", label: "Bring forward", icon: IconStackForward },
-    { how: "backward", label: "Send backward", icon: IconStackBackward },
-    { how: "back", label: "Send to back", icon: IconStackBack },
-  ];
+  // A function, not a constant: the labels are read at render, so they follow the language.
+  function arrangeItems(): { how: Arrange; label: string; icon: typeof IconStackFront }[] {
+    return [
+      { how: "front", label: t("editor.lasso.arrange.front"), icon: IconStackFront },
+      { how: "forward", label: t("editor.lasso.arrange.forward"), icon: IconStackForward },
+      { how: "backward", label: t("editor.lasso.arrange.backward"), icon: IconStackBackward },
+      { how: "back", label: t("editor.lasso.arrange.back"), icon: IconStackBack },
+    ];
+  }
   function openArrange() {
     arrangeOpen = !arrangeOpen;
     widthOpen = moveOpen = colorOpen = fillOpen = straightenOpen = false;
@@ -297,7 +301,7 @@
   }
   function commitWriting(v: number) {
     straightenHeld = null;
-    lassoManager.commitStraighten(withWriting(v), "Straighten writing");
+    lassoManager.commitStraighten(withWriting(v), t("editor.lasso.writing"));
   }
   /** The strengths with the smoothing slider at `v` %: the note's other settings stay. */
   const withSmooth = (v: number): Strengths => ({ ...lassoManager.straightenShown, smooth: Math.round(v) / 100 });
@@ -307,7 +311,7 @@
   }
   function commitSmooth(v: number) {
     straightenHeld = null;
-    lassoManager.commitStraighten(withSmooth(v), "Smooth lines");
+    lassoManager.commitStraighten(withSmooth(v), t("editor.lasso.smooth"));
   }
   function cancelStraighten() {
     straightenHeld = null;
@@ -317,7 +321,7 @@
   function toggleSnap() {
     lassoManager.straightenSnap = !lassoManager.straightenSnap;
     const shown = lassoManager.straightenShown;
-    if (shown.writing > 0) lassoManager.commitStraighten({ ...shown, snap: lassoManager.straightenSnap }, "Straighten writing");
+    if (shown.writing > 0) lassoManager.commitStraighten({ ...shown, snap: lassoManager.straightenSnap }, t("editor.lasso.writing"));
   }
 
   function changeWidth(v: number) {
@@ -427,8 +431,8 @@
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => blockClipboard.cut()}
-      aria-label="Cut selection"
-      title="Cut (Ctrl+X)"
+      aria-label={t("editor.lasso.cut")}
+      title={t("editor.lasso.cut.title")}
     >
       <IconScissors />
     </button>
@@ -436,8 +440,8 @@
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => blockClipboard.copy()}
-      aria-label="Copy selection"
-      title="Copy (Ctrl+C), also to paste into another notebook"
+      aria-label={t("editor.lasso.copy")}
+      title={t("editor.lasso.copy.title")}
     >
       <IconClipboard />
     </button>
@@ -445,8 +449,8 @@
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => copySelectionImage()}
-      aria-label="Copy as image"
-      title="Copy as image, to paste into another app"
+      aria-label={t("editor.lasso.copy-image")}
+      title={t("editor.lasso.copy-image.title")}
     >
       <IconPhoto />
     </button>
@@ -456,8 +460,8 @@
         e.stopPropagation();
         lassoManager.duplicateSelection();
       }}
-      aria-label="Duplicate selection"
-      title="Duplicate"
+      aria-label={t("editor.lasso.duplicate")}
+      title={t("editor.lasso.duplicate.title")}
     >
       <IconCopy />
     </button>
@@ -467,8 +471,8 @@
           class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
           onpointerdown={(e) => e.stopPropagation()}
           onclick={editFormula}
-          aria-label="Edit formula"
-          title="Edit formula"
+          aria-label={t("editor.lasso.formula.edit")}
+          title={t("editor.lasso.formula.edit")}
         >
           <IconMathFunction />
         </button>
@@ -477,8 +481,8 @@
         class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => void navigator.clipboard?.writeText(formula.block.latex)}
-        aria-label="Copy LaTeX"
-        title="Copy LaTeX"
+        aria-label={t("editor.lasso.latex.copy")}
+        title={t("editor.lasso.latex.copy")}
       >
         <IconCode />
       </button>
@@ -488,8 +492,8 @@
         class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => lassoManager.coverWithTape(canvasManager.colors.tape ?? TAPE_COLORS[0])}
-        aria-label="Cover with tape"
-        title="Cover with tape: one tape over the selection, on the active layer"
+        aria-label={t("editor.lasso.tape.cover")}
+        title={t("editor.lasso.tape.cover.title")}
       >
         <IconBandage />
       </button>
@@ -502,9 +506,9 @@
       ]}
       onpointerdown={(e) => e.stopPropagation()}
       onclick={openColor}
-      aria-label="Colour"
+      aria-label={t("editor.lasso.colour")}
       aria-expanded={colorOpen}
-      title="Colour"
+      title={t("editor.lasso.colour")}
     >
       <span
         class="block w-6 h-6 rounded-full border-2 border-content-3"
@@ -519,9 +523,9 @@
         ]}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={openFill}
-        aria-label="Fill"
+        aria-label={t("editor.fill.group")}
         aria-expanded={fillOpen}
-        title="Fill of closed shapes"
+        title={t("editor.toolbar.shape-fill.title")}
       >
         <IconBucketDroplet />
       </button>
@@ -534,9 +538,9 @@
         ]}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={openWidth}
-        aria-label="Line width"
+        aria-label={t("editor.lasso.width")}
         aria-expanded={widthOpen}
-        title="Line width"
+        title={t("editor.lasso.width")}
       >
         <IconLineHeight />
       </button>
@@ -549,9 +553,9 @@
         ]}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={openStraighten}
-        aria-label="Straighten"
+        aria-label={t("editor.lasso.straighten")}
         aria-expanded={straightenOpen}
-        title="Straighten: level the selection, line up writing"
+        title={t("editor.lasso.straighten.title")}
       >
         <IconBaseline />
       </button>
@@ -566,14 +570,14 @@
           const src = contentManager.assets(img.asset);
           if (!src) return;
           cropDialog.open({
-            title: "Crop image",
+            title: t("editor.lasso.crop"),
             src,
             initial: img.crop ?? null,
             onApply: (next) => lassoManager.cropSelectedImage(next),
           });
         }}
-        aria-label="Crop image"
-        title="Crop image"
+        aria-label={t("editor.lasso.crop")}
+        title={t("editor.lasso.crop")}
       >
         <IconCrop />
       </button>
@@ -582,8 +586,8 @@
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => lassoManager.mirrorSelection("x")}
-      aria-label="Flip horizontally"
-      title="Flip horizontally"
+      aria-label={t("editor.lasso.flip-horizontal")}
+      title={t("editor.lasso.flip-horizontal")}
     >
       <IconFlipHorizontal />
     </button>
@@ -591,8 +595,8 @@
       class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => lassoManager.mirrorSelection("y")}
-      aria-label="Flip vertically"
-      title="Flip vertically"
+      aria-label={t("editor.lasso.flip-vertical")}
+      title={t("editor.lasso.flip-vertical")}
     >
       <IconFlipVertical />
     </button>
@@ -603,9 +607,9 @@
       ]}
       onpointerdown={(e) => e.stopPropagation()}
       onclick={openArrange}
-      aria-label="Arrange"
+      aria-label={t("editor.lasso.arrange")}
       aria-expanded={arrangeOpen}
-      title="Arrange: bring to front or send to back within the layer"
+      title={t("editor.lasso.arrange.title")}
     >
       <IconStack2 />
     </button>
@@ -616,9 +620,9 @@
       ]}
       onpointerdown={(e) => e.stopPropagation()}
       onclick={openMove}
-      aria-label="Move to page"
+      aria-label={t("editor.lasso.move")}
       aria-expanded={moveOpen}
-      title="Move to another page, at the same position"
+      title={t("editor.lasso.move.title")}
     >
       <IconFileArrowRight />
     </button>
@@ -629,8 +633,8 @@
           class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
           onpointerdown={(e) => e.stopPropagation()}
           onclick={() => followLink(link)}
-          aria-label="Open link"
-          title="Open “{link.label}”"
+          aria-label={t("editor.lasso.link.open")}
+          title={t("editor.lasso.link.open.title", { label: link.label })}
         >
           <IconExternalLink />
         </button>
@@ -640,8 +644,8 @@
           class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
           onpointerdown={(e) => e.stopPropagation()}
           onclick={openLinkPicker}
-          aria-label="Link…"
-          title={link ? "Change the link to another page or notebook" : "Link to a page or notebook"}
+          aria-label={t("editor.lasso.link")}
+          title={link ? t("editor.lasso.link.change.title") : t("editor.lasso.link.add.title")}
         >
           <IconLink />
         </button>
@@ -651,8 +655,8 @@
           class="cursor-pointer p-2 rounded-lg hover:bg-overlay/30 active:scale-90 transition-all"
           onpointerdown={(e) => e.stopPropagation()}
           onclick={() => lassoManager.unlinkSelection()}
-          aria-label="Remove link"
-          title="Remove link (the ink stays)"
+          aria-label={t("editor.lasso.link.remove")}
+          title={t("editor.lasso.link.remove.title")}
         >
           <IconLinkOff />
         </button>
@@ -668,10 +672,10 @@
       onpointerdown={(e) => e.stopPropagation()}
       onclick={() => (lassoManager.scaleWidths = !lassoManager.scaleWidths)}
       aria-pressed={lassoManager.scaleWidths}
-      aria-label="Scale line widths with the selection"
+      aria-label={t("editor.lasso.scale-widths")}
       title={lassoManager.scaleWidths
-        ? "Scaling also scales line widths and text (tap to keep them)"
-        : "Scaling keeps line widths and text size (tap to scale them too)"}
+        ? t("editor.lasso.scale-widths.on")
+        : t("editor.lasso.scale-widths.off")}
     >
       <IconArrowsDiagonal />
     </button>
@@ -685,10 +689,10 @@
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => (lassoManager.rotationLock = !lassoManager.rotationLock)}
         aria-pressed={lassoManager.rotationLock}
-        aria-label="Lock rotation"
+        aria-label={t("editor.lasso.rotation-lock")}
         title={lassoManager.rotationLock
-          ? "Rotation locked: two fingers only move and scale (tap to unlock)"
-          : "Two fingers also rotate (tap to lock rotation)"}
+          ? t("editor.lasso.rotation-lock.on")
+          : t("editor.lasso.rotation-lock.off")}
       >
         {#if lassoManager.rotationLock}<IconLock />{:else}<IconRotate2 />{/if}
       </button>
@@ -701,8 +705,8 @@
         e.stopPropagation();
         lassoManager.deleteSelection();
       }}
-      aria-label="Delete selection"
-      title="Delete"
+      aria-label={t("editor.lasso.delete")}
+      title={t("editor.lasso.delete.title")}
     >
       <IconTrash />
     </button>
@@ -718,28 +722,28 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Move to page"
+        aria-label={t("editor.lasso.move")}
         onpointerdown={(e) => e.stopPropagation()}
       >
         <button class={row} disabled={here === 0} onclick={() => moveTo(here - 1)}>
-          <IconArrowLeft size={20} /> <span>Previous page</span>
+          <IconArrowLeft size={20} /> <span>{t("editor.view.prev-page")}</span>
         </button>
         <button class={row} disabled={here >= pageCount - 1} onclick={() => moveTo(here + 1)}>
-          <IconArrowRight size={20} /> <span>Next page</span>
+          <IconArrowRight size={20} /> <span>{t("editor.view.next-page")}</span>
         </button>
         <button class={row} onclick={() => moveTo("new")}>
-          <IconFilePlus size={20} /> <span>New page after this one</span>
+          <IconFilePlus size={20} /> <span>{t("editor.lasso.move.new")}</span>
         </button>
         {#if pageCount > 2}
           <div class="mx-2 my-1 border-t border-content-1/10"></div>
-          <span class="px-3 pt-1 text-sm text-content-3">Page</span>
+          <span class="px-3 pt-1 text-sm text-content-3">{t("editor.lasso.move.page")}</span>
           <div class="grid grid-cols-5 gap-1 p-1 max-h-48 overflow-y-auto">
             {#each contentManager.pages as p, i (p.id)}
               <button
                 class="h-10 rounded-lg tabular-nums hover:bg-overlay/30 active:scale-95 transition-all disabled:bg-primary/15 disabled:text-primary"
                 disabled={i === here}
-                title={i === here ? "This page" : p.name}
-                aria-label="Page {i + 1}"
+                title={i === here ? t("editor.lasso.move.this-page") : p.name}
+                aria-label={t("editor.lasso.move.page-n", { n: i + 1 })}
                 onclick={() => moveTo(i)}
               >
                 {i + 1}
@@ -759,13 +763,13 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Colour"
+        aria-label={t("editor.lasso.colour")}
         onpointerdown={(e) => e.stopPropagation()}
       >
         <div class="flex flex-row flex-wrap gap-1">
           {#each palette as c, i (i)}
             {@const active = c === color}
-            <button class={swatch} onclick={() => lassoManager.colorSelection(c)} aria-label="Colour {c}" aria-pressed={active} title={c}>
+            <button class={swatch} onclick={() => lassoManager.colorSelection(c)} aria-label={t("editor.toolbar.colour", { color: c })} aria-pressed={active} title={c}>
               <span
                 class={[
                   "rounded-full transition-all border border-content-1/30",
@@ -778,9 +782,9 @@
           <button
             class={[swatch, customOpen && "bg-primary/20 text-primary"]}
             onclick={openCustom}
-            aria-label="Custom colour"
+            aria-label={t("editor.lasso.colour.custom")}
             aria-expanded={customOpen}
-            title="Custom colour"
+            title={t("editor.lasso.colour.custom")}
           >
             <IconColorPicker />
           </button>
@@ -799,7 +803,7 @@
               disabled={palette.includes(custom)}
               onclick={saveCustom}
             >
-              <IconPlus size={20} /> <span>Add to palette</span>
+              <IconPlus size={20} /> <span>{t("editor.lasso.palette-add")}</span>
             </button>
           </div>
         {/if}
@@ -814,7 +818,7 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Fill"
+        aria-label={t("editor.fill.group")}
         onpointerdown={(e) => e.stopPropagation()}
         onpointerup={() => lassoManager.endRecolor()}
         onpointercancel={() => lassoManager.endRecolor()}
@@ -837,10 +841,10 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Arrange"
+        aria-label={t("editor.lasso.arrange")}
         onpointerdown={(e) => e.stopPropagation()}
       >
-        {#each ARRANGE as a (a.how)}
+        {#each arrangeItems() as a (a.how)}
           <button
             class="flex flex-row items-center gap-3 px-3 h-11 rounded-lg text-left hover:bg-overlay/30 active:scale-95 transition-all"
             onclick={() => lassoManager.arrangeSelection(a.how)}
@@ -865,7 +869,7 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Straighten"
+        aria-label={t("editor.lasso.straighten")}
         onpointerdown={(e) => e.stopPropagation()}
       >
         <!-- One undo step; the popover stays open on the levelled selection. -->
@@ -877,13 +881,13 @@
           disabled={!levelReady}
           onclick={() => lassoManager.levelSelection()}
           title={levelReady
-            ? `Turn the selection ${levelDegrees.toFixed(1)}° so it lines up with the page`
+            ? t("editor.lasso.level.title", { degrees: levelDegrees.toFixed(1) })
             : level
-              ? "Already level"
-              : "No clear direction to level by"}
+              ? t("editor.lasso.level.done")
+              : t("editor.lasso.level.none")}
         >
           <IconAngle size={20} />
-          <span>Level</span>
+          <span>{t("editor.lasso.level")}</span>
           {#if levelReady}
             <span class="ml-auto tabular-nums text-content-3">{levelDegrees.toFixed(1)}°</span>
           {/if}
@@ -892,11 +896,11 @@
         {#if writing && writing.lines.length > 0}
           <div class={["flex flex-col gap-3", straightenFade && straightenHeld !== "writing" && "opacity-30"]}>
             <div class="flex flex-row justify-between text-sm text-content-2">
-              <span>Straighten writing</span>
+              <span>{t("editor.lasso.writing")}</span>
               <span class="tabular-nums">{Math.round(straightenValues.writing * 100)} %</span>
             </div>
             <Slider
-              label="Straighten writing, percent"
+              label={t("editor.lasso.writing.slider")}
               min={0}
               max={100}
               step={5}
@@ -912,23 +916,23 @@
                 straightenFade && "opacity-30",
               ]}
               aria-pressed={lassoManager.straightenSnap}
-              title="Also lift or lower each word onto its line, not only level the line"
+              title={t("editor.lasso.snap.title")}
               onclick={toggleSnap}
             >
-              Move words onto the line
+              {t("editor.lasso.snap")}
             </button>
           </div>
         {:else if lassoManager.straighten}
-          <p class="text-xs text-content-3">No lines of writing found</p>
+          <p class="text-xs text-content-3">{t("editor.lasso.writing.none")}</p>
         {/if}
         {#if smoothable}
           <div class={["flex flex-col gap-3", straightenFade && straightenHeld !== "smooth" && "opacity-30"]}>
             <div class="flex flex-row justify-between text-sm text-content-2">
-              <span>Smooth lines</span>
+              <span>{t("editor.lasso.smooth")}</span>
               <span class="tabular-nums">{Math.round(straightenValues.smooth * 100)} %</span>
             </div>
             <Slider
-              label="Smooth lines, percent"
+              label={t("editor.lasso.smooth.slider")}
               min={0}
               max={100}
               step={5}
@@ -939,11 +943,11 @@
             />
           </div>
         {:else if lassoManager.straighten}
-          <p class="text-xs text-content-3">No long lines or curves to smooth</p>
+          <p class="text-xs text-content-3">{t("editor.lasso.smooth.none")}</p>
         {/if}
         {#if hasFrames}
           <p class={["text-xs text-content-3", straightenFade && "opacity-30"]}>
-            Text, pictures and formulas stay as they are; Level turns them too.
+            {t("editor.lasso.frames-note")}
           </p>
         {/if}
       </div>
@@ -957,18 +961,18 @@
         bind:clientHeight={popoverHeight}
         bind:clientWidth={popoverWidth}
         role="group"
-        aria-label="Line width"
+        aria-label={t("editor.lasso.width")}
         onpointerdown={(e) => e.stopPropagation()}
       >
         <div class="flex flex-row justify-between text-sm text-content-2">
-          <span>{commonWidth !== null ? "Line width" : "Line width (mixed)"}</span>
+          <span>{commonWidth !== null ? t("editor.lasso.width") : t("editor.lasso.width.mixed")}</span>
           <span class="tabular-nums">
             {commonWidth !== null ? formatSize(sliderValue) : `${sliderValue} %`}
           </span>
         </div>
         {#if commonWidth !== null}
           <Slider
-            label="Line width"
+            label={t("editor.lasso.width")}
             min={PEN.min}
             max={PEN.max}
             step={PEN.step ?? 1}
@@ -978,7 +982,7 @@
           />
         {:else}
           <Slider
-            label="Line width, percent of current"
+            label={t("editor.lasso.width.percent")}
             min={25}
             max={400}
             step={5}

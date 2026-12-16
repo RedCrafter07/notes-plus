@@ -7,6 +7,8 @@
  * day with a DST change is still one day, not 23 or 25 hours of ms.
  */
 
+import { locale, t } from "#lib/i18n/index.svelte.ts";
+
 /** What one card's progress holds. Stored per card by the caller. */
 export interface CardProgress {
   /** Box 1 to 5: 1 is reviewed tomorrow, 5 every 30 days. */
@@ -22,7 +24,6 @@ export const INTERVAL_DAYS: readonly number[] = [1, 3, 7, 14, 30];
 
 const MAX_LEVEL = INTERVAL_DAYS.length;
 const DAY_MS = 86_400_000;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Local midnight at the start of the day `ms` falls on. */
 export function startOfDay(ms: number): number {
@@ -95,12 +96,16 @@ function dayNumber(ms: number): number {
 export function formatDue(due: number, now: number): string {
   if (!Number.isFinite(due) || !Number.isFinite(now)) return "";
   const days = dayNumber(due) - dayNumber(now);
-  if (days <= 0) return "today";
-  if (days === 1) return "tomorrow";
-  if (days <= 30) return `in ${days} days`;
+  if (days <= 0) return t("misc.study.due.today");
+  if (days === 1) return t("misc.study.due.tomorrow");
+  if (days <= 30) return t("misc.study.due.in-days", { n: days });
+  // The month name follows the language; the day and year order is the message's.
   const d = new Date(due);
-  const year = d.getFullYear() === new Date(now).getFullYear() ? "" : ` ${d.getFullYear()}`;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${year}`;
+  const day = d.getDate();
+  const month = new Intl.DateTimeFormat(locale.current, { month: "short" }).format(d);
+  return d.getFullYear() === new Date(now).getFullYear()
+    ? t("misc.study.due.date", { day, month })
+    : t("misc.study.due.date-year", { day, month, year: d.getFullYear() });
 }
 
 /** The progress with one card graded. Returns a new map: `cards` is not edited. */

@@ -22,6 +22,7 @@ import { math } from "./mathHandlers";
 import { laser } from "./laserHandlers";
 import type { ToolHandlers } from "./types";
 import type { Settings } from "#lib/tauri/bindings.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 /** Which list of swatches a tool uses; each is a key of `Settings`. */
 export type Palette = keyof Pick<Settings, "colors" | "highlighter_colors">;
@@ -76,86 +77,87 @@ export interface ToolDef {
   hidden?: boolean;
 }
 
+// The labels are getters, not strings: they are read when shown, so they follow the language.
 export const TOOLS = {
   pen: {
-    label: "Pen",
-    action: "Draw",
+    get label() { return t("editor.tool.pen"); },
+    get action() { return t("editor.tool.pen.action"); },
     icon: IconPencil,
     handlers: pen,
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 100, default: 4, presets: [2, 4, 8], presetsKey: "pen_size_presets", step: 0.5 },
+    size: { get label() { return t("editor.size.thickness"); }, min: 0.5, max: 100, default: 4, presets: [2, 4, 8], presetsKey: "pen_size_presets", step: 0.5 },
   },
   highlighter: {
-    label: "Highlighter",
-    action: "Highlight",
+    get label() { return t("editor.tool.highlighter"); },
+    get action() { return t("editor.tool.highlighter.action"); },
     icon: IconHighlight,
     handlers: highlighter,
     palette: "highlighter_colors",
     defaultColor: "#ffe600",
     opacity: 0.35,
-    size: { label: "Thickness", min: 6, max: 200, default: 20, presets: [12, 20, 32], presetsKey: "highlighter_size_presets" },
+    size: { get label() { return t("editor.size.thickness"); }, min: 6, max: 200, default: 20, presets: [12, 20, 32], presetsKey: "highlighter_size_presets" },
   },
   shape: {
-    label: "Shapes",
-    action: "Draw shape",
+    get label() { return t("editor.tool.shape"); },
+    get action() { return t("editor.tool.shape.action"); },
     icon: IconTriangleSquareCircle,
     handlers: shape,
     palette: "colors",
     defaultColor: "#000000",
     opacity: 1,
-    size: { label: "Thickness", min: 0.5, max: 100, default: 3, presets: [2, 3, 6], presetsKey: "shape_size_presets", step: 0.5 },
+    size: { get label() { return t("editor.size.thickness"); }, min: 0.5, max: 100, default: 3, presets: [2, 3, 6], presetsKey: "shape_size_presets", step: 0.5 },
   },
   eraser: {
-    label: "Eraser",
-    action: "Erase",
+    get label() { return t("editor.tool.eraser"); },
+    get action() { return t("editor.tool.eraser.action"); },
     icon: IconEraser,
     handlers: eraser,
-    size: { label: "Eraser size", min: 4, max: 200, default: 24, presets: [10, 24, 60] },
+    size: { get label() { return t("editor.size.eraser"); }, min: 4, max: 200, default: 24, presets: [10, 24, 60] },
   },
   lasso: {
-    label: "Select",
-    action: "Select",
+    get label() { return t("editor.tool.lasso"); },
+    get action() { return t("editor.tool.lasso.action"); },
     icon: IconLasso,
     handlers: lasso,
   },
   text: {
-    label: "Text",
-    action: "Edit text",
+    get label() { return t("editor.tool.text"); },
+    get action() { return t("editor.tool.text.action"); },
     icon: IconTypography,
     handlers: text,
     palette: "colors",
     defaultColor: "#000000",
-    size: { label: "Font size", min: 16, max: 192, default: 36, presets: [28, 36, 56] },
+    size: { get label() { return t("editor.size.font"); }, min: 16, max: 192, default: 36, presets: [28, 36, 56] },
   },
   math: {
-    label: "Formula",
-    action: "Edit formula",
+    get label() { return t("editor.tool.math"); },
+    get action() { return t("editor.tool.math.action"); },
     icon: IconMathFunction,
     handlers: math,
     palette: "colors",
     defaultColor: "#000000",
-    size: { label: "Font size", min: 16, max: 192, default: 40, presets: [28, 40, 56] },
+    size: { get label() { return t("editor.size.font"); }, min: 16, max: 192, default: 40, presets: [28, 40, 56] },
   },
   tape: {
-    label: "Tape",
-    action: "Tape",
+    get label() { return t("editor.tool.tape"); },
+    get action() { return t("editor.tool.tape.action"); },
     icon: IconBandage,
     handlers: tape,
     defaultColor: TAPE_COLORS[0],
-    size: { label: "Width", min: 8, max: 200, default: 40, presets: [24, 40, 72] },
+    size: { get label() { return t("editor.size.width"); }, min: 8, max: 200, default: 40, presets: [24, 40, 72] },
   },
   laser: {
-    label: "Laser pointer",
-    action: "Point",
+    get label() { return t("editor.tool.laser"); },
+    get action() { return t("editor.tool.laser.action"); },
     icon: IconPointer,
     handlers: laser,
     transient: true,
   },
   study: {
-    label: "Study mode",
-    action: "Study",
+    get label() { return t("editor.tool.study"); },
+    get action() { return t("editor.tool.study.action"); },
     icon: IconSchool,
     handlers: study,
     transient: true,

@@ -13,6 +13,7 @@ import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { libraryDialog } from "#lib/library/actions.svelte.ts";
 import type { Tab } from "#lib/state/tab.svelte.ts";
 import { commands } from "#lib/platform/index.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import type { BlockLink, JotPageRef, OpenData } from "#lib/tauri/bindings.ts";
 
 /** A new notebook, in `folder` if given (the file browser's "New notebook here"). */
@@ -201,10 +202,10 @@ export async function followLink(link: BlockLink) {
       const editable = !collabManager.isViewOnlyTab(shown.tab);
       popupManager.add({
         type: "warning",
-        message: `“${link.label}” is not in the library any more.`,
+        message: t("library.link.missing", { label: link.label }),
         action: editable
           ? {
-              label: "Remove link",
+              label: t("library.link.remove"),
               onClick: () => {
                 const now = { tab: tabManager.tab, page: contentManager.currentPage };
                 if (sameTabPage(shown, now)) removeLinkGroup(link.id);
@@ -221,7 +222,7 @@ export async function followLink(link: BlockLink) {
  * Ink on a locked layer keeps its link.
  */
 export function removeLinkGroup(linkId: string) {
-  tabManager.transact("Remove link", () => {
+  tabManager.transact(t("common.history.remove-link"), () => {
     for (const layer of contentManager.layers) {
       if (layer.locked) continue;
       const blocks = unlinkGroup(layer.blocks, linkId);

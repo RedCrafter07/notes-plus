@@ -18,6 +18,7 @@ import { commands } from "#lib/platform/index.ts";
 import type { CropRect, ExportRegion, Layer, Page } from "#lib/tauri/bindings.ts";
 import { defaultsStore } from "./defaultsStore.svelte";
 import { settingsStore } from "./settingsStore.svelte";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { tabManager } from "./tabManager.svelte";
 
 const MIN_ZOOM = 0.1;
@@ -85,7 +86,7 @@ class ContentManager {
    * It joins the section of the page before it.
    */
   public addPage(after = this.currentPage) {
-    tabManager.transact("Add page", () => {
+    tabManager.transact(t("pages.history.add-page"), () => {
       const page = this.newPageAfter(after);
       const pages = this.pages.slice();
       pages.splice(after + 1, 0, page);
@@ -102,7 +103,7 @@ class ContentManager {
   public newPageAfter(after: number): Page {
     const source = settingsStore.store.use_last_page_settings ? this.pages[after] : undefined;
     return {
-      ...this.#blankPage(source, `Page ${this.pages.length + 1}`),
+      ...this.#blankPage(source, t("pages.default.page-name", { n: this.pages.length + 1 })),
       section: $state.snapshot(this.pages[after]?.section) ?? null,
     };
   }
@@ -116,7 +117,7 @@ class ContentManager {
   public insertPages(
     newPages: Page[],
     at = this.pages.length,
-    label = "Insert pages",
+    label = t("pages.history.insert-pages"),
     keepIds: ReadonlySet<string> = new Set(),
   ) {
     if (newPages.length === 0) return;
@@ -144,7 +145,7 @@ class ContentManager {
     const src = this.pages[i];
     if (!src) return;
 
-    tabManager.transact("Duplicate page", () => {
+    tabManager.transact(t("pages.history.duplicate-page"), () => {
       const copy = this.#copyOf(src);
       const pages = this.pages.slice();
       pages.splice(i + 1, 0, copy);
@@ -154,9 +155,9 @@ class ContentManager {
   }
 
   public deletePage(i: number) {
-    tabManager.transact("Delete page", () => {
+    tabManager.transact(t("pages.history.delete-page"), () => {
       const pages = this.pages.filter((_, j) => j !== i);
-      if (pages.length === 0) pages.push(this.#blankPage(this.page, "Page 1"));
+      if (pages.length === 0) pages.push(this.#blankPage(this.page, t("pages.default.page-name", { n: 1 })));
 
       const current = this.currentPage;
       this.pages = pages;
@@ -183,7 +184,7 @@ class ContentManager {
 
   /** Adds a blank page at the end, as the first page of a new section. */
   public addSection(name: string) {
-    tabManager.transact("Add section", () => {
+    tabManager.transact(t("pages.history.add-section"), () => {
       this.addPage(this.pages.length - 1);
       const i = this.pages.length - 1;
       this.pages = startSection(this.pages, i, name);
@@ -194,9 +195,9 @@ class ContentManager {
   /** Deletes several pages in one step (keeping at least one page). */
   public deletePages(indices: number[], label?: string) {
     const gone = new Set(indices);
-    this.restructure(label ?? (gone.size === 1 ? "Delete page" : "Delete pages"), (pages) => {
+    this.restructure(label ?? t("pages.history.delete-pages", { n: gone.size }), (pages) => {
       const rest = pages.filter((_, i) => !gone.has(i));
-      return rest.length ? rest : [this.#blankPage(pages[0], "Page 1")];
+      return rest.length ? rest : [this.#blankPage(pages[0], t("pages.default.page-name", { n: 1 }))];
     });
   }
 
@@ -208,7 +209,7 @@ class ContentManager {
     const first = Math.min(...indices);
     const id = this.pages[first]?.id;
     if (indices.length < 2 || !id) return;
-    this.restructure("Merge pages", (pages) => mergePages(pages, indices, () => crypto.randomUUID()));
+    this.restructure(t("pages.history.merge-pages"), (pages) => mergePages(pages, indices, () => crypto.randomUUID()));
     const i = this.pages.findIndex((p) => p.id === id);
     if (i >= 0) this.currentPage = i;
   }
@@ -217,7 +218,7 @@ class ContentManager {
   public duplicatePages(indices: number[]) {
     const sorted = [...indices].sort((a, b) => a - b);
     if (sorted.length === 0) return;
-    this.restructure(sorted.length === 1 ? "Duplicate page" : "Duplicate pages", (pages) => {
+    this.restructure(t("pages.history.duplicate-pages", { n: sorted.length }), (pages) => {
       const fresh = new Map<string, string>();
       const copies = sorted.map((i) => this.#copyOf(pages[i], fresh));
       const out = pages.slice();
@@ -240,7 +241,7 @@ class ContentManager {
   }
 
   /** Applies page setup to one page, or to every page with `all`. */
-  public setPageProps(i: number | "all", props: PageProps, label = "Page setup") {
+  public setPageProps(i: number | "all", props: PageProps, label = t("pages.history.page-setup")) {
     tabManager.transact(label, () => {
       this.pages = this.pages.map((p, j) =>
         i === "all" || i === j ? { ...p, ...props } : p,
@@ -252,7 +253,11 @@ class ContentManager {
   public toggleBookmark(i: number) {
     const p = this.pages[i];
     if (!p) return;
-    this.setPageProps(i, { bookmarked: !p.bookmarked }, p.bookmarked ? "Remove bookmark" : "Bookmark page");
+    this.setPageProps(
+      i,
+      { bookmarked: !p.bookmarked },
+      p.bookmarked ? t("pages.history.remove-bookmark") : t("pages.history.bookmark-page"),
+    );
   }
 
   /** Indices of the starred pages, in page order. */
@@ -263,13 +268,13 @@ class ContentManager {
   /** Scales pages and everything on them by `k` (one undo step, see resizePage.ts). */
   public resizePages(indices: number[], k: number) {
     const which = new Set(indices);
-    this.restructure(which.size === 1 ? "Scale page" : "Scale pages", (pages) =>
+    this.restructure(t("pages.history.scale-pages", { n: which.size }), (pages) =>
       pages.map((p, i) => (which.has(i) ? resizePage(p, k) : p)),
     );
   }
 
   /** Replaces a page's export regions (one undo step). */
-  public setRegions(i: number, regions: ExportRegion[], label = "Edit export regions") {
+  public setRegions(i: number, regions: ExportRegion[], label = t("pages.history.edit-export-regions")) {
     if (!this.pages[i]) return;
     tabManager.transact(label, () => {
       this.pages = this.pages.map((p, j) => (j === i ? { ...p, regions } : p));
@@ -279,7 +284,7 @@ class ContentManager {
   /** Applies (or resets) a non-destructive crop on page `i`'s PDF background. */
   public cropPagePdf(i: number, crop: CropRect | null) {
     if (!this.pages[i]?.background_asset) return;
-    tabManager.transact(crop ? "Crop PDF page" : "Reset PDF crop", () => {
+    tabManager.transact(crop ? t("pages.history.crop-pdf-page") : t("pages.history.reset-pdf-crop"), () => {
       this.pages = this.pages.map((p, j) => (j === i ? applyPagePdfCrop(p, crop) : p));
     });
   }
@@ -297,9 +302,9 @@ class ContentManager {
 
   public addLayer() {
     const n = this.layers.filter(isContentLayer).length + 1;
-    this.#replaceLayers("Add layer", (layers) => [
+    this.#replaceLayers(t("pages.history.add-layer"), (layers) => [
       ...layers,
-      makeContentLayer(`Layer ${n}`),
+      makeContentLayer(t("pages.default.layer-name", { n })),
     ]);
     this.activeLayer = this.layers.length - 1;
   }
@@ -336,7 +341,7 @@ class ContentManager {
     if (!target || !isContentLayer(target)) return;
     if (this.layers.filter(isContentLayer).length <= 1) return;
     const active = this.layers[this.activeLayer];
-    this.#replaceLayers("Delete layer", (layers) =>
+    this.#replaceLayers(t("pages.history.delete-layer"), (layers) =>
       layers.filter((_, j) => j !== index),
     );
     const nextActive = active ? this.layers.indexOf(active) : -1;
@@ -346,7 +351,7 @@ class ContentManager {
   public moveLayer(from: number, to: number) {
     if (to < 0 || to >= this.layers.length) return;
     const active = this.layers[this.activeLayer];
-    this.#replaceLayers("Move layer", (layers) => {
+    this.#replaceLayers(t("pages.history.move-layer"), (layers) => {
       const [l] = layers.splice(from, 1);
       layers.splice(to, 0, l);
       return layers;
@@ -359,7 +364,7 @@ class ContentManager {
     index: number,
     props: Partial<Pick<Layer, "name" | "visible" | "locked">>,
   ) {
-    this.#replaceLayers("Layer settings", (layers) =>
+    this.#replaceLayers(t("pages.history.layer-settings"), (layers) =>
       layers.map((l, j) => (j === index ? { ...l, ...props } : l)),
     );
   }
@@ -505,7 +510,7 @@ class ContentManager {
     return tabManager.note;
   }
   get title() {
-    return this.#note.meta.title ?? "New Note";
+    return this.#note.meta.title ?? t("pages.default.note-title");
   }
   set title(t: string) {
     this.#note.meta.title = t;

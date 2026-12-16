@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IconTag, IconX } from "@tabler/icons-svelte";
   import { normalizeTags } from "#lib/library/tags.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * Editing a notebook's tags: chips with a remove button, and a field that
@@ -45,7 +46,7 @@
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-sm font-semibold text-content-2">Tags</label>
+  <label for={id} class="text-sm font-semibold text-content-2">{t("common.tags.label")}</label>
   <div
     class="flex flex-row flex-wrap items-center gap-1.5 min-h-11 p-1.5 rounded-xl bg-base-2 border-2 border-transparent focus-within:border-primary"
   >
@@ -57,8 +58,8 @@
           type="button"
           class="w-6 h-6 grid place-items-center rounded-md hover:bg-primary/20 active:scale-90 transition-all"
           onclick={() => remove(i)}
-          title="Remove tag {tag}"
-          aria-label="Remove tag {tag}"
+          title={t("common.tags.remove", { tag })}
+          aria-label={t("common.tags.remove", { tag })}
         >
           <IconX size={14} />
         </button>
@@ -71,7 +72,7 @@
       onblur={() => draft.trim() && add()}
       list="{id}-suggestions"
       class="flex-1 min-w-32 h-8 px-2 bg-transparent focus:outline-none"
-      placeholder={tags.length ? "Add a tag" : "e.g. Maths, Exam"}
+      placeholder={tags.length ? t("common.tags.add") : t("common.tags.example")}
       autocomplete="off"
     />
     <datalist id="{id}-suggestions">

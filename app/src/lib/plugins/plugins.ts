@@ -8,6 +8,7 @@ import { sidebarItems, toolbarItems, type SidebarItem, type ToolbarItem } from "
 import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { popupManager, type PopupType } from "#lib/state/popupManager.svelte.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { timeout } from "#lib/util/timeout.ts";
 import { importers } from "./importers.svelte.ts";
 import type { Importer } from "./importTypes.ts";
@@ -168,7 +169,10 @@ async function load(info: PluginInfo) {
     disposeAll(info.name, disposers);
     popupManager.add({
       type: "destructive",
-      message: `The plugin "${info.name}" could not start: ${e instanceof Error ? e.message : e}`,
+      message: t("settings.plugins.notice.start-failed", {
+        name: info.name,
+        error: e instanceof Error ? e.message : String(e),
+      }),
     });
   }
 }

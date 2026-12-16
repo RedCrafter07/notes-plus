@@ -1,6 +1,7 @@
 <script lang="ts">
   import { IconAlertTriangle, IconPuzzle } from "@tabler/icons-svelte";
   import { onMount } from "svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { commands } from "#lib/platform/index.ts";
   import type { PluginInfo } from "#lib/tauri/bindings.ts";
 
@@ -33,10 +34,10 @@
       <IconPuzzle />
     </div>
     <div class="min-w-0 pointer-events-none">
-      <h1 class="text-2xl font-display font-semibold">Enable plugin?</h1>
+      <h1 class="text-2xl font-display font-semibold">{t("settings.consent.title")}</h1>
       {#if plugin}
         <p class="text-sm text-content-2 truncate">
-          {plugin.name}{plugin.version && ` ${plugin.version}`}{plugin.author && ` by ${plugin.author}`}
+          {plugin.name}{plugin.version && ` ${plugin.version}`}{plugin.author && ` ${t("settings.consent.by", { author: plugin.author })}`}
         </p>
       {/if}
     </div>
@@ -48,13 +49,10 @@
     {/if}
     <div class="flex gap-3 p-3 rounded-xl bg-warning/15 border border-warning/30 text-sm">
       <IconAlertTriangle class="shrink-0 text-warning" size={20} />
-      <p>
-        A plugin can do everything RedNotes Plus can: read, change and delete your notebooks, and use
-        your files and network. Only enable plugins from people you trust.
-      </p>
+      <p>{t("settings.consent.warning")}</p>
     </div>
     <p class="text-xs text-content-3">
-      Only continue if you turned this plugin on yourself in Settings → Plugins.
+      {t("settings.consent.only-if")}
     </p>
   </div>
 
@@ -64,14 +62,14 @@
       class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all"
       onclick={() => answer(false)}
     >
-      Cancel
+      {t("settings.consent.cancel")}
     </button>
     <button
       class="h-10 px-4 rounded-xl bg-primary text-base-1 font-semibold active:scale-95 transition-all disabled:opacity-45"
       disabled={!plugin}
       onclick={() => answer(true)}
     >
-      Enable
+      {t("settings.consent.enable")}
     </button>
   </div>
 </div>

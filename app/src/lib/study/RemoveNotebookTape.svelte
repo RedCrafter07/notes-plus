@@ -1,6 +1,7 @@
 <script lang="ts">
   import Overlay from "../components/Overlay.svelte";
-  import { removeTapesFromPages, tapeCount } from "#lib/editor/tape.ts";
+  import { removeTapesFromPages } from "#lib/editor/tape.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { confirmRemoveNotebookTape, REMOVE_NOTEBOOK_TAPE } from "./removeTape.ts";
@@ -18,19 +19,19 @@
 
 <Overlay
   {visible}
-  title="Remove {tapeCount(count)} from this notebook?"
+  title={t("pages.remove-tape.title", { n: count })}
   closeCb={() => overlayManager.close()}
   minHeight
 >
   <p>
     {#if removal && removal.kept > 0}
-      {tapeCount(removal.kept)} on locked layers will be kept.
+      {t("pages.remove-tape.kept", { n: removal.kept })}
     {/if}
-    You can undo this with Ctrl+Z.
+    {t("pages.remove-tape.undo")}
   </p>
 
   <div class="flex flex-row justify-end gap-2 w-full">
-    <button class={btn} onclick={() => overlayManager.close()}>Cancel</button>
-    <button class={btnConfirm} onclick={confirmRemoveNotebookTape}>Remove</button>
+    <button class={btn} onclick={() => overlayManager.close()}>{t("pages.remove-tape.cancel")}</button>
+    <button class={btnConfirm} onclick={confirmRemoveNotebookTape}>{t("pages.remove-tape.confirm")}</button>
   </div>
 </Overlay>

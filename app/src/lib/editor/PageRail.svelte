@@ -1,5 +1,6 @@
 <script lang="ts">
   import PageThumbnail from "#lib/components/PageThumbnail.svelte";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
   import { pageDateLabel } from "./pageDate";
@@ -88,12 +89,14 @@
     ]}
     style:bottom="{canvasManager.bottomInset + 8}px"
     role="slider"
-    aria-label="Pages"
+    aria-label={t("editor.page-rail.label")}
     aria-orientation="vertical"
     aria-valuemin={1}
     aria-valuemax={n}
     aria-valuenow={current + 1}
-    aria-valuetext="Page {current + 1} of {n}{pages[current]?.name ? `: ${pages[current].name}` : ''}"
+    aria-valuetext={pages[current]?.name
+      ? t("editor.page-rail.value-named", { current: current + 1, total: n, name: pages[current].name })
+      : t("editor.page-rail.value", { current: current + 1, total: n })}
     tabindex="-1"
     onpointerdown={down}
     onpointermove={move}

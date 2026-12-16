@@ -3,7 +3,14 @@ import {
   boundsFromRect,
   type ContentBounds,
 } from "#lib/util/canvasBounds.ts";
-import { formatSize, PAGE_FORMATS, type PageFormat } from "../pageFormats";
+import { t } from "#lib/i18n/index.svelte.ts";
+import {
+  formatHint as pageFormatHint,
+  formatLabel as pageFormatLabel,
+  formatSize,
+  PAGE_FORMATS,
+  type PageFormat,
+} from "../pageFormats";
 
 /*
  * An export region is a rectangle on a page that becomes one output page or
@@ -25,16 +32,21 @@ type FixedFormat = PageFormat & { size: NonNullable<PageFormat["size"]> };
 /** Fixed formats a region can have (every page format except "Infinite"). */
 export const FIXED_FORMATS = PAGE_FORMATS.filter((f): f is FixedFormat => f.size !== null);
 
-/** Everything offered in the format picker, "Free" last. */
-export const REGION_FORMATS: { id: string; label: string; hint: string }[] = [
-  ...FIXED_FORMATS,
-  { id: FREE, label: "Free", hint: "Any shape" },
-];
+/**
+ * Everything offered in the format picker, "Free" last. A function, not a
+ * constant, so the "Free" labels follow the language setting.
+ */
+export function regionFormats(): { id: string; label: string; hint: string }[] {
+  return [
+    ...FIXED_FORMATS.map((f) => ({ id: f.id, label: pageFormatLabel(f), hint: pageFormatHint(f) })),
+    { id: FREE, label: t("exporting.regions.free"), hint: t("exporting.regions.free-hint") },
+  ];
+}
 
 export const isFree = (r: Pick<ExportRegion, "format">) => r.format === FREE;
 
 export function formatLabel(r: Pick<ExportRegion, "format">) {
-  return REGION_FORMATS.find((f) => f.id === r.format)?.label ?? "A4";
+  return regionFormats().find((f) => f.id === r.format)?.label ?? "A4";
 }
 
 function fixedFormat(id: string): FixedFormat {
@@ -113,7 +125,7 @@ export function nextRegion(
 
   return {
     id: crypto.randomUUID(),
-    name: `Region ${number}`,
+    name: t("exporting.regions.name", { number }),
     format: base.format,
     orientation: base.orientation,
     x: last ? last.x + last.width + GAP : base.x,
@@ -161,7 +173,7 @@ export function coverContent(
     const col = cell % cols;
     return {
       id: crypto.randomUUID(),
-      name: `Region ${firstNumber + i}`,
+      name: t("exporting.regions.name", { number: firstNumber + i }),
       format: fmt,
       orientation,
       x: x0 + col * width,

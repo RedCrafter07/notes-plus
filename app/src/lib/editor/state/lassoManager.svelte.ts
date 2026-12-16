@@ -13,6 +13,7 @@ import { BLOCK_TYPES, type BlockType } from "#lib/editor/lassoFilter.ts";
 import { tabManager } from "#lib/state/tabManager.svelte.ts";
 import { DEFAULT_FILL, fillFields, isClosedStroke, TINT_OPACITY, withoutFill, type ShapeFill } from "#lib/editor/fills.ts";
 import { popupManager } from "#lib/state/popupManager.svelte.ts";
+import { t } from "#lib/i18n/index.svelte.ts";
 import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
 import { unionBounds, type ContentBounds, type Point2D } from "#lib/util/canvasBounds.ts";
 import {
@@ -214,7 +215,7 @@ export class LassoManager {
   linkSelection(target: LinkTarget) {
     if (!this.canLink) return;
     const link = newBlockLink(target, newId());
-    tabManager.transact("Link", () => {
+    tabManager.transact(t("editor.lasso.undo.link"), () => {
       this.mapSelection((b) => withLink(b, link));
     });
   }
@@ -222,7 +223,7 @@ export class LassoManager {
   /** Removes the link from the selected blocks that have one, as one undo step. */
   unlinkSelection() {
     if (!this.selectionLink) return;
-    tabManager.transact("Remove link", () => {
+    tabManager.transact(t("editor.lasso.link.remove"), () => {
       this.mapSelection((b) => (blockLink(b) ? withoutLink(b) : b));
     });
   }
@@ -238,7 +239,7 @@ export class LassoManager {
   }
 
   deleteSelection() {
-    tabManager.transact("Delete", () => {
+    tabManager.transact(t("editor.lasso.delete.title"), () => {
       const ids = this.selectedIds;
       for (const layerId of this.selectedLayers) {
         const layer = contentManager.layers.find((l) => l.id === layerId);
@@ -261,12 +262,15 @@ export class LassoManager {
     if (layer.locked || !layer.visible) {
       popupManager.add({
         type: "warning",
-        message: `"${layer.name}" is ${layer.locked ? "locked" : "hidden"}.`,
+        message: t("editor.lasso.layer-state", {
+          name: layer.name,
+          state: layer.locked ? t("editor.lasso.layer.locked") : t("editor.lasso.layer.hidden"),
+        }),
       });
       return;
     }
 
-    tabManager.transact("Cover with tape", () => {
+    tabManager.transact(t("editor.lasso.tape.cover"), () => {
       layer.blocks = [...layer.blocks, coverTape(extent, color)];
       this.reset();
     });
@@ -275,7 +279,7 @@ export class LassoManager {
   duplicateSelection() {
     if (!this.selection) return;
 
-    tabManager.transact("Duplicate", () => {
+    tabManager.transact(t("editor.lasso.duplicate.title"), () => {
       const next: LassoSelection = {};
       // One map for every layer: a link group over two layers stays one group.
       const fresh = new Map<string, string>();
@@ -309,7 +313,7 @@ export class LassoManager {
       this.dragOffsetY = 0;
     });
 
-    popupManager.add({ message: "Elements duplicated", type: "success" });
+    popupManager.add({ message: t("editor.lasso.duplicated"), type: "success" });
   }
 
   /** The shared colour of the selection, or `null` if mixed or colourless. */
@@ -354,7 +358,7 @@ export class LassoManager {
     if (!this.selection) return;
     if (!this.#recoloring) {
       this.#recoloring = true;
-      tabManager.tab?.history.begin("Change fill");
+      tabManager.tab?.history.begin(t("editor.lasso.undo.fill"));
     }
     this.mapSelection((b) => {
       if (b.type !== "Stroke" || !isClosedStroke(b)) return b;
@@ -386,7 +390,7 @@ export class LassoManager {
     if (!this.selection) return;
     if (!this.#widthBase) {
       this.#widthBase = this.selection;
-      tabManager.tab?.history.begin("Change width");
+      tabManager.tab?.history.begin(t("editor.lasso.undo.width"));
     }
     const base = this.#widthBase;
     const next: LassoSelection = {};
@@ -429,7 +433,7 @@ export class LassoManager {
   /** Applies (or resets) a non-destructive crop on the single selected image. */
   cropSelectedImage(crop: CropRect | null) {
     if (!this.selectedImage) return;
-    tabManager.transact(crop ? "Crop image" : "Reset crop", () => {
+    tabManager.transact(crop ? t("editor.lasso.crop") : t("editor.lasso.undo.reset-crop"), () => {
       this.mapSelection((b) => (b.type === "Image" ? applyImageCrop(b, crop) : b));
     });
   }
@@ -471,8 +475,8 @@ export class LassoManager {
    * with a warning.
    */
   levelSelection() {
-    const t = this.levelTurn;
-    if (!this.selection || !t || Math.abs(t.turn) < LEVEL_MIN_TURN) return;
+    const level = this.levelTurn;
+    if (!this.selection || !level || Math.abs(level.turn) < LEVEL_MIN_TURN) return;
     const { blocks, frozen } = this.#changeable;
     let extent: ContentBounds | null = null;
     for (const b of blocks) {
@@ -481,15 +485,18 @@ export class LassoManager {
     }
     if (!extent) return;
     const c = { x: extent.min.x + extent.width / 2, y: extent.min.y + extent.height / 2 };
-    const sim: Similarity = { from: c, to: c, scale: 1, angle: t.turn };
+    const sim: Similarity = { from: c, to: c, scale: 1, angle: level.turn };
     const change = new Set(blocks.map((b) => b.id));
-    tabManager.transact("Level", () => {
+    tabManager.transact(t("editor.lasso.level"), () => {
       this.mapSelection((block) => (change.has(block.id) ? levelBlock(block, sim) : block));
     });
     if (frozen) {
       popupManager.add({
         type: "warning",
-        message: `"${frozen.name}" is ${frozen.locked ? "locked" : "hidden"}, so its ink was left as it is.`,
+        message: t("editor.lasso.layer-state.ink", {
+          name: frozen.name,
+          state: frozen.locked ? t("editor.lasso.layer.locked") : t("editor.lasso.layer.hidden"),
+        }),
       });
     }
   }
@@ -620,7 +627,10 @@ export class LassoManager {
     if (skipped && frozen) {
       popupManager.add({
         type: "warning",
-        message: `"${frozen.name}" is ${frozen.locked ? "locked" : "hidden"}, so its ink was left as it is.`,
+        message: t("editor.lasso.layer-state.ink", {
+          name: frozen.name,
+          state: frozen.locked ? t("editor.lasso.layer.locked") : t("editor.lasso.layer.hidden"),
+        }),
       });
     }
   }
@@ -630,7 +640,7 @@ export class LassoManager {
     const b = this.boundingBox;
     if (!this.selection || !b) return;
     const center = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-    tabManager.transact(axis === "x" ? "Flip horizontally" : "Flip vertically", () => {
+    tabManager.transact(axis === "x" ? t("editor.lasso.flip-horizontal") : t("editor.lasso.flip-vertical"), () => {
       this.mapSelection((block) => mirrorBlock(block, axis, center));
     });
   }
@@ -640,7 +650,7 @@ export class LassoManager {
   arrangeSelection(how: Arrange) {
     if (!this.selection) return;
     const ids = this.selectedIds;
-    tabManager.transact("Arrange", () => {
+    tabManager.transact(t("editor.lasso.arrange"), () => {
       for (const layerId of this.selectedLayers) {
         const layer = contentManager.layers.find((l) => l.id === layerId);
         if (layer) layer.blocks = arrange(layer.blocks, ids, how);
@@ -661,7 +671,7 @@ export class LassoManager {
     const target = to === "new" ? from + 1 : to;
     let failed: string | undefined;
 
-    tabManager.transact("Move to page", () => {
+    tabManager.transact(t("editor.lasso.move"), () => {
       let next = contentManager.pages;
       if (to === "new") {
         next = next.slice();
@@ -680,13 +690,13 @@ export class LassoManager {
     });
 
     if (failed === "no-layer") {
-      popupManager.add({ type: "warning", message: `Every layer of page ${target + 1} is locked or hidden.` });
+      popupManager.add({ type: "warning", message: t("editor.lasso.page-locked", { page: target + 1 }) });
     }
   }
 
   colorSelection(color: string) {
     this.endRecolor();
-    tabManager.transact("Change color", () => {
+    tabManager.transact(t("editor.lasso.undo.recolour"), () => {
       this.mapSelection((b) => recolorBlock(b, color));
     });
   }
@@ -702,7 +712,7 @@ export class LassoManager {
     if (!this.selection) return;
     if (!this.#recoloring) {
       this.#recoloring = true;
-      tabManager.tab?.history.begin("Change color");
+      tabManager.tab?.history.begin(t("editor.lasso.undo.recolour"));
     }
     this.mapSelection((b) => recolorBlock(b, color));
   }
@@ -993,7 +1003,7 @@ export class LassoManager {
   beginGestures() {
     if (this.#gestureHistory) return;
     this.#gestureHistory = true;
-    tabManager.tab?.history.begin("Transform");
+    tabManager.tab?.history.begin(t("editor.lasso.undo.transform"));
   }
 
   applyGesture() {

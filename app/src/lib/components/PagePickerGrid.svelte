@@ -3,6 +3,7 @@
   import type { Assets } from "#lib/editor/assets.ts";
   import { groups } from "#lib/editor/sections.ts";
   import type { Page } from "#lib/tauri/bindings.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import PageThumbnail from "./PageThumbnail.svelte";
 
   /**
@@ -47,7 +48,7 @@
           class="self-start h-10 px-3 rounded-xl flex flex-row items-center gap-2 font-semibold hover:bg-overlay/30 active:scale-95 transition-all"
           onclick={() => toggleGroup(ids)}
           aria-pressed={all}
-          title={all ? "Leave out this section" : "Pick all pages of this section"}
+          title={all ? t("common.page-picker.leave-out") : t("common.page-picker.pick-all")}
         >
           <span
             class={[
@@ -76,7 +77,7 @@
             class="flex flex-col gap-1.5 text-left active:scale-[0.98] transition-transform"
             onclick={() => togglePage(p.id)}
             aria-pressed={on}
-            aria-label="Page {g.start + k + 1}: {p.name}"
+            aria-label={t("common.page-picker.label", { n: g.start + k + 1, name: p.name })}
           >
             <div
               class={[

@@ -18,6 +18,7 @@
     withTime,
   } from "#lib/editor/pageDate.ts";
   import { gridArrowKey } from "#lib/util/gridNav.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   /*
    * A date and time picker in the app's own style. The webview's
@@ -30,7 +31,7 @@
   let {
     value,
     onChange,
-    label = "Date",
+    label = t("pages.date-picker.label"),
     open = $bindable(false),
   }: {
     /** Milliseconds since the epoch, or null/undefined for no date. */
@@ -157,7 +158,7 @@
           value != null ? "text-content-1" : "text-content-3",
         ]}
       >
-        {pageDateLabel({ created_at: value ?? null }) ?? "No date"}
+        {pageDateLabel({ created_at: value ?? null }) ?? t("pages.date-picker.none")}
       </span>
       <IconChevronDown size={18} class="shrink-0 text-content-3 transition-transform {open ? 'rotate-180' : ''}" />
     </button>
@@ -166,8 +167,8 @@
       class="h-11 w-11 shrink-0 grid place-items-center rounded-xl border-2 border-content-1/10 bg-base-2 text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none"
       disabled={value == null}
       onclick={() => onChange(null)}
-      title="Remove the date"
-      aria-label="Remove the date"
+      title={t("pages.date-picker.remove")}
+      aria-label={t("pages.date-picker.remove")}
     >
       <IconX size={18} />
     </button>
@@ -180,19 +181,19 @@
       bind:this={calendarEl}
       id="{id}-calendar"
       role="group"
-      aria-label="{label} calendar"
+      aria-label={t("pages.date-picker.calendar", { label })}
       transition:slide={{ duration: 150 }}
       class="flex flex-col gap-3 p-3 rounded-xl bg-base-2 border-2 border-content-1/10"
       onkeydown={calendarKey}
     >
       <div class="flex flex-row items-center justify-between">
-        <button type="button" class={iconBtn} onclick={() => shiftMonth(-1)} title="Previous month" aria-label="Previous month">
+        <button type="button" class={iconBtn} onclick={() => shiftMonth(-1)} title={t("pages.date-picker.previous-month")} aria-label={t("pages.date-picker.previous-month")}>
           <IconChevronLeft size={20} />
         </button>
         <span class="font-semibold text-content-1" aria-live="polite">
           {monthFormat.format(new Date(year, month, 1))}
         </span>
-        <button type="button" class={iconBtn} onclick={() => shiftMonth(1)} title="Next month" aria-label="Next month">
+        <button type="button" class={iconBtn} onclick={() => shiftMonth(1)} title={t("pages.date-picker.next-month")} aria-label={t("pages.date-picker.next-month")}>
           <IconChevronRight size={20} />
         </button>
       </div>
@@ -228,12 +229,12 @@
       </div>
 
       <div class="flex flex-row items-center gap-2 pt-2 border-t-2 border-content-1/10">
-        <span class="text-sm text-content-2">Time</span>
+        <span class="text-sm text-content-2">{t("pages.date-picker.time")}</span>
         <input
           class={field}
           inputmode="numeric"
           maxlength="2"
-          aria-label="Hours"
+          aria-label={t("pages.date-picker.hours")}
           disabled={value == null}
           bind:value={hours}
           onblur={commitTime}
@@ -244,7 +245,7 @@
           class={field}
           inputmode="numeric"
           maxlength="2"
-          aria-label="Minutes"
+          aria-label={t("pages.date-picker.minutes")}
           disabled={value == null}
           bind:value={minutes}
           onblur={commitTime}
@@ -254,9 +255,9 @@
           type="button"
           class="ml-auto h-10 px-3 rounded-lg border-2 border-content-1/10 text-sm font-semibold text-content-2 hover:bg-overlay/30 hover:text-content-1 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onclick={() => onChange(Date.now())}
-          title="Set to the current date and time"
+          title={t("pages.date-picker.now-title")}
         >
-          Now
+          {t("pages.date-picker.now")}
         </button>
       </div>
     </div>

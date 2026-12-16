@@ -6,6 +6,7 @@
   import { isPinned, opening, setPinned } from "#lib/library/actions.svelte.ts";
   import { draggable, libraryDrag, type DragItem, type ReorderContext } from "#lib/library/dragDrop.svelte.ts";
   import { hasCover } from "#lib/library/cover.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import NotebookCover from "./NotebookCover.svelte";
 
   /**
@@ -104,15 +105,15 @@
       {#if opening.has(file.path)}
         <!-- Reading a big note can take a moment. After the cover, so it stays on top. -->
         <div class="absolute inset-0 grid place-items-center bg-base-3/60 backdrop-blur-[1px]">
-          <IconLoader2 size={36} class="animate-spin text-primary" aria-label="Opening" />
+          <IconLoader2 size={36} class="animate-spin text-primary" aria-label={t("library.card.opening")} />
         </div>
       {/if}
       {#if external}
         <span
           class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-base-2/90 text-[0.65rem] font-semibold uppercase tracking-wide text-content-2"
-          title="A file outside your library: not on Home or in search until you save it to the library"
+          title={t("library.card.external-hint")}
         >
-          External
+          {t("library.card.external")}
         </span>
       {/if}
     </div>
@@ -131,8 +132,8 @@
   <!-- Visible on hover/focus with a mouse, always on touch screens. -->
   <button
     class="absolute bottom-2 right-1 w-9 h-9 grid place-items-center rounded-lg text-content-3 hover:text-content-1 hover:bg-overlay/30 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
-    aria-label="More actions for {file.title}"
-    title="More actions"
+    aria-label={t("library.card.more-for", { title: file.title })}
+    title={t("library.card.more")}
     onclick={(e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const { items, title } = menu();
@@ -143,9 +144,9 @@
   </button>
   <button
     class={[corner, "top-3 left-3", pinned && "opacity-100 text-primary"]}
-    aria-label={pinned ? `Unpin ${file.title}` : `Pin ${file.title} to Home`}
+    aria-label={pinned ? t("library.card.unpin-for", { title: file.title }) : t("library.card.pin-for", { title: file.title })}
     aria-pressed={pinned}
-    title={pinned ? "Unpin" : "Pin to Home"}
+    title={pinned ? t("library.menu.unpin") : t("library.menu.pin")}
     onclick={() => setPinned(file.path, !pinned)}
   >
     {#if pinned}<IconPinFilled size={16} />{:else}<IconPin size={16} />{/if}
@@ -154,8 +155,8 @@
     <!-- A pen or finger drags by this grip; a mouse can drag the whole card. -->
     <button
       class={[corner, "top-3 left-1/2 -translate-x-1/2 touch-none cursor-grab"]}
-      aria-label="Drag {file.title}"
-      title="Drag to move or reorder"
+      aria-label={t("library.drag.notebook", { title: file.title })}
+      title={t("library.drag.hint")}
       use:draggable={{ item, grip: true, enabled: true, reorder, onDrop }}
     >
       <IconGripHorizontal size={16} />
@@ -173,8 +174,8 @@
   {:else if onremove}
     <button
       class={[corner, "top-3 right-3"]}
-      aria-label="Remove {file.title} from recent files"
-      title="Remove from recent (the notebook stays)"
+      aria-label={t("library.card.remove-for", { title: file.title })}
+      title={t("library.card.remove")}
       onclick={onremove}
     >
       <IconX size={16} />

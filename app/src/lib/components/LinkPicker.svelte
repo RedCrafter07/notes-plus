@@ -7,6 +7,7 @@
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { linkTargetFor } from "#lib/editor/links.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import type { JotPageRef } from "#lib/tauri/bindings.ts";
   import JotPagePicker from "./JotPagePicker.svelte";
 
@@ -31,4 +32,4 @@
   }
 </script>
 
-<JotPagePicker heading="Link to a page" here overlay={LINK_PAGE_PICKER} onPick={linkPage} onPickNote={linkNote} />
+<JotPagePicker heading={t("common.link-picker.heading")} here overlay={LINK_PAGE_PICKER} onPick={linkPage} onPickNote={linkNote} />

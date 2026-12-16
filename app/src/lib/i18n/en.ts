@@ -15,6 +15,8 @@ import { pages } from "./en/pages.ts";
 import { settings } from "./en/settings.ts";
 import { library } from "./en/library.ts";
 import { exporting } from "./en/exporting.ts";
+import { common } from "./en/common.ts";
+import { misc } from "./en/misc.ts";
 import type { Message } from "./messages.ts";
 
 export type { Message } from "./messages.ts";
@@ -27,6 +29,8 @@ export const en = {
   ...settings,
   ...library,
   ...exporting,
+  ...common,
+  ...misc,
 } satisfies Record<string, Message>;
 
 export type MessageKey = keyof typeof en;

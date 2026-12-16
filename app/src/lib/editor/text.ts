@@ -8,6 +8,7 @@ import type { TextAlign, TextRun } from "#lib/tauri/bindings.ts";
 import type { MathShape } from "./math/mathShape";
 import { cleanInlineLatex } from "./math/inlineMath";
 import { getMathShape } from "./render/math";
+import { t } from "#lib/i18n/index.svelte.ts";
 
 export interface FontOption {
   id: string;
@@ -16,15 +17,16 @@ export interface FontOption {
 }
 
 export const TEXT_FONTS: readonly FontOption[] = [
-  { id: "sans", label: "Sans", css: '"Funnel Sans Variable", sans-serif' },
-  { id: "display", label: "Display", css: '"Funnel Display Variable", sans-serif' },
-  { id: "serif", label: "Serif", css: 'Georgia, "Liberation Serif", "Times New Roman", serif' },
+  // The labels are getters, so they are read when shown and follow the language.
+  { id: "sans", get label() { return t("editor.font.sans"); }, css: '"Funnel Sans Variable", sans-serif' },
+  { id: "display", get label() { return t("editor.font.display"); }, css: '"Funnel Display Variable", sans-serif' },
+  { id: "serif", get label() { return t("editor.font.serif"); }, css: 'Georgia, "Liberation Serif", "Times New Roman", serif' },
   {
     id: "mono",
-    label: "Mono",
+    get label() { return t("editor.font.mono"); },
     css: '"Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", monospace',
   },
-  { id: "handwriting", label: "Script", css: '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive' },
+  { id: "handwriting", get label() { return t("editor.font.script"); }, css: '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive' },
 ] as const;
 
 export const TEXT_FONT_FAMILY = TEXT_FONTS[0].css;

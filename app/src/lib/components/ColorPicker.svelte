@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { clamp, hexToHsv, hsvToHex, normalizeHex } from "#lib/util/colors.ts";
   import Slider from "./Slider.svelte";
 
@@ -113,7 +114,7 @@
     onpointercancel={onSvUp}
     role="slider"
     tabindex="0"
-    aria-label="Saturation and brightness"
+    aria-label={t("settings.color.area")}
     aria-valuemin="0"
     aria-valuemax="100"
     aria-valuenow={Math.round(s * 100)}
@@ -133,9 +134,9 @@
   </div>
 
   <div class="flex flex-col">
-    <span class="text-sm text-content-2">Hue</span>
+    <span class="text-sm text-content-2">{t("settings.color.hue")}</span>
     <Slider
-      label="Hue"
+      label={t("settings.color.hue")}
       min={0}
       max={360}
       value={h}
@@ -150,9 +151,9 @@
 
   {#if !compact}
   <div class="flex flex-col">
-    <span class="text-sm text-content-2">Saturation</span>
+    <span class="text-sm text-content-2">{t("settings.color.saturation")}</span>
     <Slider
-      label="Saturation"
+      label={t("settings.color.saturation")}
       min={0}
       max={1}
       step={0.001}
@@ -167,9 +168,9 @@
   </div>
 
   <div class="flex flex-col">
-    <span class="text-sm text-content-2">Value</span>
+    <span class="text-sm text-content-2">{t("settings.color.value")}</span>
     <Slider
-      label="Value"
+      label={t("settings.color.value")}
       min={0}
       max={1}
       step={0.001}
@@ -198,7 +199,7 @@
       onblur={onHexBlur}
       spellcheck="false"
       autocomplete="off"
-      aria-label="Hex color value"
+      aria-label={t("settings.color.hex")}
     />
   </div>
 </div>

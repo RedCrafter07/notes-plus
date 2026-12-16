@@ -46,7 +46,14 @@ export interface MathShape {
   texts: MathText[];
 }
 
-export type MathResult = { shape: MathShape } | { error: string };
+/**
+ * A failed typeset is either MathJax's message (English, it names the TeX that
+ * is wrong) or a code, which the main thread words in the current language
+ * (`failureText` in render/math.ts). The worker has no language to speak.
+ */
+export type MathErrorCode = "too-long" | "too-deep";
+
+export type MathResult = { shape: MathShape } | { error: string } | { code: MathErrorCode };
 
 export interface MathRequest {
   id: number;

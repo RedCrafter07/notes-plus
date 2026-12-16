@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { linear } from "svelte/easing";
   import { fade } from "svelte/transition";
+  import { t } from "#lib/i18n/index.svelte.ts";
 
   const {
     closeCb,
@@ -48,8 +49,8 @@
               onclick={() => {
                 closeCb();
               }}
-              aria-label="Close"
-              title="Close (Esc)"
+              aria-label={t("common.close")}
+              title={t("common.overlay.close-title")}
               tabindex="-1"
             >
               <IconX />

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { channel, platformWindow } from "#lib/platform/index.ts";
+  import { t } from "#lib/i18n/index.svelte.ts";
   import { onMount } from "svelte";
   import { endlessBounds, isEndless, pageRect } from "#lib/editor/pageFormats.ts";
   import { pageDateLabel } from "#lib/editor/pageDate.ts";
@@ -406,7 +407,7 @@
   });
 </script>
 
-<svelte:head><title>RedNotes Plus — Audience</title></svelte:head>
+<svelte:head><title>RedNotes Plus — {t("common.present.title")}</title></svelte:head>
 
 <div class={["fixed inset-0 cursor-none", blank ? "bg-black" : "bg-base-3"]}>
   <canvas bind:this={canvas} class="w-full h-full block"></canvas>
