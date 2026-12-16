@@ -258,7 +258,7 @@
               <div class="flex flex-col gap-1 min-w-0 flex-1">
                 <h4 class="font-semibold break-words">
                   {p.name}{#if p.version}
-                    <span class="font-normal text-content-3">{p.version}</span>{/if}
+                    <span class="ml-1.5 font-normal text-content-3">{p.version}</span>{/if}
                 </h4>
                 {#if p.author}
                   <p class="text-xs text-content-3">By {p.author}</p>

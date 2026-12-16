@@ -255,7 +255,7 @@
     {#if !hideChrome}
       <Tabs />
     {/if}
-    <div class="flex-1 relative min-h-0">
+    <div class={["flex-1 relative min-h-0", !hideChrome && "border-t border-content-1/10"]}>
       <div class="h-full overflow-y-auto">
         <svelte:boundary onerror={(e) => console.error(e)}>
           {@render children()}
