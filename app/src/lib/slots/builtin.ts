@@ -1,4 +1,5 @@
 import { goto } from "$app/navigation";
+import { page } from "$app/state";
 import { resolve } from "$app/paths";
 import {
   IconAlertTriangle,
@@ -11,6 +12,7 @@ import {
   IconPlus,
   IconRuler2,
   IconSchool,
+  IconSearch,
   IconSettings,
   IconUsers,
 } from "@tabler/icons-svelte";
@@ -19,6 +21,7 @@ import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
 import { pickAndImport } from "#lib/editor/import/importNote.svelte.ts";
 import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
 import { importers } from "#lib/plugins/importers.svelte.ts";
+import { palette } from "#lib/palette/palette.svelte.ts";
 import { rulerManager } from "#lib/editor/state/rulerManager.svelte.ts";
 import { blockClipboard } from "#lib/state/blockClipboard.svelte.ts";
 import { problemsStore } from "#lib/state/fsStore.svelte.ts";
@@ -32,7 +35,23 @@ import { sidebarItems, toolbarItems } from "./slots.svelte.ts";
 /** Registers the app's own sidebar and toolbar items; returns a disposer. */
 export function registerBuiltinSlots(): () => void {
   const sidebar = sidebarItems.registerMany([
-    { id: "home", order: 10, label: "Home", icon: IconHome, run: () => goto(resolve("/(dashboard)")) },
+    {
+      // Same as the app.quick-open command (Ctrl+K), which is also Ctrl+P.
+      id: "search",
+      order: 5,
+      label: "Search",
+      title: "Search (Ctrl+K)",
+      icon: IconSearch,
+      run: () => palette.toggle(),
+    },
+    {
+      id: "home",
+      order: 10,
+      label: "Home",
+      icon: IconHome,
+      active: () => page.route.id === "/(dashboard)",
+      run: () => goto(resolve("/(dashboard)")),
+    },
     { id: "new-notebook", order: 20, label: "New notebook", icon: IconPlus, run: () => newNote() },
     {
       id: "open-files",
@@ -61,6 +80,7 @@ export function registerBuiltinSlots(): () => void {
       alert: true,
       visible: () => problemsStore.store.length > 0,
       badge: () => ({ count: problemsStore.store.length, tone: "destructive" }),
+      active: () => page.route.id === "/(dashboard)/problems",
       run: () => goto(resolve("/(dashboard)/problems")),
     },
     {
@@ -97,6 +117,8 @@ export function registerBuiltinSlots(): () => void {
       bottom: true,
       label: "Settings",
       icon: IconSettings,
+      // Every settings section counts, not only the page itself.
+      active: () => page.route.id?.startsWith("/(dashboard)/settings") ?? false,
       run: () => goto(resolve("/(dashboard)/settings")),
     },
   ]);

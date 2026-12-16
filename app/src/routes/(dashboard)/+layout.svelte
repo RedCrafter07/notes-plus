@@ -1,5 +1,6 @@
 <script lang="ts">
   import { afterNavigate } from "$app/navigation";
+  import { page } from "$app/state";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
   import { sidebarItems, type SidebarItem } from "#lib/slots/slots.svelte.ts";
@@ -28,16 +29,32 @@
   {#if item.visible?.() ?? true}
     {@const badge = item.badge?.()}
     {@const collapsed = settingsStore.store.sidebar_collapsed}
+    {@const active = item.active?.() ?? false}
     <button
-      class={["relative flex flex-row gap-2 items-center", item.alert && "text-destructive"]}
+      class={[
+        "relative flex flex-row items-center px-3 py-2 rounded-xl whitespace-nowrap transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        collapsed ? "gap-0" : "gap-2",
+        active
+          ? "bg-primary/15 text-primary"
+          : item.alert
+            ? "text-destructive hover:bg-destructive/10"
+            : "text-content-2 hover:text-content-1 hover:bg-overlay/30",
+      ]}
       onclick={() => item.run()}
       title={item.title ?? item.label}
       aria-label={collapsed ? item.label : undefined}
+      aria-current={active ? "page" : undefined}
     >
-      <item.icon />
-      {#if !collapsed}
-        <p>{item.label}</p>
-      {/if}
+      <item.icon class="shrink-0" />
+      <!-- Stays rendered so the label can fade and clip as the sidebar narrows. -->
+      <p
+        class={[
+          "overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 motion-reduce:transition-none",
+          collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
+        ]}
+      >
+        {item.label}
+      </p>
       {#if badge}
         <span
           class={[
@@ -56,8 +73,13 @@
 {/snippet}
 
 <div class="flex flex-row w-full h-full bg-base-1">
-  <div class="bg-base-2 flex flex-col gap-8 p-4">
-    <div class="h-10">
+  <div
+    class={[
+      "bg-base-2 flex flex-col gap-8 p-4 shrink-0 overflow-hidden border-r border-content-1/10 transition-[width] duration-200 motion-reduce:transition-none",
+      settingsStore.store.sidebar_collapsed ? "w-20" : "w-56",
+    ]}
+  >
+    <div class="h-10 px-3 whitespace-nowrap">
       {#key settingsStore.store.sidebar_collapsed}
         <div
           class={[
@@ -73,27 +95,34 @@
         </div>
       {/key}
     </div>
-    <div class="flex flex-col gap-4 h-full">
+    <div class="flex flex-col gap-1 h-full">
       {#each sidebarItems.items.filter((i) => !i.bottom) as item (item.id)}
         {@render entry(item)}
       {/each}
-      <div class="mt-auto flex flex-col gap-4">
+      <div class="mt-auto flex flex-col gap-1">
         {#each sidebarItems.items.filter((i) => i.bottom) as item (item.id)}
           {@render entry(item)}
         {/each}
       </div>
       <button
-        class="flex flex-row gap-2 items-center text-content-3 hover:text-content-1 transition-all"
+        class={["flex flex-row items-center px-3 py-2 rounded-xl whitespace-nowrap text-content-3 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary", settingsStore.store.sidebar_collapsed ? "gap-0" : "gap-2"]}
         onclick={() =>
           updateSettings({ sidebar_collapsed: !settingsStore.store.sidebar_collapsed })}
         aria-label={settingsStore.store.sidebar_collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         {#if settingsStore.store.sidebar_collapsed}
-          <IconLayoutSidebarLeftExpand />
+          <IconLayoutSidebarLeftExpand class="shrink-0" />
         {:else}
-          <IconLayoutSidebarLeftCollapse />
-          <p>Collapse</p>
+          <IconLayoutSidebarLeftCollapse class="shrink-0" />
         {/if}
+        <p
+          class={[
+            "overflow-hidden transition-[max-width,opacity] duration-200 motion-reduce:transition-none",
+            settingsStore.store.sidebar_collapsed ? "max-w-0 opacity-0" : "max-w-40 opacity-100",
+          ]}
+        >
+          Collapse
+        </p>
       </button>
     </div>
   </div>

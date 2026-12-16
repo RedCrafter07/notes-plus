@@ -64,6 +64,10 @@ for a destructive hover. Borders are `border-content-1/10`; a stronger
   buttons, `active:scale-90` for icon buttons and swatches.
 - Add `transition-all` (or `transition-colors`) to anything that changes
   state.
+- **Motion:** a transition that moves or resizes something (the sidebar's
+  width, a label's clip) runs `duration-200` and carries
+  `motion-reduce:transition-none`, so a user who asks for reduced motion
+  gets the change at once. Colour and opacity changes need no such guard.
 - Disabled: `disabled:opacity-30` (toolbar) or `opacity-45 cursor-not-allowed`
   (forms, see `Switch.svelte`), and `pointer-events-none` where needed.
 - Results of an action: a toast via `popupManager.add({ type, message })`.
@@ -165,6 +169,7 @@ bell's size), so their strokes match. The window controls are the exception:
 their glyphs look heavy at that size, so minimise and close are 18 px,
 restore 16 and maximise 15. Nothing floats alone in the bar: with no tabs
 open, items move to the dashboard sidebar (the notification bell does).
+A hairline (`border-t border-content-1/10` on the content area in `AppShell`) separates the bar from the page; the dashboard sidebar has the same on its right edge.
 The tab strip fades the edge where tabs are hidden (`scrollFade`,
 `scroll-fade-x`), and a tab is never wider than the strip. Actions that are
 rare or do not fit live in **More actions** (⋯, a context menu below the
@@ -276,6 +281,16 @@ text-primary`. A stored icon this build lacks shows no button as chosen.
 with a 56 px thumbnail well (`bg-base-3`, `aspect-[1/1.41]`) and a title over a
 `text-xs text-content-3` line. A link whose target is gone reads in `text-warning`
 with `IconLinkOff`. Its ⋯ button is the visible form of the row's context menu.
+
+**Sidebar row** (the dashboard sidebar, `(dashboard)/+layout.svelte`, built from
+`sidebarItems`): `flex flex-row items-center px-3 py-2 rounded-xl whitespace-nowrap text-content-2 hover:text-content-1 hover:bg-overlay/30 active:scale-95 transition-all`.
+The row for the current page is `bg-primary/15 text-primary` with
+`aria-current="page"`, as the editor's current tab is (`EditorBar.svelte`). Only
+an item with an `active` getter can be current; actions such as Search never
+are. A destructive row (Problems) is `text-destructive hover:bg-destructive/10`
+until it is the current page. The padding is on every row, so the icons keep
+their place when the sidebar collapses. Rows are 4 px apart (`gap-1`). The icon is `shrink-0` and the row's `gap-2` becomes `gap-0` while collapsed, so the icon neither shrinks nor sits off-centre. Its label stays in the DOM, and
+collapsing clips it (`max-w-0 opacity-0`), with `aria-label` on the button.
 
 ## Interaction rules
 

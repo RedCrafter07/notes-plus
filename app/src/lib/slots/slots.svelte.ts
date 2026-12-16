@@ -45,6 +45,8 @@ export interface SidebarItem extends SlotItem {
   bottom?: boolean;
   /** Drawn in the destructive colour, for items that only show when something is wrong. */
   alert?: boolean;
+  /** Whether this item is the current page; such a row is highlighted. Items without it never are. */
+  active?: () => boolean;
   visible?: () => boolean;
   /** A count badge, or null for none. */
   badge?: () => { count: number; tone: "destructive" | "warning" } | null;
