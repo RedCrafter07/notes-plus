@@ -9,6 +9,7 @@ pub mod export_bindings;
 mod handle_args;
 mod handle_drag_drop;
 pub(crate) mod paths;
+pub(crate) mod pinch;
 
 pub(crate) use display_error::*;
 pub(crate) use handle_args::*;

@@ -4909,6 +4909,8 @@ dependencies = [
  "tokio",
  "trash",
  "uuid",
+ "webview2-com",
+ "windows",
  "zip",
 ]
 

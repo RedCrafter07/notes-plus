@@ -342,9 +342,12 @@ fn spawn_window_with<F: FnOnce(&str)>(app: &AppHandle, before_build: F) -> tauri
     } else {
         builder
     };
-    if let Err(e) = builder.build() {
-        app.state::<WindowRegistry>().on_window_destroyed(app, &label);
-        return Err(e);
+    match builder.build() {
+        Ok(window) => crate::util::pinch::enable(&window),
+        Err(e) => {
+            app.state::<WindowRegistry>().on_window_destroyed(app, &label);
+            return Err(e);
+        }
     }
 
     Ok(label)

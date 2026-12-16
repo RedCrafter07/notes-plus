@@ -138,6 +138,10 @@ inline script in `app.html` cancels Safari gesture events, ctrl+wheel and
 splash pinches from the first paint (`lib/util/pageZoomGuard.ts` installs
 its own copy only when that is missing, and the root layout undoes an
 applied zoom with `resetPageZoom`), so only the note's own zoom changes the view.
+On Windows, wry ties WebView2's `IsPinchZoomEnabled` to `zoomHotkeysEnabled`
+(off), which swallows a touchpad pinch before the page sees it;
+`util/pinch.rs` turns it back on per window, so a pinch arrives as a cancelable
+ctrl+wheel that `onWheel` zooms with. Linux (WebKitGTK) is untested.
 A quick one-finger tap with `touch_draw` off reveals the tape under it in any
 tool (`isRevealTap`: it moves at most 12 px and lifts within 300 ms), unless
 the touch moved the ruler or a selection.
