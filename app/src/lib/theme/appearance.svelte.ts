@@ -1,4 +1,4 @@
-import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
+import { settingsStore } from "#lib/state/settingsState.svelte.ts";
 import { lookFor, THEME_TOKENS, type ThemeLook } from "./theme.ts";
 
 /*

@@ -25,7 +25,7 @@ Singleton classes using Svelte 5 runes:
   made outside history on purpose call `history.forget()` (another
   window's edit does).
 - `lassoManager`, `textEditor`, `mathEditor`, `overlayManager`, `popupManager`,
-  `settingsStore` (`updateSettings(patch)`), `fsStore`.
+  `settingsStore` (`updateSettings(patch)`; the object itself lives in `state/settingsState.svelte.ts`, which modules that only read settings import so they need no platform backend), `fsStore`.
 
 **Immutability rule:** blocks, pages and layer lists are never edited in place.
 A change assigns a new object/array (a changed block gets a new id). History

@@ -1,4 +1,4 @@
-import { settingsStore } from "#lib/state/settingsStore.svelte.ts";
+import { settingsStore } from "#lib/state/settingsState.svelte.ts";
 import type { MessageKey } from "./en.ts";
 import { resolveLocale, translate, type Locale, type Params } from "./translate.ts";
 

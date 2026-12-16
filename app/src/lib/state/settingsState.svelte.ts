@@ -1,0 +1,50 @@
+import type { Settings } from "#lib/tauri/bindings.ts";
+import { Store } from "#lib/util/store.svelte.ts";
+
+/*
+ * The settings object itself, apart from the code that saves it, so the
+ * modules that only read a setting (the i18n catalogue) do not pull in the
+ * platform backend, which needs the generated bindings.
+ */
+// Defaults mirror `Settings::default()` in the Rust backend so the UI has
+// sensible values before `get_settings` resolves on startup.
+export const settingsStore = new Store<Settings>({
+  sidebar_collapsed: false,
+  use_last_page_settings: true,
+  colors: ["#000000", "#f22e2e", "#55ea41"],
+  highlighter_colors: ["#ffe600", "#7ae25b", "#4cd6ff", "#ff6fb5", "#ff9f40"],
+  shift_swaps_scroll_axes: true,
+  disable_tool_switch: false,
+  autosave: true,
+  system_title_bar: false,
+  language: "system",
+  toolbar_dock: "top",
+  page_rail: "off",
+  present_fullscreen: true,
+  pen_pressure: "light",
+  transform_anywhere: false,
+  pen_presets: [],
+  barrel_button: "lasso",
+  barrel_double_press: "last_tool",
+  barrel_tool_a: "pen",
+  barrel_tool_b: "lasso",
+  shape_snap: true,
+  dark_pages: false,
+  page_dates: false,
+  compact_page_list: false,
+  ruler_grid: true,
+  touch_draw: false,
+  prompt_save_external: false,
+  update_checks: null,
+  attachments_own_layer: false,
+  pen_size_presets: [2, 4, 8],
+  highlighter_size_presets: [12, 20, 32],
+  shape_size_presets: [2, 3, 6],
+  version_history: true,
+  version_history_days: 30,
+  collab_relay_url: null,
+  collab_name: "",
+  export_name: "{notebook}",
+  theme: "mocha",
+  custom_themes: [],
+});
