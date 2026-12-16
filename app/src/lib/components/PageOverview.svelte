@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { fade } from "svelte/transition";
+  import { motionMs } from "#lib/util/motion.ts";
   import {
     IconArrowDown,
     IconArrowUp,
@@ -487,7 +488,7 @@
 {#if open}
   <div
     class="absolute inset-0 z-50 flex flex-col bg-base-3/90 backdrop-blur-md"
-    transition:fade={{ duration: 120 }}
+    transition:fade={{ duration: motionMs(120) }}
     role="dialog"
     aria-modal="true"
     aria-label={t("pages.overview.title")}

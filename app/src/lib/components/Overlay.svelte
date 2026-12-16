@@ -1,9 +1,10 @@
 <script lang="ts">
   import { IconX } from "@tabler/icons-svelte";
   import type { Snippet } from "svelte";
-  import { linear } from "svelte/easing";
-  import { fade } from "svelte/transition";
+  import { linear, quintOut } from "svelte/easing";
+  import { fade, scale } from "svelte/transition";
   import { t } from "#lib/i18n/index.svelte.ts";
+  import { motionMs } from "#lib/util/motion.ts";
 
   const {
     closeCb,
@@ -23,7 +24,7 @@
 {#if visible}
   <div
     class="fixed inset-0 z-[55]"
-    transition:fade={{ duration: 200, easing: linear }}
+    transition:fade={{ duration: motionMs(150), easing: linear }}
   >
     <div class="w-full h-full relative">
       <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -41,6 +42,7 @@
             "pointer-events-auto w-3/4 max-h-[85vh] overflow-hidden rounded-xl bg-base-1 drop-shadow-lg flex flex-col border border-content-1/10",
             { "h-3/4": !minHeight },
           ]}
+          transition:scale={{ start: 0.96, duration: motionMs(160), easing: quintOut }}
         >
           <div class="shrink-0 flex flex-row items-center gap-3 px-4 py-3 border-b border-content-1/10 bg-base-1">
             <h1 class="text-2xl sm:text-3xl font-display font-medium truncate">{title}</h1>

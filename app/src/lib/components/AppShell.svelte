@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { fade } from "svelte/transition";
   import { page } from "$app/state";
+  import { motionMs } from "#lib/util/motion.ts";
   import { t } from "#lib/i18n/index.svelte.ts";
   import { updater } from "#lib/library/updater.svelte.ts";
   import { capabilities, commands, events, platformWindow } from "#lib/platform/index.ts";
@@ -257,14 +259,20 @@
       <Tabs />
     {/if}
     <div class={["flex-1 relative min-h-0", !hideChrome && "border-t border-content-1/10"]}>
-      <div class="h-full overflow-y-auto">
-        <svelte:boundary onerror={(e) => console.error(e)}>
-          {@render children()}
-          {#snippet failed(error, reset)}
-            <ErrorPanel {error} {reset} where={t("shell.error.where-page")} />
-          {/snippet}
-        </svelte:boundary>
-      </div>
+      <!-- Keyed on the route id, not the path, so moving between notebooks keeps the editor mounted. -->
+      {#key page.route.id}
+        <div
+          class="h-full overflow-y-auto"
+          in:fade={{ duration: motionMs(260) }}
+        >
+          <svelte:boundary onerror={(e) => console.error(e)}>
+            {@render children()}
+            {#snippet failed(error, reset)}
+              <ErrorPanel {error} {reset} where={t("shell.error.where-page")} />
+            {/snippet}
+          </svelte:boundary>
+        </div>
+      {/key}
       {#if tabManager.activeTab !== -1}
         <PageOverview />
       {/if}

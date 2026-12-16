@@ -68,6 +68,12 @@ for a destructive hover. Borders are `border-content-1/10`; a stronger
   width, a label's clip) runs `duration-200` and carries
   `motion-reduce:transition-none`, so a user who asks for reduced motion
   gets the change at once. Colour and opacity changes need no such guard.
+  Svelte transitions (`in:fly`, `transition:scale`) take their duration from
+  `motionMs()` (`util/motion.ts`), which is 0 under reduced motion. Overlays that
+  open and close often (Quick Open) animate in only: closing at once keeps a
+  picked result from waiting on the fade. Entrances are 120 to 180 ms with
+  `quintOut`, as the context menu's. Pages only fade in (260 ms, no movement) when
+  the route changes (`AppShell`), and dialogs scale in (`Overlay`).
 - Disabled: `disabled:opacity-30` (toolbar) or `opacity-45 cursor-not-allowed`
   (forms, see `Switch.svelte`), and `pointer-events-none` where needed.
 - Results of an action: a toast via `popupManager.add({ type, message })`.

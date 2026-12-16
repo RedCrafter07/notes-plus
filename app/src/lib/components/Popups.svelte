@@ -10,6 +10,7 @@
   } from "@tabler/icons-svelte";
   import { expoInOut } from "svelte/easing";
   import { fly } from "svelte/transition";
+  import { motionMs } from "#lib/util/motion.ts";
 
   let currentPopup = $derived(popupManager.currentPopup);
   // The toast leaving still renders during its outro, after `currentPopup`
@@ -38,8 +39,8 @@
       <div
         data-ui="true"
         role={popup.type === "destructive" ? "alert" : "status"}
-        in:fly={{ y: 16, duration: 240, easing: expoInOut, opacity: 0 }}
-        out:fly={{ y: -16, duration: 200, easing: expoInOut, opacity: 0 }}
+        in:fly={{ y: 16, duration: motionMs(240), easing: expoInOut, opacity: 0 }}
+        out:fly={{ y: -16, duration: motionMs(200), easing: expoInOut, opacity: 0 }}
         onmouseenter={() => popupManager.pause()}
         onmouseleave={() => popupManager.resume()}
         class={[

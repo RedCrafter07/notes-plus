@@ -1,6 +1,9 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { tick, untrack } from "svelte";
+  import { fade, fly } from "svelte/transition";
+  import { quintOut } from "svelte/easing";
+  import { motionMs } from "#lib/util/motion.ts";
   import {
     IconAppWindow,
     IconBookmark,
@@ -263,9 +266,15 @@
 {#if palette.open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="fixed inset-0 z-[60] bg-base-3/50 backdrop-blur-sm" onclick={() => (palette.open = false)}>
+  <!-- Opens with a fade and a short drop; closing is instant, so picking a result never waits on it. -->
+  <div
+    class="fixed inset-0 z-[60] bg-base-3/50 backdrop-blur-sm"
+    in:fade={{ duration: motionMs(120) }}
+    onclick={() => (palette.open = false)}
+  >
     <div
       class="mx-auto mt-[12vh] w-[min(40rem,calc(100%-2rem))] max-h-[70vh] flex flex-col rounded-2xl bg-base-1 shadow-lg border border-content-1/10 overflow-hidden"
+      in:fly={{ y: -12, duration: motionMs(180), easing: quintOut }}
       onclick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="true"
@@ -296,7 +305,7 @@
             role="option"
             aria-selected={i === selected}
             class={[
-              "flex flex-row items-center gap-3 px-3 h-12 rounded-xl cursor-pointer",
+              "flex flex-row items-center gap-3 px-3 h-12 rounded-xl cursor-pointer transition-colors duration-100",
               i === selected ? "bg-primary/15 text-content-1" : "text-content-2",
             ]}
             onpointermove={() => (selected = i)}

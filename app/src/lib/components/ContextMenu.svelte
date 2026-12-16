@@ -3,6 +3,7 @@
   import { scale } from "svelte/transition";
   import { quintOut } from "svelte/easing";
   import { contextMenuState } from "#lib/state/contextMenu.svelte.ts";
+  import { motionMs } from "#lib/util/motion.ts";
 
   /*
    * Rendered once in the app shell. Opens where it was requested, kept inside
@@ -69,7 +70,7 @@
     bind:this={panel}
     bind:clientWidth={w}
     bind:clientHeight={h}
-    transition:scale={{ duration: 120, start: 0.95, easing: quintOut }}
+    transition:scale={{ duration: motionMs(120), start: 0.95, easing: quintOut }}
     class="fixed z-[61] min-w-52 max-w-80 p-1.5 rounded-xl bg-base-2/85 backdrop-blur-md border border-content-1/10 shadow-2xl flex flex-col origin-top-left"
     style="left: {left}px; top: {top}px;"
     role="menu"

@@ -14,6 +14,7 @@
     IconX,
   } from "@tabler/icons-svelte";
   import { fade, fly } from "svelte/transition";
+  import { motionMs } from "#lib/util/motion.ts";
 
   type Filter = "all" | "permanent" | "temporary";
   let filter = $state<Filter>("all");
@@ -65,15 +66,15 @@
     data-ui="true"
     aria-label={t("shell.notifications.close-aria")}
     class="fixed inset-0 z-65 bg-transparent cursor-default"
-    transition:fade={{ duration: 120 }}
+    transition:fade={{ duration: motionMs(120) }}
     onclick={() => popupManager.closeCenter()}
   ></button>
 
   <aside
     data-ui="true"
     aria-label={t("shell.notifications.title")}
-    in:fly={{ y: -8, duration: 180, opacity: 0 }}
-    out:fly={{ y: -8, duration: 140, opacity: 0 }}
+    in:fly={{ y: -8, duration: motionMs(180), opacity: 0 }}
+    out:fly={{ y: -8, duration: motionMs(140), opacity: 0 }}
     class="fixed top-16 right-3 z-70 w-[min(25rem,calc(100vw-1.5rem))] max-h-[calc(100vh-5rem)] rounded-2xl bg-base-1/95 backdrop-blur-md shadow-xl border border-content-1/10 flex flex-col overflow-hidden"
   >
     <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-content-1/10">
