@@ -242,7 +242,29 @@ all earlier releases.
 - Run the release smoke test above on the installed builds.
 - Check with a real pen: pressure, eraser end, barrel button, and taps on tape and on link buttons.
 
-### v0.1.0-alpha.13 (next) 🚧
+### v0.1.0-alpha.14 (planned) 📋
+
+**Priority:**
+
+- 📋 **Export button in the top bar** — Export takes the place collaboration has now; collaboration moves elsewhere (see open questions).
+- 📋 **Pinch to zoom on the touchpad** — Ctrl+wheel / gesture zoom on Windows and Linux touchpads.
+- 📋 **Languages** — English and German first: a string catalogue, a language setting, no hard-coded UI text left.
+
+**Also planned:**
+
+- 📋 **Custom themes** — User-defined colour sets on top of the semantic tokens.
+- 📋 **Separator between tab bar / navigation and the content.**
+- 📋 **Search button (Ctrl+K) in the sidebar.**
+- 📋 **Export name preset** — Choose what the file name is built from (notebook name, page name, …).
+- 📋 **Cover switch for export and share** — Include the cover or leave it out (`.rnpf` notebooks).
+- 📋 **Sidebar animation** when collapsing and expanding.
+- 📋 **Clearer active item in the sidebar** — Restyle the active state.
+- 📋 **Plugin list spacing** — The version sits right against the plugin name.
+- 📋 **Moving the notes location** — A picker when the folder changes, offering to move or copy the existing files.
+- 💭 **OneNote importer plugin** `(L)` — Needs a sample notebook and a decision on the source format first.
+
+**Open questions:** where collaboration goes once export has its spot; which OneNote format to read (`.one`, `.onepkg`, or the Graph API export).
+
 
 **Already on `main`:**
 
