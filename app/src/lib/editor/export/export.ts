@@ -23,6 +23,7 @@ import { CSS_PX_PER_UNIT, UNITS_PER_INCH } from "../pageFormats";
 import { isDarkPaper } from "../inkColor";
 import { resolveBackground, type BackgroundOptions, type ResolvedBackground } from "../render/background";
 import { embeddedNote, type EmbedJob, type EmbedOptions } from "./embedNote";
+import { DEFAULT_NAME_TEMPLATE, exportStems, isoDate } from "./fileName";
 import type { PrivacyOptions } from "#lib/library/share.ts";
 
 export type ExportMode = "pages" | "selection" | "regions";
@@ -60,9 +61,11 @@ export interface ExportOptions {
   embed?: boolean;
   /** What the embedded copy leaves out; the share dialog's defaults (links to other notebooks). */
   embedOptions?: PrivacyOptions;
-}
   /** Keep the notebook's cover in the embedded copy. Off unless chosen: the picture is large. */
   embedCover?: boolean;
+  /** The file name template (see `fileName.ts`); the notebook's name when left out. */
+  nameTemplate?: string;
+}
 
 /**
  * The background a page is exported on in this format. PDF and JPEG have no
@@ -168,10 +171,10 @@ async function packEmbeddedRnpf(jobs: EmbedJob[], o: ExportOptions): Promise<{ b
     // Only the paper mode carries the imported PDF of selected pages.
     includePaper: o.background.mode === "paper",
     privacy: o.embedOptions ?? { timestamps: false, bookmarks: false, regions: false, links: true },
+    cover: o.embedCover ?? false,
   };
   const now = String(Math.floor(Date.now() / 1000));
   const trimmed = embeddedNote(snapshotNote(tab.note), jobs, embed, now);
-    cover: o.embedCover ?? false,
 
   const b64 = await commands.packNoteBytes(tab.assets, trimmed);
   if (!b64) return null;
@@ -184,8 +187,17 @@ async function canvasBytes(canvas: HTMLCanvasElement, type: string, quality?: nu
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-function baseName() {
-  return contentManager.title.replace(/[\\/:*?"<>|]+/g, "-").trim() || t("exporting.file.untitled");
+/**
+ * The file names (without extensions) an export of these jobs writes, from
+ * the template. PDF is one file, named by its first page.
+ */
+export function exportNames(template: string, jobs: ExportJob[], format: ExportFormat): string[] {
+  const pages = (format === "pdf" ? jobs.slice(0, 1) : jobs).map((job) => job.name);
+  return exportStems(
+    template,
+    { notebook: contentManager.title, date: isoDate(new Date()), untitled: t("exporting.file.untitled") },
+    pages,
+  );
 }
 
 /**
@@ -238,9 +250,10 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
 
   const ext = o.format;
   const info = FORMAT_INFO[ext];
-  const base = baseName();
+  const stems = exportNames(o.nameTemplate ?? DEFAULT_NAME_TEMPLATE, jobs, ext);
 
   if (ext === "pdf") {
+    const base = stems[0];
     const pages: VectorPdfPage[] = [];
     for (const job of jobs) {
       const dateLabel = settingsStore.store.page_dates ? pageDateLabel(job.page) : undefined;
@@ -292,8 +305,7 @@ export async function runExport(o: ExportOptions): Promise<boolean> {
         if (embedded) bytes = embedInPng(bytes, embedded.bytes);
       }
     }
-    const suffix = jobs.length > 1 ? ` - ${String(i + 1).padStart(2, "0")} ${job.name}` : "";
-    files.push({ name: `${base}${suffix}.${ext}`, data_base64: toBase64(bytes) });
+    files.push({ name: `${stems[i]}.${ext}`, data_base64: toBase64(bytes) });
   }
 
   if (files.length === 1)

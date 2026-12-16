@@ -16,6 +16,7 @@
     canCopy,
     copyExport,
     exportBackground,
+    exportNames,
     takeRequestedPages,
     type ExportFormat,
     type ExportMode,
@@ -38,6 +39,7 @@
   import { contentBounds, isInfinite, sheetBounds } from "#lib/editor/pageFormats.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
+  import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { tabManager } from "#lib/state/tabManager.svelte.ts";
   import { t } from "#lib/i18n/index.svelte.ts";
   import type { ContentBounds } from "#lib/util/canvasBounds.ts";
@@ -135,10 +137,24 @@
   let embed = $state(false);
   // What the embedded copy leaves out: the share dialog's defaults (links to other notebooks).
   let embedOptions = $state({ timestamps: false, bookmarks: false, regions: false, links: true });
-  let busy = $state(false);
-
   // Off by default: the cover's picture is large. Shown only when the notebook has a cover.
   let embedCover = $state(false);
+  let busy = $state(false);
+
+  // The file name template as typed; saved when the field loses focus or a preset is picked.
+  let nameDraft = $state(settingsStore.store.export_name);
+  const NAME_PRESETS = $derived<{ template: string; label: string }[]>([
+    { template: "{notebook}", label: t("exporting.name.preset.notebook") },
+    { template: "{page}", label: t("exporting.name.preset.page") },
+    { template: "{notebook} - {page}", label: t("exporting.name.preset.notebook-page") },
+    { template: "{date} - {notebook}", label: t("exporting.name.preset.date-notebook") },
+  ]);
+
+  function saveNameTemplate(template: string) {
+    nameDraft = template;
+    updateSettings({ export_name: template.trim() });
+  }
+
   let previewPage = $state(contentManager.currentPage);
   const page = $derived(contentManager.pages[previewPage]);
   /** Regions on the previewed page, in export order. */
@@ -236,6 +252,8 @@
         keepTape,
         embed: format !== "jpg" && embed,
         embedOptions: { ...embedOptions },
+        embedCover,
+        nameTemplate: nameDraft,
       });
     } finally {
       busy = false;
@@ -252,9 +270,10 @@
       copying = false;
     }
   }
-        embedCover,
 
   const count = $derived(jobs.length);
+  /** The names the files of this export would get (without extensions). */
+  const previewNames = $derived(exportNames(nameDraft, jobs, format));
   const summary = $derived(
     count === 0
       ? t("exporting.page.nothing")
@@ -280,7 +299,7 @@
 {#if tab}
   <div class="h-full flex flex-col md:flex-row gap-4 p-4 bg-base-1 overflow-y-auto md:overflow-hidden">
     <!-- Controls -->
-    <aside class="md:w-[26rem] shrink-0 flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
+    <aside class="md:w-[30rem] shrink-0 flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
       <div class="flex flex-row items-center gap-2">
         <button
           class={iconBtn}
@@ -525,6 +544,17 @@
                 embedOptions.links = v;
               }}
             />
+            {#if tab?.note.meta.cover}
+              <Switch
+                id="export-embed-cover"
+                label={t("exporting.embed.cover")}
+                description={t("exporting.embed.cover.description")}
+                checked={embedCover}
+                onChange={(v) => {
+                  embedCover = v;
+                }}
+              />
+            {/if}
           </div>
         {/if}
         {#if format === "png" || format === "jpg"}
@@ -532,6 +562,37 @@
             <span class="flex-1 font-semibold text-content-2">{t("exporting.resolution")}</span>
             <SegmentedControl kind="radio" label={t("exporting.resolution")} class="w-44 bg-base-1" options={SCALES} bind:value={scale} />
           </div>
+        {/if}
+      </section>
+
+      <section class={card}>
+        <span class="font-semibold text-content-2">{t("exporting.name.heading")}</span>
+        <div class="flex flex-row flex-wrap gap-1">
+          {#each NAME_PRESETS as preset (preset.template)}
+            <button
+              class={[
+                "h-8 px-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-all active:scale-95",
+                nameDraft === preset.template ? "bg-primary/15 text-primary" : "text-content-2 hover:bg-overlay/30",
+              ]}
+              aria-pressed={nameDraft === preset.template}
+              onclick={() => saveNameTemplate(preset.template)}
+            >
+              {preset.label}
+            </button>
+          {/each}
+        </div>
+        <input
+          class="w-full h-11 px-3 rounded-xl bg-base-3 focus:outline-none focus:ring-2 focus:ring-info"
+          placeholder={t("exporting.name.placeholder")}
+          aria-label={t("exporting.name.label")}
+          bind:value={nameDraft}
+          onchange={() => saveNameTemplate(nameDraft)}
+        />
+        <p class="text-sm text-content-3">{t("exporting.name.hint")}</p>
+        {#if count > 0}
+          <p class="text-sm text-content-2 truncate">
+            {t("exporting.name.preview", { name: `${previewNames[0]}.${format}`, n: previewNames.length, more: previewNames.length - 1 })}
+          </p>
         {/if}
       </section>
 
@@ -544,17 +605,6 @@
             onclick={doExport}
           >
             {#if busy}
-            {#if tab?.note.meta.cover}
-              <Switch
-                id="export-embed-cover"
-                label={t("exporting.embed.cover")}
-                description={t("exporting.embed.cover.description")}
-                checked={embedCover}
-                onChange={(v) => {
-                  embedCover = v;
-                }}
-              />
-            {/if}
               <IconLoader2 class="animate-spin" /> {t("exporting.page.exporting")}
             {:else}
               <IconCheck /> <span class="truncate">{summary}</span>

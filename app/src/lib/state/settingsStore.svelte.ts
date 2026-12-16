@@ -40,6 +40,7 @@ export const settingsStore = new Store<Settings>({
   version_history_days: 30,
   collab_relay_url: null,
   collab_name: "",
+  export_name: "{notebook}",
 });
 
 /**

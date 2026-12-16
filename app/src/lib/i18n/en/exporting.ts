@@ -109,6 +109,17 @@ export const exporting = {
   "exporting.file.filter.png": "PNG image",
   "exporting.file.filter.jpg": "JPEG image",
   "exporting.file.filter.svg": "SVG image",
+
+  // The file name section of the export page: a template with tokens.
+  "exporting.name.heading": "File name",
+  "exporting.name.label": "File name template",
+  "exporting.name.placeholder": "{notebook} - {page}",
+  "exporting.name.hint": "Type text, or use {notebook} (the notebook's name), {page} (the page's name) and {date} (the day, as 2026-12-16).",
+  "exporting.name.preview": { one: "Saved as {name}", other: "Saved as {name} and {more} more files" },
+  "exporting.name.preset.notebook": "Notebook",
+  "exporting.name.preset.page": "Page",
+  "exporting.name.preset.notebook-page": "Notebook – page",
+  "exporting.name.preset.date-notebook": "Date – notebook",
   "exporting.error.encode": "Encoding failed",
   "exporting.toast.nothing": "There is nothing to export.",
   "exporting.toast.single-image": "Only a single image can be copied.",

@@ -101,6 +101,7 @@ const DEFAULT_SETTINGS: Settings = {
   version_history_days: 30,
   collab_relay_url: null,
   collab_name: "",
+  export_name: "{notebook}",
 };
 
 const MAX_RECENT = 20;

@@ -106,6 +106,17 @@ export const exporting: Record<keyof typeof enExporting, Message> = {
   "exporting.file.filter.png": "PNG-Bild",
   "exporting.file.filter.jpg": "JPEG-Bild",
   "exporting.file.filter.svg": "SVG-Bild",
+
+  // Der Dateiname-Bereich der Exportseite: eine Vorlage mit Platzhaltern.
+  "exporting.name.heading": "Dateiname",
+  "exporting.name.label": "Vorlage für den Dateinamen",
+  "exporting.name.placeholder": "{notebook} - {page}",
+  "exporting.name.hint": "Gib Text ein oder verwende {notebook} (Name des Notizbuchs), {page} (Name der Seite) und {date} (heute, als 2026-12-16).",
+  "exporting.name.preview": { one: "Gespeichert als {name}", other: "Gespeichert als {name} und {more} weitere Dateien" },
+  "exporting.name.preset.notebook": "Notizbuch",
+  "exporting.name.preset.page": "Seite",
+  "exporting.name.preset.notebook-page": "Notizbuch – Seite",
+  "exporting.name.preset.date-notebook": "Datum – Notizbuch",
   "exporting.error.encode": "Kodierung fehlgeschlagen",
   "exporting.toast.nothing": "Es gibt nichts zu exportieren.",
   "exporting.toast.single-image": "Nur ein einzelnes Bild kann kopiert werden.",

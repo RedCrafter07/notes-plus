@@ -182,6 +182,9 @@ pub struct Settings {
     pub collab_relay_url: Option<String>,
     /// Display name shown to peers in a collaborative session.
     pub collab_name: String,
+    /// The file name of exports, as a template: `{notebook}`, `{page}` and
+    /// `{date}` are filled in, other text stays (see `fileName.ts`).
+    pub export_name: String,
 }
 
 impl Settings {
@@ -248,6 +251,7 @@ impl Default for Settings {
             version_history_days: 30,
             collab_relay_url: None,
             collab_name: String::new(),
+            export_name: "{notebook}".into(),
         }
     }
 }
@@ -264,6 +268,17 @@ mod tests {
         assert_eq!(s.page_rail, PageRailMode::Off);
         assert_eq!(s.barrel_tool_a, "pen");
         assert_eq!(s.barrel_tool_b, "lasso");
+    }
+
+    /// A file from before the export name existed gets the notebook name,
+    /// which is what exports were always named.
+    #[test]
+    fn a_missing_export_name_is_the_notebook_name_template() {
+        let s: Settings = serde_json::from_str(r#"{"collab_name":"Ada"}"#).unwrap();
+        assert_eq!(s.export_name, "{notebook}");
+        assert_eq!(Settings::default().export_name, "{notebook}");
+        let s = Settings::from_stored(stored(json!({ "export_name": "{date} {notebook}" }))).unwrap();
+        assert_eq!(s.export_name, "{date} {notebook}");
     }
 
     #[test]

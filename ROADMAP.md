@@ -255,8 +255,8 @@ all earlier releases.
 - 📋 **Custom themes** — User-defined colour sets on top of the semantic tokens.
 - ✅ **Separator between tab bar / navigation and the content.**
 - ✅ **Search button (Ctrl+K) in the sidebar.**
-- 📋 **Export name preset** — Choose what the file name is built from (notebook name, page name, …).
-- 📋 **Cover switch for export and share** — Include the cover or leave it out (`.rnpf` notebooks).
+- ✅ **Export name preset** — Choose what the file name is built from (notebook name, page name, …).
+- ✅ **Cover switch for export and share** — Include the cover or leave it out (`.rnpf` notebooks).
 - ✅ **Sidebar animation** when collapsing and expanding.
 - ✅ **Clearer active item in the sidebar** — Restyle the active state.
 - ✅ **Plugin list spacing** — The version sits right against the plugin name.

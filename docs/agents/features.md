@@ -165,6 +165,13 @@ everything again.
   copy. Off, the export shows the notes as if revealed, so the answers stay
   hidden. The lasso "Copy as image" leaves tape out. There is no separate
   print path.
+- **File names.** The export page's "File name" template (`export/fileName.ts`,
+  tested; the `export_name` setting, `{notebook}` by default) fills in
+  `{notebook}`, `{page}` and `{date}` (the local day, `YYYY-MM-DD`), keeps other
+  text, and cleans the result for Windows and Linux. Several files are numbered:
+  the number leads the name when the template has `{page}`, and otherwise
+  follows the notebook's name as before. `.rnpf` copies still take the
+  notebook's title.
 
 ## Reordering by hold
 
