@@ -123,7 +123,7 @@ export const settings = {
     "Thinned to hourly after an hour and daily after a day, within a per-note size budget.",
   "settings.saving.folder.label": "Notebooks folder",
   "settings.saving.folder.description":
-    "Where your library notebooks are stored. Switching folders does not move or delete existing files.",
+    "Where your library notebooks are stored. When you switch folders, you choose whether to move, copy or leave your existing notebooks.",
   "settings.saving.folder.description-web":
     "Store notebooks in a folder on your device instead of browser storage. Switching folders does not move or delete existing files.",
   "settings.saving.folder.default": "Default",
@@ -134,7 +134,7 @@ export const settings = {
   "settings.saving.folder.unsupported":
     "This browser does not support folder access; notebooks are stored in browser storage.",
   "settings.saving.folder.grant": "Grant access",
-  "settings.saving.folder.choose": "Choose folder…",
+  "settings.saving.folder.choose": "Add folder…",
   "settings.saving.folder.reset": "Use default",
   "settings.saving.folder.open": "Open folder",
   "settings.saving.folder.set": "Notebooks folder set to {label}.",
@@ -142,6 +142,49 @@ export const settings = {
   "settings.saving.folder.reset-done": "Switched back to the default notebooks folder.",
   "settings.saving.folder.reset-web": "Switched back to browser storage.",
   "settings.saving.folder.open-failed": "Could not open the folder: {error}",
+  "settings.saving.folder.list.aria": "Notebooks folders",
+  "settings.saving.folder.list.count": { one: "{n} notebook", other: "{n} notebooks" },
+  "settings.saving.folder.list.not-found": "Not found",
+  "settings.saving.folder.list.remove": "Remove from list",
+  "settings.saving.folder.list.remove-title": "Removes the folder from this list only. Its files stay on disk.",
+  "settings.saving.folder.list.removed": "Removed {name} from the list. Its files are unchanged.",
+  "settings.saving.folder.remove-failed": "Could not remove the folder from the list. {error}",
+  "settings.saving.folder.nested": "The new folder cannot be inside the current notebooks folder or contain it.",
+  "settings.saving.folder.pick-again": "The folder choice has expired. Choose the folder again.",
+  "settings.saving.folder.change-failed": "The notebooks folder did not change. {error}",
+  "settings.saving.folder.moved": { one: "Moved 1 notebook to {label}.", other: "Moved {n} notebooks to {label}." },
+  "settings.saving.folder.copied": { one: "Copied 1 notebook to {label}.", other: "Copied {n} notebooks to {label}." },
+  "settings.saving.folder.conflicts": {
+    one: "1 notebook was not transferred: the new folder has a different file with the same name ({names}). It stays in the old folder.",
+    other: "{n} notebooks were not transferred: the new folder has different files with the same names ({names}). They stay in the old folder.",
+  },
+  "settings.saving.folder.left": {
+    one: "1 notebook is still in the old folder ({names}). Its copy is in the new folder.",
+    other: "{n} notebooks are still in the old folder ({names}). Their copies are in the new folder.",
+  },
+  "settings.saving.folder.names-more": { one: "{names} and 1 more", other: "{names} and {n} more" },
+  "settings.saving.folder.transfer.title": "Your existing notebooks",
+  "settings.saving.folder.transfer.body": {
+    one: "The current notebooks folder holds 1 notebook. What should happen to it?",
+    other: "The current notebooks folder holds {n} notebooks. What should happen to them?",
+  },
+  "settings.saving.folder.transfer.target-has": {
+    one: "The new folder already holds 1 notebook. It stays there and shows together with the notebooks you move or copy.",
+    other: "The new folder already holds {n} notebooks. They stay there and show together with the notebooks you move or copy.",
+  },
+  "settings.saving.folder.transfer.move": "Move my notebooks",
+  "settings.saving.folder.transfer.move-hint": "They leave the old folder and open from the new one.",
+  "settings.saving.folder.transfer.move-blocked":
+    "Close the notebooks that are open in tabs or windows first. An open tab would save its notebook back into the old folder.",
+  "settings.saving.folder.transfer.moving": "Moving…",
+  "settings.saving.folder.transfer.copy": "Copy my notebooks",
+  "settings.saving.folder.transfer.copy-hint": "The old folder keeps its copies.",
+  "settings.saving.folder.transfer.copying": "Copying…",
+  "settings.saving.folder.transfer.keep": "Don't transfer",
+  "settings.saving.folder.transfer.keep-hint":
+    "Only switch. The notebooks stay in the old folder and are not shown in the library.",
+  "settings.saving.folder.transfer.switching": "Switching…",
+  "settings.saving.folder.transfer.cancel": "Cancel",
 
   "settings.window.system-title-bar.label": "Use the system title bar",
   "settings.window.system-title-bar.description":
@@ -287,7 +330,6 @@ export const settings = {
   "settings.color.saturation": "Saturation",
   "settings.color.value": "Value",
   "settings.color.hex": "Hex color value",
-} satisfies Record<string, Message>;
 
   // Appearance: colour themes (`components/settings/AppearanceSettings.svelte`, `ThemeEditor.svelte`).
   "settings.appearance.theme.label": "Theme",
@@ -357,3 +399,4 @@ export const settings = {
   "settings.appearance.token.cover-mauve": "Mauve",
   "settings.appearance.token.cover-pink": "Pink",
   "settings.appearance.token.cover-content": "Text on covers",
+} satisfies Record<string, Message>;

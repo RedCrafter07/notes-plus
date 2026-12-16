@@ -306,6 +306,17 @@ one shows a reset (`IconArrowBackUp`, `w-9 h-9`, with `title` and `aria-label`).
 The open row shows `ColorPicker` under it. A contrast warning is a `bg-warning/15`
 box with `IconAlertTriangle`, one line per failing pair.
 
+**Folder list** (`settings/NotebooksFolderList.svelte`, the notebooks folder): a `role="radiogroup"`
+column of rows, each a `rounded-xl border-2` box (chosen = `border-primary bg-primary/15`, other =
+`border-content-1/10 bg-base-1`, missing = `opacity-60`). The `role="radio"` button fills the row's
+left part: a 20 px ring with a `bg-primary` dot when chosen, the name (`font-semibold truncate`), a
+`text-xs text-content-3 truncate` full path beneath, and the count (`text-xs tabular-nums`). Icon
+buttons (`w-9 h-9`, Open folder and Remove from list) sit beside it, not inside, so the radio holds
+no controls; Remove is not shown for the default or the chosen folder, and its `title` says the files
+stay. A missing folder shows `IconAlertTriangle` with "Not found" and cannot be chosen (`aria-disabled`).
+Up and Down move the focus; Enter or Space chooses. The arrow keys do not choose, because choosing
+starts a change of folder that asks what to do with the notebooks.
+
 **Link row** (the Links panel, `components/LinksPanel.svelte`): a row in a
 `bg-base-2` section, `rounded-xl border-2 border-transparent hover:bg-overlay/20`,
 with a 56 px thumbnail well (`bg-base-3`, `aspect-[1/1.41]`) and a title over a

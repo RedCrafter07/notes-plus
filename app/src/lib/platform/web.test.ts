@@ -505,12 +505,16 @@ describe.skipIf(!hasWasmBuild)("createWebBackend (real common-wasm)", () => {
       needs_permission: false,
     });
 
+    // The browser keeps one folder handle: Settings shows no list of folders.
+    expect(await backend.commands.getNotebooksFolders()).toEqual([]);
+
+    // The browser picks, then switches: it never offers to move notebooks.
     const picked = await backend.commands.pickNotebooksFolder();
-    expect(picked).toEqual({
-      label: "MyNotes",
-      is_custom: true,
-      supported: true,
-      needs_permission: false,
+    expect(picked).toMatchObject({ path: "MyNotes", current_count: 0, relation: "Separate" });
+    const changed = await backend.commands.changeNotebooksFolder("MyNotes", "Keep");
+    expect(changed).toMatchObject({
+      status: "ok",
+      data: { location: { label: "MyNotes", is_custom: true, supported: true, needs_permission: false } },
     });
 
     const note = await backend.commands.newNote();
@@ -580,8 +584,8 @@ describe.skipIf(!hasWasmBuild)("createWebBackend (real common-wasm)", () => {
 
     // Resetting switches back to browser storage without deleting disk files,
     // and an already-open tab still saves back to its originating disk store.
-    const reset = await reloaded.commands.resetNotebooksFolder();
-    expect(reset.is_custom).toBe(false);
+    const reset = await reloaded.commands.changeNotebooksFolder(null, "Keep");
+    expect(reset).toMatchObject({ status: "ok", data: { location: { is_custom: false } } });
     expect(diskFiles.has(path!)).toBe(true);
     reopened.note_data.meta.title = "Still On Disk";
     expect(
@@ -961,7 +965,9 @@ describe.skipIf(!hasWasmBuild)("web backend hardening (real common-wasm)", () =>
         pickDirectory: async () => fake.dir,
       });
 
-    await make().commands.pickNotebooksFolder();
+    const picking = make();
+    const picked = await picking.commands.pickNotebooksFolder();
+    await picking.commands.changeNotebooksFolder(picked!.path, "Keep");
     const note = await make().commands.newNote();
     note.meta.title = "Kept";
     await make().commands.saveNoteToStorage(crypto.randomUUID(), note, null);

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -138,6 +138,17 @@ impl WindowRegistry {
         let key = normalize_path(path);
         let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
         s.open_files.get(&key).cloned()
+    }
+
+    /// How many notebooks directly in `dir` are open in some window (tab or
+    /// linked note). A move must wait until this is zero.
+    pub fn open_in(&self, dir: &Path) -> usize {
+        let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.open_files
+            .keys()
+            .filter(|key| Path::new(key).parent() == Some(dir.as_path()))
+            .count()
     }
 
     /// Registers a new mirror window for `note_id` owned by `owner_label`.

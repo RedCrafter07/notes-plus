@@ -8,6 +8,7 @@ mod display_error;
 pub mod export_bindings;
 mod handle_args;
 mod handle_drag_drop;
+pub(crate) mod notebooks_transfer;
 pub(crate) mod paths;
 pub(crate) mod pinch;
 
@@ -48,7 +49,10 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             get_notebooks_location,
             pick_notebooks_folder,
             grant_notebooks_access,
-            reset_notebooks_folder,
+            inspect_notebooks_folder,
+            change_notebooks_folder,
+            get_notebooks_folders,
+            forget_notebooks_folder,
             collab_host_room,
             collab_join_room,
             collab_send_change,

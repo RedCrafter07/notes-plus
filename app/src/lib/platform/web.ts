@@ -15,7 +15,10 @@ import type {
   Meta,
   NoteData,
   Notebooks,
+  NotebooksChange,
+  NotebooksFolderSummary,
   NotebooksLocation,
+  NotebooksTransfer,
   OpenData,
   PagesSaveResult,
   SearchHit,
@@ -102,11 +105,11 @@ const DEFAULT_SETTINGS: Settings = {
   collab_relay_url: null,
   collab_name: "",
   export_name: "{notebook}",
+  theme: "mocha",
+  custom_themes: [],
 };
 
 const MAX_RECENT = 20;
-  theme: "mocha",
-  custom_themes: [],
 const SEED_RECENT = 6;
 const KV_SETTINGS = "settings";
 const KV_RECENT = "recent";
@@ -303,6 +306,19 @@ export interface WebBackendOptions {
   supportsFsAccess?: boolean;
 }
 
+/**
+ * The browser has no path to a folder it was given, so it cannot move or copy
+ * notebooks: a folder switch here reports that the folder holds none (the
+ * transfer dialog never opens) and only switches.
+ */
+function webFolderSummary(path: string): NotebooksFolderSummary {
+  return { path, target_count: 0, current_count: 0, open_count: 0, relation: "Separate" };
+}
+
+function webChange(location: NotebooksLocation): NotebooksChange {
+  return { location, copied: 0, present: 0, conflicts: [], removed: 0, left: [] };
+}
+
 export function createWebBackend(options: WebBackendOptions = {}): PlatformBackend {
   const baseStore = options.store ?? createDefaultBlobStore();
   const assetManager = options.assets ?? new WebAssetManager();
@@ -325,6 +341,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
   let storeEpoch = 0;
   /** Originating store per open asset session so folder switches never cross-write open tabs. */
   const sessionStores = new Map<string, BlobStore>();
+  /** The folder `pickNotebooksFolder` chose, until `changeNotebooksFolder` adopts it. */
+  let pendingFolder: FsDirectoryHandle | null = null;
 
   function invalidateFolderCache() {
     storeEpoch += 1;
@@ -841,19 +859,12 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
     // Library index & metadata.
     getNotebooksLocation: async (): Promise<NotebooksLocation> => currentNotebooksLocation(),
 
-    pickNotebooksFolder: async (): Promise<NotebooksLocation | null> => {
+    pickNotebooksFolder: async (): Promise<NotebooksFolderSummary | null> => {
       try {
         const handle = await pickDirectory();
         if (!handle) return null;
-        await baseStore.setKv(KV_NOTEBOOKS_DIR, handle);
-        adoptFolder(handle);
-        getChannel()?.postMessage({ kind: "folderChanged" });
-        return {
-          label: handle.name,
-          is_custom: true,
-          supported: isFsSupported(),
-          needs_permission: false,
-        };
+        pendingFolder = handle;
+        return webFolderSummary(handle.name);
       } catch (err) {
         emitError(
           t("exporting.store.open-folder-failed", { reason: err instanceof Error ? err.message : String(err) }),
@@ -880,17 +891,42 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       };
     },
 
-    resetNotebooksFolder: async (): Promise<NotebooksLocation> => {
-      await baseStore.setKv(KV_NOTEBOOKS_DIR, null);
-      invalidateFolderCache();
-      resolvingStore = Promise.resolve({ kind: "ready", store: baseStore });
-      getChannel()?.postMessage({ kind: "folderChanged" });
-      return {
-        label: "Browser storage",
-        is_custom: false,
-        supported: isFsSupported(),
-        needs_permission: false,
-      };
+    inspectNotebooksFolder: async (target: string | null) => ({
+      status: "ok" as const,
+      data: webFolderSummary(target ?? "Browser storage"),
+    }),
+
+    // The browser keeps one folder handle, so Settings shows no folder list here.
+    getNotebooksFolders: async () => [],
+    forgetNotebooksFolder: async () => ({ status: "ok" as const, data: null }),
+
+    changeNotebooksFolder: async (target: string | null, _transfer: NotebooksTransfer) => {
+      try {
+        if (target === null) {
+          await baseStore.setKv(KV_NOTEBOOKS_DIR, null);
+          invalidateFolderCache();
+          resolvingStore = Promise.resolve({ kind: "ready", store: baseStore });
+          getChannel()?.postMessage({ kind: "folderChanged" });
+          return {
+            status: "ok" as const,
+            data: webChange({ label: "Browser storage", is_custom: false, supported: isFsSupported(), needs_permission: false }),
+          };
+        }
+        const handle = pendingFolder;
+        if (!handle || handle.name !== target) {
+          return { status: "error" as const, error: t("settings.saving.folder.pick-again") };
+        }
+        await baseStore.setKv(KV_NOTEBOOKS_DIR, handle);
+        adoptFolder(handle);
+        pendingFolder = null;
+        getChannel()?.postMessage({ kind: "folderChanged" });
+        return {
+          status: "ok" as const,
+          data: webChange({ label: handle.name, is_custom: true, supported: isFsSupported(), needs_permission: false }),
+        };
+      } catch (err) {
+        return { status: "error" as const, error: err instanceof Error ? err.message : String(err) };
+      }
     },
 
     getNotebooks: async (): Promise<Notebooks | null> => {

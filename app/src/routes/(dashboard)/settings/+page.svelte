@@ -3,7 +3,6 @@
     IconAppWindow,
     IconDeviceFloppy,
     IconFileText,
-    IconFolderOpen,
     IconInfoCircle,
     IconLanguage,
     IconPointer,
@@ -18,8 +17,13 @@
   import SegmentedControl from "#lib/components/SegmentedControl.svelte";
   import type { SegmentOption } from "#lib/components/segmented.ts";
   import Switch from "#lib/components/Switch.svelte";
-  import AppearanceSettings from "#lib/components/settings/AppearanceSettings.svelte";
   import AboutSettings from "#lib/components/settings/AboutSettings.svelte";
+  import NotebooksFolderDialog, {
+    NOTEBOOKS_FOLDER_OVERLAY,
+    type FolderChangeRequest,
+  } from "#lib/components/settings/NotebooksFolderDialog.svelte";
+  import NotebooksFolderList from "#lib/components/settings/NotebooksFolderList.svelte";
+  import AppearanceSettings from "#lib/components/settings/AppearanceSettings.svelte";
   import PenSettings from "#lib/components/settings/PenSettings.svelte";
   import PluginsSettings from "#lib/components/settings/PluginsSettings.svelte";
   import {
@@ -32,10 +36,19 @@
   import { t } from "#lib/i18n/index.svelte.ts";
   import { searchTerms } from "#lib/i18n/searchTerms.ts";
   import { loadNotebooks } from "#lib/state/fsStore.svelte.ts";
+import { overlayManager } from "#lib/state/overlayManager.svelte.ts";
   import { popupManager } from "#lib/state/popupManager.svelte.ts";
   import { settingsStore, updateSettings } from "#lib/state/settingsStore.svelte.ts";
   import { titleBar } from "#lib/state/titleBar.svelte.ts";
-  import type { Language, NotebooksLocation, PageRailMode } from "#lib/tauri/bindings.ts";
+  import type {
+    Language,
+    NotebooksChange,
+    NotebooksFolderEntry,
+    NotebooksFolderSummary,
+    NotebooksLocation,
+    NotebooksTransfer,
+    PageRailMode,
+  } from "#lib/tauri/bindings.ts";
 
   // Labels are read at render, so they follow the language.
   const RETENTION_OPTIONS = $derived<{ days: number; label: string }[]>([
@@ -53,6 +66,7 @@
   let syncedHash = "";
   let syncActive: (() => void) | null = null;
 
+  let appearanceHasMatch = $state(true);
   let penHasMatch = $state(true);
   let pluginsHasMatch = $state(true);
   let aboutHasMatch = $state(true);
@@ -66,7 +80,6 @@
   // Search matches the English and the current-language text (`searchTerms`).
   const showLanguage = $derived(
     matchesSetting(
-  let appearanceHasMatch = $state(true);
       query,
       ...searchTerms("settings.category.general", "settings.language.label"),
       ...languageOptions.map((o) => o.label),
@@ -182,22 +195,127 @@
   );
   let notebooksLocation = $state<NotebooksLocation | null>(null);
   let changingFolder = $state(false);
+  /** A folder change waiting for the user to choose what happens to the notebooks. */
+  let folderChange = $state<FolderChangeRequest | null>(null);
+  /** The transfer being carried out, while the change runs. */
+  let folderTransfer = $state<NotebooksTransfer | null>(null);
+  /** The known folders: the default one first, then the custom ones. */
+  let notebooksFolders = $state<NotebooksFolderEntry[]>([]);
 
   async function refreshLocation() {
     notebooksLocation = await commands.getNotebooksLocation();
+    notebooksFolders = await commands.getNotebooksFolders();
+  }
+
+  /** Up to three names, then how many more there are. */
+  function listNames(names: string[]): string {
+    const shown = names.slice(0, 3).join(", ");
+    return names.length > 3 ? t("settings.saving.folder.names-more", { names: shown, n: names.length - 3 }) : shown;
+  }
+
+  /**
+   * A folder the user picked, or the default one. A folder change needs a
+   * choice only when the current folder holds notebooks; otherwise it switches.
+   */
+  async function reviewFolderChange(target: string | null, summary: NotebooksFolderSummary) {
+    if (summary.relation === "Same") return;
+    if (summary.relation !== "Separate") {
+      popupManager.add({ type: "destructive", message: t("settings.saving.folder.nested") });
+      return;
+    }
+    if (summary.current_count === 0) {
+      await applyFolderChange(target, "Keep");
+      return;
+    }
+    folderChange = { target, summary };
+    overlayManager.setOpen(NOTEBOOKS_FOLDER_OVERLAY);
+  }
+
+  async function applyFolderChange(target: string | null, transfer: NotebooksTransfer) {
+    changingFolder = true;
+    folderTransfer = transfer;
+    try {
+      const res = await commands.changeNotebooksFolder(target, transfer);
+      if (res.status === "error") {
+        popupManager.add({
+          type: "destructive",
+          message: t("settings.saving.folder.change-failed", { error: res.error }),
+        });
+        return;
+      }
+      notebooksLocation = res.data.location;
+      notebooksFolders = await commands.getNotebooksFolders();
+      await loadNotebooks();
+      reportFolderChange(target, transfer, res.data);
+    } finally {
+      changingFolder = false;
+      folderTransfer = null;
+      folderChange = null;
+      if (overlayManager.open === NOTEBOOKS_FOLDER_OVERLAY) overlayManager.close();
+    }
+  }
+
+  function chooseTransfer(transfer: NotebooksTransfer) {
+    const request = folderChange;
+    if (request) void applyFolderChange(request.target, transfer);
+  }
+
+  function cancelFolderChange() {
+    folderChange = null;
+    if (overlayManager.open === NOTEBOOKS_FOLDER_OVERLAY) overlayManager.close();
+  }
+
+  function reportFolderChange(target: string | null, transfer: NotebooksTransfer, change: NotebooksChange) {
+    // A copy counts the notebooks it copied; a move counts the originals it removed.
+    const count = transfer === "Move" ? change.removed : change.copied;
+    const label = change.location.label;
+    if (count > 0) {
+      popupManager.add({
+        type: "success",
+        message: t(transfer === "Move" ? "settings.saving.folder.moved" : "settings.saving.folder.copied", {
+          n: count,
+          label,
+        }),
+      });
+    } else if (target !== null) {
+      popupManager.add({ type: "success", message: t("settings.saving.folder.set", { label }) });
+    } else {
+      popupManager.add({
+        type: "success",
+        message: capabilities.revealInFolder
+          ? t("settings.saving.folder.reset-done")
+          : t("settings.saving.folder.reset-web"),
+      });
+    }
+    if (change.conflicts.length > 0) {
+      popupManager.add({
+        type: "warning",
+        message: t("settings.saving.folder.conflicts", {
+          n: change.conflicts.length,
+          names: listNames(change.conflicts),
+        }),
+      });
+    }
+    if (change.left.length > 0) {
+      popupManager.add({
+        type: "destructive",
+        message: t("settings.saving.folder.left", {
+          n: change.left.length,
+          names: listNames(change.left.map((problem) => problem.name)),
+        }),
+      });
+    }
   }
 
   async function chooseFolder() {
     changingFolder = true;
+    let picked: NotebooksFolderSummary | null = null;
     try {
-      const next = await commands.pickNotebooksFolder();
-      if (!next) return;
-      notebooksLocation = next;
-      await loadNotebooks();
-      popupManager.add({ type: "success", message: t("settings.saving.folder.set", { label: next.label }) });
+      picked = await commands.pickNotebooksFolder();
     } finally {
       changingFolder = false;
     }
+    if (picked) await reviewFolderChange(picked.path, picked);
   }
 
   async function grantFolderAccess() {
@@ -213,29 +331,50 @@
     }
   }
 
-  async function resetFolder() {
+  /** Switches to the folder `target` (`null` for the default one), reviewed like a picked folder. */
+  async function selectFolder(target: string | null) {
     changingFolder = true;
+    let summary: NotebooksFolderSummary | null = null;
     try {
-      const next = await commands.resetNotebooksFolder();
-      notebooksLocation = next;
-      await loadNotebooks();
-      if (!next.is_custom) {
+      const res = await commands.inspectNotebooksFolder(target);
+      if (res.status === "error") {
         popupManager.add({
-          type: "success",
-          message: capabilities.revealInFolder
-            ? t("settings.saving.folder.reset-done")
-            : t("settings.saving.folder.reset-web"),
+          type: "destructive",
+          message: t("settings.saving.folder.change-failed", { error: res.error }),
         });
+        return;
       }
+      summary = res.data;
     } finally {
       changingFolder = false;
     }
+    if (summary) await reviewFolderChange(target, summary);
   }
 
-  async function openNotebooksFolder() {
-    if (!notebooksLocation?.label) return;
+  /** A row of the folder list. The folder in use and missing folders cannot be chosen. */
+  function chooseListedFolder(folder: NotebooksFolderEntry) {
+    if (changingFolder || folder.active || !folder.exists) return;
+    void selectFolder(folder.path);
+  }
+
+  /** Takes a folder off the list. Its files are left where they are. */
+  async function forgetFolder(folder: NotebooksFolderEntry) {
+    if (folder.path === null || folder.active) return;
+    const res = await commands.forgetNotebooksFolder(folder.path);
+    if (res.status === "error") {
+      popupManager.add({
+        type: "destructive",
+        message: t("settings.saving.folder.remove-failed", { error: res.error }),
+      });
+      return;
+    }
+    notebooksFolders = await commands.getNotebooksFolders();
+    popupManager.add({ type: "success", message: t("settings.saving.folder.list.removed", { name: folder.label }) });
+  }
+
+  async function openNotebooksFolder(folder: NotebooksFolderEntry) {
     try {
-      await shell.revealItemInDir(notebooksLocation.label);
+      await shell.revealItemInDir(folder.full_path);
     } catch (e) {
       popupManager.add({ type: "destructive", message: t("settings.saving.folder.open-failed", { error: String(e) }) });
     }
@@ -249,6 +388,8 @@
         "settings.saving.folder.label",
         "settings.saving.folder.description",
         "settings.saving.folder.description-web",
+        "settings.saving.folder.list.aria",
+        "settings.saving.folder.choose",
       ),
     ),
   );
@@ -301,6 +442,7 @@
 
   const sectionMatches = $derived<Record<SettingsCategoryId, boolean>>({
     general: generalHasMatch,
+    appearance: appearanceHasMatch,
     pen: penHasMatch,
     editing: editingHasMatch,
     pages: pagesHasMatch,
@@ -442,7 +584,6 @@
           void jumpTo(c.id, "smooth", true);
         }}
         class={[
-    appearance: appearanceHasMatch,
           "flex flex-row gap-3 items-center px-3 h-11 rounded-lg font-semibold transition-all active:scale-95",
           active ? "bg-primary text-base-1" : "text-content-2 hover:bg-overlay/30 hover:text-content-1",
           dimmed && "opacity-40",
@@ -478,6 +619,8 @@
         </div>
       </section>
     {/if}
+
+    <AppearanceSettings {query} bind:hasMatch={appearanceHasMatch} />
 
     <PenSettings {query} bind:hasMatch={penHasMatch} />
 
@@ -620,8 +763,6 @@
           {/if}
           {#if showVersionHistory}
             <Switch
-    <AppearanceSettings {query} bind:hasMatch={appearanceHasMatch} />
-
               id="version-history"
               label={t("settings.saving.versions.label")}
               description={t("settings.saving.versions.description")}
@@ -669,12 +810,23 @@
                     : t("settings.saving.folder.description-web")}
                 </p>
               </div>
-              <div
-                class="px-3 py-2 rounded-xl bg-base-1 text-sm font-mono text-content-1 truncate select-text"
-                title={notebooksLocation.label}
-              >
-                {notebooksLocation.label || t("settings.saving.folder.default")}
-              </div>
+              {#if notebooksFolders.length > 0}
+                <NotebooksFolderList
+                  folders={notebooksFolders}
+                  busy={changingFolder}
+                  canOpen={capabilities.revealInFolder}
+                  onchoose={chooseListedFolder}
+                  onopen={openNotebooksFolder}
+                  onremove={forgetFolder}
+                />
+              {:else}
+                <div
+                  class="px-3 py-2 rounded-xl bg-base-1 text-sm font-mono text-content-1 truncate select-text"
+                  title={notebooksLocation.label}
+                >
+                  {notebooksLocation.label || t("settings.saving.folder.default")}
+                </div>
+              {/if}
               {#if notebooksLocation.needs_permission}
                 <p class="flex flex-row gap-2 items-center text-sm text-content-2 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2">
                   <IconInfoCircle size={18} class="shrink-0 text-primary" />
@@ -718,18 +870,9 @@
                     type="button"
                     disabled={changingFolder}
                     class="h-10 px-3 rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                    onclick={resetFolder}
+                    onclick={() => selectFolder(null)}
                   >
                     {t("settings.saving.folder.reset")}
-                  </button>
-                {/if}
-                {#if capabilities.revealInFolder && notebooksLocation.label}
-                  <button
-                    type="button"
-                    class="h-10 px-3 flex flex-row gap-2 items-center rounded-xl text-content-2 hover:bg-overlay/30 hover:text-content-1 font-semibold active:scale-95 transition-all cursor-pointer"
-                    onclick={openNotebooksFolder}
-                  >
-                    <IconFolderOpen size={18} /> {t("settings.saving.folder.open")}
                   </button>
                 {/if}
               </div>
@@ -848,5 +991,11 @@
         </button>
       </div>
     {/if}
+    <NotebooksFolderDialog
+      request={folderChange}
+      busy={folderTransfer}
+      onchoose={chooseTransfer}
+      oncancel={cancelFolderChange}
+    />
   </div>
 </div>

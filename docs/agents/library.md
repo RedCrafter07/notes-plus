@@ -25,6 +25,71 @@ custom-ordered notebooks carry `data-notebook-index` (manual order per folder
 stored under `folderOrder` in `data.json`, rebased on folder rename). Multi-select
 mode (or Ctrl/Shift-click) lets several notebooks be moved or reordered at once.
 
+## Notebooks folder
+
+The library is the `.rnpf` files at the top level of the notebooks folder
+(`notebooks_dir`: the folder chosen in Settings, saved as `notebooks_dir` in
+`data.json`, else `<app data>/notebooks`). `build_index` lists no other file,
+and folders exist only as `Meta.folder`, so a transfer carries only those
+files. Versions live in app data and attachments inside each notebook; a
+subfolder made by hand is not indexed and is never touched.
+
+Changing the folder is two commands. `pick_notebooks_folder` shows the folder
+dialog and returns a `NotebooksFolderSummary` (the path, how many notebooks
+each folder holds, how many notebooks of the current folder are open in a
+window, and a `FolderRelation`: `Same`, `Inside`, `Contains` or `Separate`); it
+switches nothing. Settings then switches at once when the current folder holds
+no notebooks, or opens `components/settings/NotebooksFolderDialog.svelte` with the choices
+Move, Copy or Don't transfer (Cancel changes nothing). `change_notebooks_folder(target,
+transfer)` switches, with `None` for the default folder; "Use default" first
+asks `inspect_notebooks_folder(None)` for its summary.
+
+Settings lists the known folders as a radio group (`components/settings/NotebooksFolderList.svelte`,
+built from `get_notebooks_folders`). The default folder comes first (`path` None,
+`full_path` always set, created when used so it never shows as missing), then the custom
+folders kept in `data.json` under `notebooks_folders`, in the order they were chosen. Each row
+says whether it `exists` and whether it is `active`, and counts its `.rnpf` notebooks (`None`
+when missing). A folder joins the list when a switch to it succeeds (`remember_folder`), and
+the folder in use is added when the list is read, so a folder chosen before the list existed
+shows up. The default folder is never stored: a switch to its path is a switch to the default.
+Choosing a row runs the same `inspect_notebooks_folder` → review → `change_notebooks_folder`
+flow as a picked folder; a missing folder cannot be chosen. `forget_notebooks_folder(path)`
+removes only the entry: it refuses the folder in use and the default, and never touches a
+file. The list holds 20 custom folders; a switch to a new one is refused while it is full
+(nothing is dropped). The web build lists no folders and keeps its single-folder display.
+
+The transfer lives in `util/notebooks_transfer.rs` (plain functions over paths,
+unit-tested against temporary folders); `commands/data.rs` orders the steps:
+
+- **Refused:** a folder inside or containing the current one (any transfer). A
+  move is also refused while a notebook of the current folder is open in a tab
+  or window: `WindowRegistry::open_in` counts the registered tab paths, and an
+  open tab would save its notebook back into the old folder. Copy has no such
+  rule (nor Keep): the open tab keeps its old file, which then shows as external.
+- **Copy:** each `.rnpf` is written under a hidden `.<name>.<uuid>.part` name,
+  compared byte for byte with its original, then renamed into place
+  (`atomic_replace`). Nothing is overwritten. A file identical to the original
+  already in the new folder counts as present (a move may still remove the
+  original); a different file with the same name is a conflict, left alone and
+  reported by name. A failed copy removes the files this run wrote, so the new
+  folder and the originals are as they were, and the error names the file.
+- **Switch:** only after every copy is in place is `notebooks_dir` saved, under
+  `DATA_LOCK` with the cache. If the save fails, the copies are removed again.
+- **Move:** recent, pinned and folder-order entries that name a moved notebook
+  are rebased to the new folder (`follow_moved_notebooks`) before any original
+  goes. Each original is then removed only if it still has the size and
+  modification time it had when it was copied and its copy is still there. One
+  that changed or cannot be removed stays in the old folder and is reported.
+  The old folder itself is never removed.
+- **Keep:** the switch alone. The old notebooks stay where they are and leave
+  the library; stored paths still name them, so they show as external.
+
+A copy keeps the notebooks' ids, as copying the files by hand would. The web
+build switches folders without a transfer: its folder is a browser handle that
+cannot be read or removed by path, so its summary reports no notebooks and the
+dialog never opens. Conflict and "left behind" reports name the files
+(`<id>.rnpf`), since the transfer does not read titles.
+
 ## Backlinks
 
 `note_backlinks(note_id)` lists the pages that link to a note, at most 200

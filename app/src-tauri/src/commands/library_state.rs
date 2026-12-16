@@ -6,7 +6,7 @@
 //! resolved with a header read (`index_file`) when listed; files that are
 //! gone drop out of the recent list.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
 
-use crate::util::paths;
+use crate::util::{notebooks_transfer::follow_moved, paths};
 
 use super::data::{checked_note_path, notebooks_dir};
 use super::library::rebase;
@@ -49,7 +49,7 @@ pub(crate) fn is_in_library(app: &tauri::AppHandle, path: &Path) -> bool {
 /// Paths are compared the way the file system does: case-insensitively on
 /// Windows, where the same file can arrive spelled differently (a drop vs
 /// the dashboard).
-fn same_path(a: &str, b: &str) -> bool {
+pub(crate) fn same_path(a: &str, b: &str) -> bool {
     if cfg!(windows) {
         a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\"))
     } else {
@@ -57,14 +57,14 @@ fn same_path(a: &str, b: &str) -> bool {
     }
 }
 
-fn load(app: &tauri::AppHandle, key: &str) -> Option<Vec<String>> {
+pub(crate) fn load(app: &tauri::AppHandle, key: &str) -> Option<Vec<String>> {
     let store = paths::open_store(app).ok()?;
     let list = store.get(key).and_then(|v| serde_json::from_value(v).ok());
     store.close_resource();
     list
 }
 
-fn save(app: &tauri::AppHandle, key: &str, list: &[String]) {
+pub(crate) fn save(app: &tauri::AppHandle, key: &str, list: &[String]) {
     let Ok(store) = paths::open_store(app) else {
         return;
     };
@@ -248,6 +248,35 @@ pub(crate) fn rebase_folder_orders(app: &tauri::AppHandle, from: &str, to: &str)
         }
     }
     if changed {
+        save_orders(app, &next);
+    }
+}
+
+/// Points the recent, pinned and folder-order entries that name a notebook of
+/// `moved` in `from` at its place in `to`. Called after a move, once the copies
+/// are verified and the new folder is saved; other entries are left as they are.
+pub(crate) fn follow_moved_notebooks(app: &tauri::AppHandle, from: &Path, to: &Path, moved: &HashSet<String>) {
+    let _guard = DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let follow = |paths: &[String]| -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| follow_moved(p, from, to, moved).unwrap_or_else(|| p.clone()))
+            .collect()
+    };
+    for key in [RECENT_KEY, PINNED_KEY] {
+        if let Some(list) = load(app, key) {
+            let next = follow(&list);
+            if next != list {
+                save(app, key, &next);
+            }
+        }
+    }
+    let orders = load_orders(app);
+    let next: HashMap<String, Vec<String>> = orders
+        .iter()
+        .map(|(folder, paths)| (folder.clone(), follow(paths)))
+        .collect();
+    if next != orders {
         save_orders(app, &next);
     }
 }

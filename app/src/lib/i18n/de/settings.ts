@@ -127,7 +127,7 @@ export const settings: Record<keyof typeof enSettings, Message> = {
     "Nach einer Stunde auf stündlich und nach einem Tag auf täglich ausgedünnt, innerhalb eines Größenbudgets pro Notiz.",
   "settings.saving.folder.label": "Notizbuch-Ordner",
   "settings.saving.folder.description":
-    "Hier werden deine Bibliotheks-Notizbücher gespeichert. Ein Ordnerwechsel verschiebt oder löscht keine vorhandenen Dateien.",
+    "Hier werden deine Bibliotheks-Notizbücher gespeichert. Beim Ordnerwechsel wählst du, ob du deine vorhandenen Notizbücher verschiebst, kopierst oder dort lässt.",
   "settings.saving.folder.description-web":
     "Speichert Notizbücher in einem Ordner auf deinem Gerät statt im Browserspeicher. Ein Ordnerwechsel verschiebt oder löscht keine vorhandenen Dateien.",
   "settings.saving.folder.default": "Standard",
@@ -138,7 +138,7 @@ export const settings: Record<keyof typeof enSettings, Message> = {
   "settings.saving.folder.unsupported":
     "Dieser Browser unterstützt keinen Ordnerzugriff; Notizbücher werden im Browserspeicher abgelegt.",
   "settings.saving.folder.grant": "Zugriff erlauben",
-  "settings.saving.folder.choose": "Ordner wählen…",
+  "settings.saving.folder.choose": "Ordner hinzufügen…",
   "settings.saving.folder.reset": "Standard verwenden",
   "settings.saving.folder.open": "Ordner öffnen",
   "settings.saving.folder.set": "Notizbuch-Ordner auf {label} gesetzt.",
@@ -146,6 +146,49 @@ export const settings: Record<keyof typeof enSettings, Message> = {
   "settings.saving.folder.reset-done": "Zurück zum Standard-Notizbuch-Ordner gewechselt.",
   "settings.saving.folder.reset-web": "Zurück zum Browserspeicher gewechselt.",
   "settings.saving.folder.open-failed": "Der Ordner konnte nicht geöffnet werden: {error}",
+  "settings.saving.folder.list.aria": "Notizbuch-Ordner",
+  "settings.saving.folder.list.count": { one: "{n} Notizbuch", other: "{n} Notizbücher" },
+  "settings.saving.folder.list.not-found": "Nicht gefunden",
+  "settings.saving.folder.list.remove": "Aus Liste entfernen",
+  "settings.saving.folder.list.remove-title": "Entfernt den Ordner nur aus dieser Liste. Seine Dateien bleiben erhalten.",
+  "settings.saving.folder.list.removed": "{name} aus der Liste entfernt. Seine Dateien bleiben unverändert.",
+  "settings.saving.folder.remove-failed": "Der Ordner konnte nicht aus der Liste entfernt werden. {error}",
+  "settings.saving.folder.nested": "Der neue Ordner darf nicht im aktuellen Notizbuch-Ordner liegen und ihn nicht enthalten.",
+  "settings.saving.folder.pick-again": "Die Ordnerauswahl ist abgelaufen. Wähle den Ordner erneut.",
+  "settings.saving.folder.change-failed": "Der Notizbuch-Ordner wurde nicht geändert. {error}",
+  "settings.saving.folder.moved": { one: "1 Notizbuch nach {label} verschoben.", other: "{n} Notizbücher nach {label} verschoben." },
+  "settings.saving.folder.copied": { one: "1 Notizbuch nach {label} kopiert.", other: "{n} Notizbücher nach {label} kopiert." },
+  "settings.saving.folder.conflicts": {
+    one: "1 Notizbuch wurde nicht übertragen: Der neue Ordner hat eine andere Datei mit demselben Namen ({names}). Sie bleibt im alten Ordner.",
+    other: "{n} Notizbücher wurden nicht übertragen: Der neue Ordner hat andere Dateien mit denselben Namen ({names}). Sie bleiben im alten Ordner.",
+  },
+  "settings.saving.folder.left": {
+    one: "1 Notizbuch liegt noch im alten Ordner ({names}). Seine Kopie liegt im neuen Ordner.",
+    other: "{n} Notizbücher liegen noch im alten Ordner ({names}). Ihre Kopien liegen im neuen Ordner.",
+  },
+  "settings.saving.folder.names-more": { one: "{names} und 1 weiteres", other: "{names} und {n} weitere" },
+  "settings.saving.folder.transfer.title": "Deine vorhandenen Notizbücher",
+  "settings.saving.folder.transfer.body": {
+    one: "Der aktuelle Notizbuch-Ordner enthält 1 Notizbuch. Was soll damit passieren?",
+    other: "Der aktuelle Notizbuch-Ordner enthält {n} Notizbücher. Was soll damit passieren?",
+  },
+  "settings.saving.folder.transfer.target-has": {
+    one: "Der neue Ordner enthält bereits 1 Notizbuch. Es bleibt dort und wird zusammen mit den verschobenen oder kopierten angezeigt.",
+    other: "Der neue Ordner enthält bereits {n} Notizbücher. Sie bleiben dort und werden zusammen mit den verschobenen oder kopierten angezeigt.",
+  },
+  "settings.saving.folder.transfer.move": "Meine Notizbücher verschieben",
+  "settings.saving.folder.transfer.move-hint": "Sie verlassen den alten Ordner und werden aus dem neuen geöffnet.",
+  "settings.saving.folder.transfer.move-blocked":
+    "Schließe zuerst die Notizbücher, die in Tabs oder Fenstern geöffnet sind. Ein offener Tab würde sein Notizbuch zurück in den alten Ordner speichern.",
+  "settings.saving.folder.transfer.moving": "Wird verschoben…",
+  "settings.saving.folder.transfer.copy": "Meine Notizbücher kopieren",
+  "settings.saving.folder.transfer.copy-hint": "Der alte Ordner behält seine Kopien.",
+  "settings.saving.folder.transfer.copying": "Wird kopiert…",
+  "settings.saving.folder.transfer.keep": "Nicht übertragen",
+  "settings.saving.folder.transfer.keep-hint":
+    "Nur wechseln. Die Notizbücher bleiben im alten Ordner und werden nicht in der Bibliothek angezeigt.",
+  "settings.saving.folder.transfer.switching": "Wird gewechselt…",
+  "settings.saving.folder.transfer.cancel": "Abbrechen",
 
   "settings.window.system-title-bar.label": "Systemeigene Titelleiste verwenden",
   "settings.window.system-title-bar.description":
@@ -288,7 +331,6 @@ export const settings: Record<keyof typeof enSettings, Message> = {
   "settings.color.saturation": "Sättigung",
   "settings.color.value": "Helligkeit",
   "settings.color.hex": "Hex-Farbwert",
-};
 
   // Aussehen: Farbschemata (`components/settings/AppearanceSettings.svelte`, `ThemeEditor.svelte`).
   "settings.appearance.theme.label": "Farbschema",
@@ -358,3 +400,4 @@ export const settings: Record<keyof typeof enSettings, Message> = {
   "settings.appearance.token.cover-mauve": "Malve",
   "settings.appearance.token.cover-pink": "Pink",
   "settings.appearance.token.cover-content": "Text auf Deckblättern",
+};

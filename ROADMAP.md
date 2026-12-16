@@ -252,7 +252,7 @@ all earlier releases.
 
 **Also planned:**
 
-- 📋 **Custom themes** — User-defined colour sets on top of the semantic tokens.
+- ✅ **Custom themes** — User-defined colour sets on top of the semantic tokens.
 - ✅ **Separator between tab bar / navigation and the content.**
 - ✅ **Search button (Ctrl+K) in the sidebar.**
 - ✅ **Export name preset** — Choose what the file name is built from (notebook name, page name, …).
@@ -260,8 +260,8 @@ all earlier releases.
 - ✅ **Sidebar animation** when collapsing and expanding.
 - ✅ **Clearer active item in the sidebar** — Restyle the active state.
 - ✅ **Plugin list spacing** — The version sits right against the plugin name.
-- 📋 **Moving the notes location** — A picker when the folder changes, offering to move or copy the existing files.
-- 💭 **OneNote importer plugin** `(L)` — Needs a sample notebook and a decision on the source format first.
+- ✅ **Moving the notes location** — A picker when the folder changes, offering to move or copy the existing files.
+- 💭 **OneNote importer plugin** `(L)` — Moved to `alpha.15`: needs sample files (`.one`, `.onepkg`) and a decision on the source format first.
 
 **Open questions:** where collaboration goes once export has its spot; which OneNote format to read (`.one`, `.onepkg`, or the Graph API export).
 
