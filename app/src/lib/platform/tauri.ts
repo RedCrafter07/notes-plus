@@ -44,6 +44,7 @@ export const platform = {
     pluginInstalled: (cb) => events.pluginInstalled(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
     presentEnded: (cb) => events.presentEnded(getCurrentWebviewWindow()).listen(() => cb()),
     goToPage: (cb) => events.goToPage(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
+    stylusState: (cb) => events.stylusState(getCurrentWebviewWindow()).listen((e) => cb(e.payload)),
   },
 
   channel: {

@@ -21,6 +21,7 @@
   import CollabDialog from "#lib/collab/CollabDialog.svelte";
   import { cropDialog } from "#lib/editor/state/cropDialog.svelte.ts";
   import { canvasManager } from "#lib/editor/state/canvasManager.svelte.ts";
+  import { setStylus } from "#lib/editor/stylus.ts";
   import ContextMenu from "./ContextMenu.svelte";
   import Tooltip from "./Tooltip.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
@@ -139,6 +140,7 @@
       events.open((payload) => openNote(payload)),
       // Registered before ready(): a window only owns a file once it has opened one.
       events.goToPage((payload) => goToPage(payload.path, payload.page_id)),
+      events.stylusState(setStylus),
       events.droppedFiles((payload) => handleDroppedFiles(payload)),
       events.pluginInstalled((payload) => announcePluginInstall(payload)),
       events.settingsUpdate((payload) => {

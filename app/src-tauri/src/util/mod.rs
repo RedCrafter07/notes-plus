@@ -11,6 +11,7 @@ mod handle_drag_drop;
 pub(crate) mod notebooks_transfer;
 pub(crate) mod paths;
 pub(crate) mod pinch;
+pub(crate) mod stylus;
 
 pub(crate) use display_error::*;
 pub(crate) use handle_args::*;
@@ -116,7 +117,8 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             events::DialogEvent,
             events::DragDropFileEvent,
             events::DroppedFiles,
-            events::PresentEnded
+            events::PresentEnded,
+            events::StylusState
         ])
         .typ::<common::structs::data::NoteData>()
         .typ::<common::structs::defaults::Defaults>()

@@ -45,6 +45,10 @@ zip = "9"
 webview2-com = "0.39"
 windows = "0.62"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Same version as tauri's webview, to read the stylus's GDK events (util/stylus.rs).
+gtk = "0.18"
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 # Clipboard images (export Copy, Copy as image). Desktop only for now.

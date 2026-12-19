@@ -54,6 +54,22 @@ pub struct DroppedFiles {
     pub y: f64,
 }
 
+/// What the stylus is doing, sent on Linux, where the page cannot tell it from
+/// a mouse (`util/stylus.rs`). `active` is false when the last pointer was not a
+/// stylus; the rest is only meaningful while it is true.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Type, Event)]
+pub struct StylusState {
+    pub active: bool,
+    /// The eraser end is the one in use.
+    pub eraser: bool,
+    /// The barrel button is held.
+    pub barrel: bool,
+    /// The tip (or eraser end) touches the screen.
+    pub tip: bool,
+    /// How hard it presses, 0 to 1 and rounded to 1%: WebKitGTK reports a constant 0.5.
+    pub pressure: f64,
+}
+
 /// The audience window was closed (by Escape, the window manager, or Stop).
 #[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]
 pub struct PresentEnded;

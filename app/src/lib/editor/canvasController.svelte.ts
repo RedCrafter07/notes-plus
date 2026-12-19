@@ -5,7 +5,8 @@ import { contentManager } from "#lib/state/contentManager.svelte.ts";
 import { collabManager } from "#lib/collab/collabManager.svelte.ts";
 import { toolDef, type Tool } from "./tools/registry";
 import type { ToolHandlers } from "./tools/types";
-import { BarrelDoublePressDetector, penOverride } from "./penButtons";
+import { BarrelDoublePressDetector, BUTTON_PRIMARY, penOverride } from "./penButtons";
+import { penInfo, pressureOf } from "./stylus";
 import { lassoManager } from "./state/lassoManager.svelte";
 import { rulerManager } from "./state/rulerManager.svelte";
 import type { Similarity } from "./blocks";
@@ -259,6 +260,8 @@ export function canvasController(
   /** A mouse dragging the ruler (a pen on it draws along it instead). */
   let rulerDrag: { id: number; from: Point2D } | undefined;
   const barrelDouble = new BarrelDoublePressDetector();
+  /** On Linux, a stylus tip is down and its stroke has been started (see `penInfo`). */
+  let nativeTip = false;
 
   function runBarrelDoublePress() {
     if (settingsStore.store.disable_tool_switch) return;
@@ -287,10 +290,21 @@ export function canvasController(
     if (isUIEvent(e)) return;
     elementRect = element.getBoundingClientRect();
 
-    if (e.pointerType === "pen") {
+    const pen = penInfo(e);
+    if (pen.pen) {
+      if (pen.native) {
+        // The barrel button pressed in the air is a pointerdown of its own,
+        // and a tip touching with it held comes as a pointermove instead.
+        if (!(pen.buttons & BUTTON_PRIMARY)) {
+          e.preventDefault();
+          if (!rulerDrag && barrelDouble.feed(pen.buttons, e.timeStamp)) runBarrelDoublePress();
+          return;
+        }
+        nativeTip = true;
+      }
       if (
         !rulerDrag &&
-        barrelDouble.onTipDown(e.buttons, e.clientX, e.clientY, e.timeStamp)
+        barrelDouble.onTipDown(pen.buttons, e.clientX, e.clientY, e.timeStamp)
       ) {
         e.preventDefault();
         runBarrelDoublePress();
@@ -308,7 +322,7 @@ export function canvasController(
     // hand holding the pen may have started.
     if (fingerInk) cancelInk();
 
-    if (e.pointerType === "mouse" && e.button === 0 && rulerManager.hit(pageAt(e))) {
+    if (!pen.pen && e.pointerType === "mouse" && e.button === 0 && rulerManager.hit(pageAt(e))) {
       element.setPointerCapture(e.pointerId);
       rulerDrag = { id: e.pointerId, from: pageAt(e) };
       rulerManager.begin();
@@ -316,8 +330,8 @@ export function canvasController(
     }
 
     let held: Tool | undefined;
-    if (e.pointerType === "pen") {
-      const o = penOverride(e.buttons, canvasManager.tool, {
+    if (pen.pen) {
+      const o = penOverride(pen.buttons, canvasManager.tool, {
         disabled: canvasManager.lockTool || settingsStore.store.disable_tool_switch,
         barrel: settingsStore.store.barrel_button,
       });
@@ -402,11 +416,16 @@ export function canvasController(
 
   const onPointerUp = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchUp(e);
-    if (e.pointerType === "pen") {
+    const pen = penInfo(e);
+    if (pen.pen) {
+      // Releasing the barrel button with the tip still down also ends the
+      // mouse button WebKitGTK tracks; the tip's own release ends the stroke.
+      if (pen.native && (pen.buttons & BUTTON_PRIMARY) !== 0 && e.type !== "pointercancel") return;
+      nativeTip = false;
       if (e.type === "pointercancel") barrelDouble.onLeave();
       else {
         barrelDouble.onTipUp(e.timeStamp);
-        barrelDouble.feed(e.buttons, e.timeStamp);
+        barrelDouble.feed(pen.buttons, e.timeStamp);
       }
     }
     if (rulerDrag?.id === e.pointerId) {
@@ -419,9 +438,13 @@ export function canvasController(
 
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerType === "touch") return touchMove(e);
-    if (e.pointerType === "pen") {
+    const pen = penInfo(e);
+    if (pen.pen) {
+      // The tip came down with the barrel button held: no pointerdown for it.
+      const tipDown = pen.native && (pen.buttons & BUTTON_PRIMARY) !== 0;
+      if (tipDown && !nativeTip && inkPointer === undefined) return onPointerDown(e);
       if (e.pointerId === inkPointer) barrelDouble.onTipMove(e.clientX, e.clientY);
-      else if (!isUIEvent(e) && !rulerDrag && barrelDouble.feed(e.buttons, e.timeStamp)) {
+      else if (!isUIEvent(e) && !rulerDrag && barrelDouble.feed(pen.buttons, e.timeStamp)) {
         runBarrelDoublePress();
       }
     }
@@ -454,7 +477,7 @@ export function canvasController(
   };
 
   const onPointerLeave = (e: PointerEvent) => {
-    if (e.pointerType === "pen") barrelDouble.onLeave();
+    if (penInfo(e).pen) barrelDouble.onLeave();
     if (e.pointerType !== "touch") updateCursor(false);
   };
 
@@ -527,7 +550,7 @@ export function canvasController(
     const point = canvasManager.translateToRelative(
       e.clientX - elementRect.x,
       e.clientY - elementRect.y,
-      e.pointerType === "touch" ? FINGER_PRESSURE : e.pressure,
+      e.pointerType === "touch" ? FINGER_PRESSURE : pressureOf(e),
     );
 
     toolDef(tool).handlers[action]?.(point, e);

@@ -13,6 +13,7 @@
   import type { Point } from "#lib/tauri/bindings.ts";
   import { boundsFromRect } from "#lib/util/canvasBounds.ts";
   import { sessionAssets } from "./assets";
+  import { penInfo, pressureOf } from "./stylus";
   import { adaptInk, displayPaper, isDarkPaper } from "./inkColor";
   import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "./layers";
   import { plainBlocks, plainPage } from "./plain.svelte";
@@ -173,7 +174,7 @@
     return {
       x: viewX + sx / scale,
       y: viewY + sy / scale,
-      pressure: e.pointerType === "pen" ? e.pressure : 0.5,
+      pressure: penInfo(e).pen ? pressureOf(e) : 0.5,
     };
   }
 

@@ -186,6 +186,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     };
     let window = builder.build()?;
     util::pinch::enable(&window);
+    util::stylus::watch(&window);
 
     Ok(())
 }

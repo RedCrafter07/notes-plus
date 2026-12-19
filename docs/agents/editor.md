@@ -141,7 +141,18 @@ applied zoom with `resetPageZoom`), so only the note's own zoom changes the view
 On Windows, wry ties WebView2's `IsPinchZoomEnabled` to `zoomHotkeysEnabled`
 (off), which swallows a touchpad pinch before the page sees it;
 `util/pinch.rs` turns it back on per window, so a pinch arrives as a cancelable
-ctrl+wheel that `onWheel` zooms with. Linux (WebKitGTK) is untested.
+ctrl+wheel that `onWheel` zooms with.
+On Linux, WebKitGTK builds pointer events from GTK mouse events: a stylus is
+`pointerType: "mouse"` with constant pressure 0.5, the eraser end looks like the tip
+and the barrel button is a middle-button press (a `pointerdown` of its own when
+pressed in the air, and no `pointerdown` at all for a tip that lands with it held).
+`util/stylus.rs` watches each webview's GDK events, where the source device
+and tool are known, and sends the window `StylusState` (`active`, `eraser`, `barrel`,
+`tip`, `pressure` from the GDK axis, rounded to 1%) on every change; `editor/stylus.ts`
+(`penInfo`, `pressureOf`) turns it back into pen `buttons` and pressure, and the
+pointer handlers in `canvasController` use that instead of `pointerType`. GDK sees an
+event before the DOM event it causes and both reach the page in order, so the state is
+current when the matching pointer event arrives.
 A quick one-finger tap with `touch_draw` off reveals the tape under it in any
 tool (`isRevealTap`: it moves at most 12 px and lifts within 300 ms), unless
 the touch moved the ruler or a selection.

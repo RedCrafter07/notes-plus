@@ -1583,6 +1583,8 @@ export function createWebBackend(options: WebBackendOptions = {}): PlatformBacke
       presentEnded: noopUnlisten,
       // Only the desktop has several windows to follow a link across.
       goToPage: noopUnlisten,
+      // A browser reports a stylus's buttons and pressure itself.
+      stylusState: noopUnlisten,
     },
 
     channel: {
