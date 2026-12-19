@@ -141,7 +141,10 @@ applied zoom with `resetPageZoom`), so only the note's own zoom changes the view
 On Windows, wry ties WebView2's `IsPinchZoomEnabled` to `zoomHotkeysEnabled`
 (off), which swallows a touchpad pinch before the page sees it;
 `util/pinch.rs` turns it back on per window, so a pinch arrives as a cancelable
-ctrl+wheel that `onWheel` zooms with.
+ctrl+wheel that `onWheel` zooms with. On Linux, WebKitGTK would zoom the whole page on
+a touchpad pinch and gives the page no event to cancel, so `util/pinch.rs` takes the
+GDK pinch before WebKit sees it and sends `PinchZoom`, which `editor/pinchWheel.ts`
+dispatches as that same ctrl+wheel.
 On Linux, WebKitGTK builds pointer events from GTK mouse events: a stylus is
 `pointerType: "mouse"` with constant pressure 0.5, the eraser end looks like the tip
 and the barrel button is a middle-button press (a `pointerdown` of its own when

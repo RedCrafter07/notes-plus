@@ -7,6 +7,7 @@ import { toolDef, type Tool } from "./tools/registry";
 import type { ToolHandlers } from "./tools/types";
 import { BarrelDoublePressDetector, BUTTON_PRIMARY, penOverride } from "./penButtons";
 import { penInfo, pressureOf } from "./stylus";
+import { wheelZoomFactor } from "./pinchWheel";
 import { lassoManager } from "./state/lassoManager.svelte";
 import { rulerManager } from "./state/rulerManager.svelte";
 import type { Similarity } from "./blocks";
@@ -14,8 +15,6 @@ import type { Point2D } from "#lib/util/canvasBounds.ts";
 import { isSelectionTap } from "./selectionTap";
 import { plainPage } from "./plain.svelte";
 import { isRevealTap, REVEAL_TAP_MOVE, toggleRevealAt } from "#lib/study/reveal.ts";
-
-const ZOOM_STEP = 1.1;
 
 /** A multi-finger touch counts as a tap if it ends this quickly... */
 const TAP_MAX_MS = 300;
@@ -497,7 +496,7 @@ export function canvasController(
 
     if (e.ctrlKey) {
       // Trackpad pinches arrive as ctrl+wheel with small deltas; scale with them.
-      const factor = Math.pow(ZOOM_STEP, -e.deltaY / (Math.abs(e.deltaY) > 20 ? 100 : 10));
+      const factor = wheelZoomFactor(e.deltaY);
       canvasManager.zoomAround(x, y, factor);
     } else {
       const swap = e.shiftKey && settingsStore.store.shift_swaps_scroll_axes;

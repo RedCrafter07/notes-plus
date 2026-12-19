@@ -5,6 +5,7 @@ import type {
   DroppedFiles,
   GoToPage,
   OpenData,
+  PinchZoom,
   PluginInstalled,
   Settings,
   StylusState,
@@ -55,6 +56,8 @@ export interface PlatformEvents {
   presentEnded(cb: () => void): Promise<Unlisten>;
   /** Another window followed a link to a page of a note open here. Never fired on the web. */
   goToPage(cb: (payload: GoToPage) => void): Promise<Unlisten>;
+  /** Linux only: a touchpad pinch, taken from WebKitGTK so it does not zoom the page. See `editor/pinchWheel.ts`. */
+  pinchZoom(cb: (payload: PinchZoom) => void): Promise<Unlisten>;
   /** Linux only: what the stylus does, which WebKitGTK shows the page as a mouse. See `editor/stylus.ts`. */
   stylusState(cb: (payload: StylusState) => void): Promise<Unlisten>;
 }

@@ -118,7 +118,8 @@ pub(crate) fn get_builder() -> tauri_specta::Builder {
             events::DragDropFileEvent,
             events::DroppedFiles,
             events::PresentEnded,
-            events::StylusState
+            events::StylusState,
+            events::PinchZoom
         ])
         .typ::<common::structs::data::NoteData>()
         .typ::<common::structs::defaults::Defaults>()

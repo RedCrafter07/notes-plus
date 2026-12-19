@@ -70,6 +70,16 @@ pub struct StylusState {
     pub pressure: f64,
 }
 
+/// A touchpad pinch on Linux, which WebKitGTK would zoom the whole page with
+/// (`util/pinch.rs`). `factor` is the zoom since the last event (above 1 spreads
+/// the fingers) and `x`/`y` the point between them, in CSS pixels of the window.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Type, Event)]
+pub struct PinchZoom {
+    pub factor: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
 /// The audience window was closed (by Escape, the window manager, or Stop).
 #[derive(Serialize, Deserialize, Debug, Clone, Type, Event)]
 pub struct PresentEnded;
