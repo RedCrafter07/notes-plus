@@ -85,7 +85,7 @@ const _: () = assert!(PRESENCE_RESEND_MS < PRESENCE_TTL_MS);
 pub fn next_presence_seq(last_sent: &AtomicU64, now_ms: u64) -> u64 {
     let next = |last: u64| last.saturating_add(1).max(now_ms);
     let previous = last_sent
-        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(next(last)))
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |last| Some(next(last)))
         .expect("the update always returns a value");
     next(previous)
 }
