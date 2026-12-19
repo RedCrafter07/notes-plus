@@ -107,7 +107,9 @@ on the revisions of their own attachments (`pageAssetRevs`,
 Ink: stored points are the input as recorded. At render time `denoise`
 (`lib/editor/denoise.ts`) applies corner-aware Gaussian smoothing to remove
 the device-pixel staircase WebView2 puts into pen positions while preserving
-sharp corners, then `lib/editor/svg.ts` resamples along arc length and builds
+sharp corners, then `lib/editor/svg.ts` resamples along arc length with a centripetal Catmull-Rom
+spline (a uniform one kinks beside the long jumps a Linux stylus delivers between clusters
+of points) and builds
 a variable-width ribbon outline with smooth central normals, round outer joins
 and clamped inner miters (`centerLine` for the eraser goes through the same
 steps, so cuts match the ink). The centre line is sampled every fraction of

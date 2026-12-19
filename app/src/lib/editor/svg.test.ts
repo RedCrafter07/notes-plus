@@ -150,3 +150,48 @@ describe("stroke outline edge cases", () => {
     }
   });
 });
+
+describe("centerLine on unevenly spaced input", () => {
+  // The turn of a fast zigzag from a Linux stylus: a run of closely spaced
+  // points, then one long jump. A uniform Catmull-Rom spline bulged beside the
+  // jump (2.5 units off the path); the centripetal one stays near it.
+  const zigzag: Point[] = [
+    [618.26, 598.84],
+    [631.2, 583.75],
+    [640.4, 575.77],
+    [650.36, 571.88],
+    [655.2, 575.02],
+    [656.77, 585.04],
+    [656.6, 598.61],
+    [655.49, 611.3],
+    [655.2, 624.4],
+    [659.8, 626.91],
+    [678.39, 605.53],
+    [681.13, 601.75],
+  ].map(([x, y]) => ({ x, y, pressure: 0.5 }));
+
+  const distanceToSegment = (p: Point, a: Point, b: Point) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+
+  it("stays close to the path through its points", () => {
+    const line = centerLine(zigzag, 4);
+    const worst = Math.max(
+      ...line.map((p) => Math.min(...zigzag.slice(1).map((b, i) => distanceToSegment(p, zigzag[i], b)))),
+    );
+    expect(worst).toBeLessThan(2);
+  });
+
+  it("keeps its end points and a pressure that follows the input", () => {
+    const line = centerLine(
+      zigzag.map((p, i) => ({ ...p, pressure: i / 11 })),
+      4,
+    );
+    expect(line[0]).toMatchObject({ x: zigzag[0].x, y: zigzag[0].y });
+    expect(line.at(-1)).toMatchObject({ x: zigzag[11].x, y: zigzag[11].y });
+    for (let i = 1; i < line.length; i++) expect(line[i].pressure).toBeGreaterThanOrEqual(line[i - 1].pressure - 1e-9);
+  });
+});

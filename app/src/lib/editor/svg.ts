@@ -69,10 +69,41 @@ export function getSvgPathFromStroke(stroke: [number, number][], straightThresho
   return parts.join(" ");
 }
 
+/** Centripetal knot spacing: no cusps or loops however unevenly the input is sampled. */
+const KNOT_ALPHA = 0.5;
+
+function knotGap(a: Point, b: Point): number {
+  return Math.pow(Math.max(Math.hypot(b.x - a.x, b.y - a.y), 1e-6), KNOT_ALPHA);
+}
+
+function mix(a: { x: number; y: number }, b: { x: number; y: number }, u: number) {
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
 /**
- * Resample a denoised centerline along arc length using Catmull-Rom
- * interpolation so neither dense pixel-stepped strokes nor sparse fast flicks
- * produce polygonal facets.
+ * The point `u` (0 to 1) of the way from `p1` to `p2` on the centripetal
+ * Catmull-Rom spline through `p0..p3` (Barry-Goldman form).
+ */
+function centripetalPoint(p0: Point, p1: Point, p2: Point, p3: Point, u: number) {
+  const t1 = knotGap(p0, p1);
+  const t2 = t1 + knotGap(p1, p2);
+  const t3 = t2 + knotGap(p2, p3);
+  const t = t1 + (t2 - t1) * u;
+  const a1 = mix(p0, p1, t / t1);
+  const a2 = mix(p1, p2, (t - t1) / (t2 - t1));
+  const a3 = mix(p2, p3, (t - t2) / (t3 - t2));
+  const b1 = mix(a1, a2, t / t2);
+  const b2 = mix(a2, a3, (t - t1) / (t3 - t1));
+  return mix(b1, b2, (t - t1) / (t2 - t1));
+}
+
+/**
+ * Resample a denoised centerline along arc length with a centripetal
+ * Catmull-Rom spline, so neither dense pixel-stepped strokes nor sparse fast
+ * flicks produce polygonal facets. Centripetal, not uniform: a stylus on
+ * Linux delivers tight clusters of points beside long jumps, and the uniform
+ * spline's tangents at the join are set by the long chord, which makes the
+ * short segment beside it bulge and kink.
  */
 function resampleCenterline(points: Point[], step: number): Point[] {
   const n = points.length;
@@ -90,28 +121,16 @@ function resampleCenterline(points: Point[], step: number): Point[] {
     const target = k * actualStep;
     while (seg < n - 2 && s[seg + 1] < target) seg++;
     const segLen = s[seg + 1] - s[seg];
-    const t = segLen > 1e-6 ? (target - s[seg]) / segLen : 0;
+    const u = segLen > 1e-6 ? (target - s[seg]) / segLen : 0;
 
-    const p0 = points[Math.max(0, seg - 1)];
     const p1 = points[seg];
     const p2 = points[seg + 1];
-    const p3 = points[Math.min(n - 1, seg + 2)];
+    // Past either end, mirror the neighbour so the spline has a tangent there.
+    const p0 = seg > 0 ? points[seg - 1] : { ...p1, x: 2 * p1.x - p2.x, y: 2 * p1.y - p2.y };
+    const p3 = seg + 2 < n ? points[seg + 2] : { ...p2, x: 2 * p2.x - p1.x, y: 2 * p2.y - p1.y };
 
-    const t2 = t * t;
-    const t3 = t2 * t;
-    const x =
-      0.5 *
-      (2 * p1.x +
-        (-p0.x + p2.x) * t +
-        (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
-        (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
-    const y =
-      0.5 *
-      (2 * p1.y +
-        (-p0.y + p2.y) * t +
-        (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
-        (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
-    const pressure = p1.pressure + (p2.pressure - p1.pressure) * t;
+    const { x, y } = centripetalPoint(p0, p1, p2, p3, u);
+    const pressure = p1.pressure + (p2.pressure - p1.pressure) * u;
     out.push({ x, y, pressure });
   }
   out.push(points[n - 1]);
