@@ -144,7 +144,13 @@ On Windows, wry ties WebView2's `IsPinchZoomEnabled` to `zoomHotkeysEnabled`
 ctrl+wheel that `onWheel` zooms with. On Linux, WebKitGTK would zoom the whole page on
 a touchpad pinch and gives the page no event to cancel, so `util/pinch.rs` takes the
 GDK pinch before WebKit sees it and sends `PinchZoom`, which `editor/pinchWheel.ts`
-dispatches as that same ctrl+wheel.
+dispatches as that same ctrl+wheel. A touchscreen is different: WebKitGTK zooms the page
+on two fingers and turns a one-finger drag into wheel events (with momentum after the
+lift), which would pan on top of the pointer pan, unless the page handled the touch
+(`touch-action` reaches it too late). So `canvasController` cancels every `touchstart`
+outside `data-ui` elements; WebKit keeps "handled" for the whole gesture. Cancelling the
+moves too made panning stutter, as WebKit waits for a reply to each. Pointer events, and
+so the editor's own pan and pinch, are unaffected.
 On Linux, WebKitGTK builds pointer events from GTK mouse events: a stylus is
 `pointerType: "mouse"` with constant pressure 0.5, the eraser end looks like the tip
 and the barrel button is a middle-button press (a `pointerdown` of its own when

@@ -529,6 +529,23 @@ export function canvasController(
   });
   on("wheel", onWheel, { passive: false });
 
+  // WebKitGTK acts on a touch itself unless the page handles it: two fingers
+  // zoom the whole page, and a drag becomes wheel events (with momentum after
+  // the lift) that `onWheel` would pan with on top of the pointer pan.
+  // `touch-action` reaches it too late to stop either. Handling a touch's
+  // start is enough, WebKit remembers it for the rest of the gesture; the
+  // moves are left alone, as WebKit waits for a reply to each handled one,
+  // which made panning stutter. Pointer events are not affected, so the
+  // editor's own pan and pinch keep working. Taps on `data-ui` controls keep
+  // their default, since cancelling a touch also cancels its click.
+  on(
+    "touchstart",
+    (e) => {
+      if (!isUIEvent(e)) e.preventDefault();
+    },
+    { passive: false },
+  );
+
   function on<K extends keyof HTMLElementEventMap>(
     type: K,
     handler: (e: HTMLElementEventMap[K]) => void,
