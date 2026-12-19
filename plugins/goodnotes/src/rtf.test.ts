@@ -77,7 +77,7 @@ describe("parseRtf", () => {
   });
 
   it("turns paragraphs into lines and decodes escapes", () => {
-    const r = parseRtf(String.raw`{\rtf1 Ern\'e4hrung\par zweite 荤?Zeile\line \{x\}\par}`);
+    const r = parseRtf(String.raw`{\rtf1 Ern\'e4hrung\par zweite \u8364?Zeile\line \{x\}\par}`);
     expect(r.text).toBe("Ernährung\nzweite €Zeile\n{x}");
   });
 
