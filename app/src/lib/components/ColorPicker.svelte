@@ -186,7 +186,7 @@
   {/if}
 
   <!-- Hex input with live preview swatch -->
-  <div class="flex w-full flex-row items-center gap-2 rounded-xl bg-base-3 px-3 py-2">
+  <div class="flex w-full flex-row items-center gap-2 rounded-xl bg-base-3 px-3 py-2 focus-within:ring-2 focus-within:ring-primary">
     <div
       class="h-6 w-6 shrink-0 rounded-full border-2 border-content-3"
       style="background-color: {value};"

@@ -41,7 +41,7 @@
     {description}
   </p>
 {/if}
-<div class="flex flex-row gap-2 w-full py-2 px-3 rounded-xl bg-base-3">
+<div class="flex flex-row gap-2 w-full py-2 px-3 rounded-xl bg-base-3 focus-within:ring-2 focus-within:ring-primary">
   <input
     bind:this={component}
     tabindex={tabIndex}

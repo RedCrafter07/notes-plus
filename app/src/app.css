@@ -34,7 +34,7 @@ body {
   button *,
   *[role="button"],
   *[role="button"] * {
-    @apply cursor-pointer focus:outline-none;
+    @apply cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
   }
 
   input,
