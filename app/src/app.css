@@ -34,7 +34,14 @@ body {
   button *,
   *[role="button"],
   *[role="button"] * {
-    @apply cursor-pointer focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+    @apply cursor-pointer focus:outline-none;
+  }
+
+  /* Only while tabbing (AppShell sets data-tabbing): :focus-visible alone keeps
+     a ring on a clicked button once a shortcut key is pressed. */
+  :root[data-tabbing] :is(button, [role="button"]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   input,

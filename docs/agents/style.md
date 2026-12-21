@@ -348,6 +348,9 @@ collapsing clips it (`max-w-0 opacity-0`), with `aria-label` on the button.
 - **No double-click** as the only way to do anything.
 - **UI over the canvas** carries `data-ui="true"` when it is inside the
   `use:canvasController` element.
+- Every button gets an outline ring from `app.css` while the user is tabbing
+  (`:root[data-tabbing]`, set by Tab and cleared by any pointer press, in
+  `AppShell`), so a plain button needs no focus classes of its own.
 - **Keyboard:** every overlay closes on Escape; shortcuts are listed in
   their buttons' `title` ("Save (Ctrl+S)"). Every interactive element shows a
   keyboard focus ring: `focus:outline-none focus-visible:ring-2 focus-visible:ring-primary`

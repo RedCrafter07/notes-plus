@@ -251,6 +251,14 @@
   });
 </script>
 
+<!-- Capture phase: the canvas and popups may stop these events. -->
+<svelte:window
+  onkeydowncapture={(e) => {
+    if (e.key === "Tab") document.documentElement.dataset.tabbing = "";
+  }}
+  onpointerdowncapture={() => delete document.documentElement.dataset.tabbing}
+/>
+
 <div class="h-screen bg-base-3 text-content-1">
   <DropOverlay />
   <QuickOpen />
