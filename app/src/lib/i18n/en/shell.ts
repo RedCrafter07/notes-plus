@@ -105,7 +105,7 @@ export const shell = {
   "shell.notifications.errors-warnings": "Errors & warnings",
   "shell.notifications.recent": "Recent",
   "shell.notifications.alert": "Alert",
-  "shell.notifications.empty-all": "No notifications yet.",
+  "shell.notifications.empty-all": "All quiet.",
   "shell.notifications.empty-filter": "Nothing in this category.",
   "shell.notifications.just-now": "Just now",
   "shell.notifications.minutes-ago": "{n}m ago",
@@ -177,7 +177,7 @@ export const shell = {
   "shell.jot-notes.jot-down-title": "Jot down (Ctrl+J)",
   "shell.jot-notes.jot-down": "Jot down",
   "shell.jot-notes.hint":
-    "Quick thoughts that don't belong in a notebook yet. Press Ctrl+J anywhere to add one. In the list, Enter adds a jot below, Up and Down move between jots, and Delete removes one.",
+    "Ctrl+J adds a jot from anywhere. In the list, Enter adds one below, Up and Down move, Delete removes.",
 
   // JotDown.svelte: the Ctrl+J dialog.
   "shell.jot-down.title": "Jot down",
@@ -269,7 +269,7 @@ export const shell = {
   "shell.quick-open.placeholder-editor": "Pages, notebooks, commands…",
   "shell.quick-open.placeholder": "Notebooks, commands…",
   "shell.quick-open.search-aria": "Search",
-  "shell.quick-open.empty": "Nothing matches “{query}”.",
+  "shell.quick-open.empty": "Nothing matches “{query}”. Not even close.",
   "shell.quick-open.kind-command": "Command",
   "shell.quick-open.kind-bookmark": "Bookmark",
   "shell.quick-open.kind-page": "Page",

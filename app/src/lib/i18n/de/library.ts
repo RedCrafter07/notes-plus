@@ -178,7 +178,7 @@ export const library: Record<keyof typeof enLibrary, Message> = {
   "library.drag.reorder": "Sortieren",
   "library.count.notebooks": { one: "{n} Notizbuch", other: "{n} Notizbücher" },
   "library.empty.root": "Noch keine Notizbücher. Erstelle eins mit „Neues Notizbuch“.",
-  "library.empty.folder": "Dieser Ordner ist leer.",
+  "library.empty.folder": "Noch nichts drin.",
 
   "library.card.opening": "Wird geöffnet",
   "library.card.external": "Extern",
@@ -198,7 +198,7 @@ export const library: Record<keyof typeof enLibrary, Message> = {
   "library.home.connected": "Mit {label} verbunden.",
   "library.home.updates-title": "Beim Start nach Updates suchen?",
   "library.home.updates-text":
-    "Eine kleine Anfrage an GitHub; ohne dein Zutun wird nichts installiert. Du kannst das unter Einstellungen > Über ändern.",
+    "Fragt bei GitHub nach einer neuen Version. Installiert wird erst, wenn du zustimmst. Änderbar unter Einstellungen > Über.",
   "library.home.updates-yes": "Automatisch prüfen",
   "library.home.updates-no": "Nicht prüfen",
   "library.home.update-available": "RedNotes Plus {version} ist verfügbar.",
@@ -207,7 +207,7 @@ export const library: Record<keyof typeof enLibrary, Message> = {
   "library.home.recent": "Zuletzt geöffnet",
   "library.home.clear": "Liste leeren",
   "library.home.clear-hint": "Liste leeren (die Notizbücher bleiben)",
-  "library.home.recent-empty": "Notizbücher, die du öffnest, erscheinen hier.",
+  "library.home.recent-empty": "Geöffnete Notizbücher erscheinen hier. Bisher keins.",
   "library.home.problems": { one: "{n} Notiz kann nicht geöffnet werden.", other: "{n} Notizen können nicht geöffnet werden." },
   "library.home.problems-hint": "Sieh nach, was nicht stimmt und was du tun kannst.",
   "library.home.browse": "Dateien durchsuchen",

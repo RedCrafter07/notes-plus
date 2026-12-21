@@ -19,11 +19,11 @@ export const common: Record<keyof typeof enCommon, Message> = {
   "common.tags.example": "z. B. Mathe, Klausur",
 
   "common.unsaved.title": "Ungespeicherte Änderungen",
-  "common.unsaved.heading": "Du hast ungespeicherte Änderungen!",
+  "common.unsaved.heading": "Du hast ungespeicherte Änderungen.",
   "common.unsaved.continue": "Weiter bearbeiten",
   "common.unsaved.discard": "Nicht speichern",
 
-  "common.unsaved-close.title": "Ungespeicherte Tabs sind noch offen!",
+  "common.unsaved-close.title": "Ungespeicherte Tabs sind noch offen.",
   "common.unsaved-close.body":
     "Wenn du jetzt schließt, gehen alle ungespeicherten Änderungen verloren. Möchtest du fortfahren?",
   "common.unsaved-close.return": "Zurück",

@@ -32,7 +32,7 @@ export const settings = {
 
   "settings.pen.stylus.label": "Stylus tool switching",
   "settings.pen.stylus.description":
-    "The eraser end of your stylus erases while it touches the page, and the side button does what you choose below. The tip always uses the tool chosen in the toolbar. Turn this off if your stylus has no such buttons, or if it switches unintentionally.",
+    "The eraser end erases, and the side button does what you choose below. The tip uses the toolbar's tool. Turn this off if your stylus switches by accident.",
   "settings.pen.side-button": "Side button",
   "settings.pen.side-button.lasso": "Lasso",
   "settings.pen.side-button.lasso.hint": "Switches to the lasso, which stays until nothing is selected.",
@@ -61,40 +61,40 @@ export const settings = {
     "A double-press switches from the first tool to the second, and from any other tool to the first.",
   "settings.pen.pressure.label": "Pen pressure",
   "settings.pen.pressure.description":
-    "How much pressing harder widens the pen's line. Applies to new strokes; what you have written keeps its look. The highlighter always draws an even line.",
+    "How much pressing harder widens the pen's line. Only new strokes change. The highlighter stays even.",
   "settings.pen.pressure.preview": "Preview: a line drawn light, then firm, then light",
   "settings.pen.touch.label": "Draw with a finger",
   "settings.pen.touch.description":
-    "One finger draws, erases or selects with the current tool, as the pen does; two fingers move and zoom the page. For touch screens without a stylus. Also the hand button in the toolbar.",
+    "One finger uses the current tool, two fingers move and zoom. Same as the hand button in the toolbar.",
   "settings.pen.shift.label": "Shift swaps scroll axes",
   "settings.pen.shift.description":
-    "Hold Shift while scrolling to move the canvas sideways instead of up and down, and vice versa. Turn this off if your system already swaps the axes itself — otherwise the two cancel each other out.",
+    "Hold Shift while scrolling to move sideways. Turn this off if your system already does that.",
 
   "settings.editing.transform-anywhere.label": "Move selections from anywhere",
   "settings.editing.transform-anywhere.description":
-    "With something selected, drag anywhere on the page to move it, and use two fingers to scale and rotate it instead of the view. A tap outside the selection still deselects. Text and images stay upright when rotated.",
+    "With something selected, drag anywhere to move it, and use two fingers to scale and rotate it. Tap outside to deselect. Text and images stay upright.",
   "settings.editing.shape-snap.label": "Hold to draw shapes",
   "settings.editing.shape-snap.description":
-    "Draw a line, rectangle, triangle, circle or ellipse and keep the pen still at the end: it turns into a clean shape. A line's end then follows the pen until you lift it. Small strokes, like handwriting, never change.",
+    "Draw a line, rectangle, triangle, circle or ellipse and hold the pen still to clean it up. A line's end follows the pen until you lift it. Small strokes like handwriting are left alone.",
   "settings.editing.ruler-grid.label": "Ruler follows the grid",
   "settings.editing.ruler-grid.description":
-    "On grid and dot paper, the ruler counts grid boxes instead of centimetres and snaps onto the grid lines when level or upright, so lines drawn along it lie on the grid. On other paper it measures in centimetres.",
+    "On grid and dot paper, the ruler counts boxes instead of centimetres, and snaps to the grid when level or upright.",
   "settings.editing.attachments-layer.label": "Put attachments on their own layer",
   "settings.editing.attachments-layer.description":
-    'Inserted images and PDF pages placed onto a page go onto a dedicated "Attachments" layer below the Background pattern layer instead of the active layer, so ruling can sit above them and ink stays separate.',
+    "Puts inserted images and PDF pages on an \"Attachments\" layer under the page pattern, not on the active layer.",
 
   "settings.pages.last-page.label": "New pages copy the current page",
   "settings.pages.last-page.description":
-    "A new page gets the size, paper and colour of the page you are on. Turn this off to always start from a blank A4 page.",
+    "New pages copy the size, paper and colour of the current page. Off: blank A4.",
   "settings.pages.dates.label": "Show the date on pages",
   "settings.pages.dates.description":
-    "Writes the day and time each page was added in its top right margin, to date your lectures. Also in exports, thumbnails and the presenter view. You can edit or set any page's date in Page setup.",
+    "Writes when each page was added in its top right margin, also in exports, thumbnails and the presenter view. Edit a date in Page setup.",
   "settings.pages.dark.label": "Dark pages",
   "settings.pages.dark.description":
-    "Shows light pages dark while you work, e.g. in a dim lecture hall: white paper turns dark grey, imported PDF pages are inverted, and dark ink is shown light. Your notes keep their colours: exports, thumbnails and the presenter view are unchanged. Ink that is hard to read on dark paper is always shown lighter.",
+    "Shows light pages dark while you work. Exports, thumbnails and the presenter view keep their colours. Ink that is hard to read on dark paper is always shown lighter.",
   "settings.pages.rail.label": "Page switcher bar",
   "settings.pages.rail.description":
-    "A bar along one side of the editor with a tick for each page: hover, drag or tap it to change page. Pick the hand you write with, so the bar sits on the edge that hand does not rest on.",
+    "A bar with a tick for each page. Tap or drag it to change page. Pick your writing hand, and the bar goes on the other side.",
   "settings.pages.rail.aria": "Page switcher bar",
   "settings.pages.rail.off": "Off",
   "settings.pages.rail.off.hint":
@@ -108,7 +108,7 @@ export const settings = {
 
   "settings.saving.autosave.label": "Save automatically",
   "settings.saving.autosave.description":
-    "Saves open notes a moment after you stop writing. New notes are saved into your notebooks folder. Turn this off to save only with Ctrl+S or the save button on the tab.",
+    "Saves shortly after you stop writing. New notes go to your notebooks folder. Off: save with Ctrl+S or the tab's save button.",
   "settings.saving.prompt-external.label": "Offer to save external notebooks to the library",
   "settings.saving.prompt-external.description":
     "When you open a .rnpf file from outside your library (e.g. Downloads, drag and drop, or Open with), open the “Save to library…” dialog right away. Off: show a banner in the editor instead.",
@@ -188,13 +188,13 @@ export const settings = {
 
   "settings.window.system-title-bar.label": "Use the system title bar",
   "settings.window.system-title-bar.description":
-    "Show your operating system's title bar above the tabs instead of putting the window buttons into the tab bar. Useful with tiling window managers, or if moving and resizing the window misbehaves.",
+    "Uses your system's title bar instead of window buttons in the tab bar. Try this if moving or resizing the window misbehaves.",
   "settings.window.restart":
     "Restart RedNotes Plus to apply this. On Linux the title bar can only be chosen when the window opens.",
 
   "settings.presenting.fullscreen.label": "Full screen on a second display",
   "settings.presenting.fullscreen.description":
-    "Presenter mode (F5) fills your second display. Turn this off to open it as a maximized window there instead, e.g. to keep the taskbar. Without a second display it always opens as a window behind the editor.",
+    "Presenter mode (F5) fills your second display. Off: a maximised window there. With one display it opens behind the editor.",
 
   "settings.collab.name.label": "Display name",
   "settings.collab.name.placeholder": "Guest",
@@ -239,7 +239,7 @@ export const settings = {
   "settings.about.update.latest": "You have the latest version.",
   "settings.about.update.error": "Could not reach the update server. Are you online?",
   "settings.about.update.privacy":
-    "A check is one request for a small file on GitHub, which sees your IP address and the app version, like any download. No account, notes or other data are sent.",
+    "A check downloads one small file from GitHub, which sees your IP address and app version. No account, notes or other data are sent.",
 
   "settings.licences.title": "Third-party licences",
   "settings.licences.search": "Search by name or licence",

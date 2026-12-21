@@ -177,7 +177,7 @@ export const library = {
   "library.drag.reorder": "Reorder",
   "library.count.notebooks": { one: "{n} notebook", other: "{n} notebooks" },
   "library.empty.root": "No notebooks yet. Create one with New Notebook.",
-  "library.empty.folder": "This folder is empty.",
+  "library.empty.folder": "Nothing in here yet.",
 
   "library.card.opening": "Opening",
   "library.card.external": "External",
@@ -196,7 +196,7 @@ export const library = {
   "library.home.connected": "Connected to {label}.",
   "library.home.updates-title": "Check for updates when the app starts?",
   "library.home.updates-text":
-    "One small request to GitHub; nothing is installed without you. You can change this in Settings > About.",
+    "Checks GitHub for a new version. Nothing installs until you say so. You can change this in Settings > About.",
   "library.home.updates-yes": "Check automatically",
   "library.home.updates-no": "Don't check",
   "library.home.update-available": "RedNotes Plus {version} is available.",
@@ -205,7 +205,7 @@ export const library = {
   "library.home.recent": "Recent files",
   "library.home.clear": "Clear recent",
   "library.home.clear-hint": "Clear the list (the notebooks stay)",
-  "library.home.recent-empty": "Notebooks you open show up here.",
+  "library.home.recent-empty": "Notebooks you open show up here. So far, none.",
   "library.home.problems": { one: "{n} note can't be opened.", other: "{n} notes can't be opened." },
   "library.home.problems-hint": "See what's wrong and what you can do.",
   "library.home.browse": "Browse files",

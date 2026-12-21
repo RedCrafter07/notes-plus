@@ -32,7 +32,7 @@ export const settings: Record<keyof typeof enSettings, Message> = {
 
   "settings.pen.stylus.label": "Werkzeugwechsel mit dem Stift",
   "settings.pen.stylus.description":
-    "Das Radierende deines Stifts radiert, solange es die Seite berührt, und die Seitentaste macht, was du unten wählst. Die Spitze verwendet immer das Werkzeug aus der Werkzeugleiste. Schalte dies aus, wenn dein Stift solche Tasten nicht hat oder ungewollt umschaltet.",
+    "Das hintere Ende radiert, und die Seitentaste macht, was du unten wählst. Die Spitze nutzt das Werkzeug aus der Werkzeugleiste. Schalte dies aus, wenn dein Stift ungewollt umschaltet.",
   "settings.pen.side-button": "Seitentaste",
   "settings.pen.side-button.lasso": "Lasso",
   "settings.pen.side-button.lasso.hint": "Wechselt zum Lasso, das bleibt, bis nichts mehr ausgewählt ist.",
@@ -65,40 +65,40 @@ export const settings: Record<keyof typeof enSettings, Message> = {
     "Ein Doppeldruck wechselt vom ersten zum zweiten Werkzeug und von jedem anderen Werkzeug zum ersten.",
   "settings.pen.pressure.label": "Stiftdruck",
   "settings.pen.pressure.description":
-    "Wie stark die Linie breiter wird, wenn du fester drückst. Gilt für neue Striche; was du schon geschrieben hast, behält sein Aussehen. Der Textmarker zeichnet immer eine gleichmäßige Linie.",
+    "Wie stark die Linie bei mehr Druck breiter wird. Gilt nur für neue Striche. Der Textmarker bleibt gleichmäßig.",
   "settings.pen.pressure.preview": "Vorschau: eine Linie, erst leicht, dann fest, dann wieder leicht",
   "settings.pen.touch.label": "Mit dem Finger zeichnen",
   "settings.pen.touch.description":
-    "Ein Finger zeichnet, radiert oder wählt mit dem aktuellen Werkzeug, so wie es der Stift tut; zwei Finger verschieben und zoomen die Seite. Für Touchscreens ohne Stift. Auch der Hand-Knopf in der Werkzeugleiste.",
+    "Ein Finger nutzt das aktuelle Werkzeug, zwei Finger verschieben und zoomen. Wie der Hand-Knopf in der Werkzeugleiste.",
   "settings.pen.shift.label": "Shift tauscht die Scroll-Achsen",
   "settings.pen.shift.description":
-    "Halte Shift beim Scrollen gedrückt, um die Ansicht seitlich statt auf und ab zu bewegen, und umgekehrt. Schalte dies aus, wenn dein System die Achsen schon selbst tauscht, sonst heben sich beide auf.",
+    "Halte Shift beim Scrollen, um seitlich zu scrollen. Schalte dies aus, wenn dein System das schon selbst macht.",
 
   "settings.editing.transform-anywhere.label": "Auswahl an beliebiger Stelle ziehen",
   "settings.editing.transform-anywhere.description":
-    "Ist etwas ausgewählt, verschiebst du es, indem du an einer beliebigen Stelle der Seite ziehst, nicht nur auf der Auswahl selbst. Mit zwei Fingern skalierst und drehst du die Auswahl, statt die Ansicht zu bewegen. Ein Tippen neben die Auswahl hebt sie weiterhin auf. Text und Bilder bleiben beim Drehen aufrecht.",
+    "Ist etwas ausgewählt, ziehst du an beliebiger Stelle, um es zu verschieben. Zwei Finger skalieren und drehen es. Tippe daneben, um die Auswahl aufzuheben. Text und Bilder bleiben aufrecht.",
   "settings.editing.shape-snap.label": "Zum Zeichnen von Formen halten",
   "settings.editing.shape-snap.description":
-    "Zeichne eine Linie, ein Rechteck, Dreieck, einen Kreis oder eine Ellipse und halte den Stift am Ende still: Daraus wird eine saubere Form. Das Ende einer Linie folgt dann dem Stift, bis du ihn abhebst. Kleine Striche, etwa Handschrift, ändern sich nie.",
+    "Zeichne eine Linie, ein Rechteck, Dreieck, einen Kreis oder eine Ellipse und halte den Stift still, um die Form zu begradigen. Das Linienende folgt dem Stift, bis du ihn abhebst. Kleine Striche wie Handschrift bleiben unverändert.",
   "settings.editing.ruler-grid.label": "Lineal folgt dem Raster",
   "settings.editing.ruler-grid.description":
-    "Auf Raster- und Punktpapier zählt das Lineal Rasterkästchen statt Zentimeter und rastet auf den Rasterlinien ein, wenn es waagerecht oder senkrecht liegt. So liegen daran gezeichnete Linien auf dem Raster. Auf anderem Papier misst es in Zentimetern.",
+    "Auf Raster- und Punktpapier zählt das Lineal Kästchen statt Zentimeter und rastet waagerecht oder senkrecht auf dem Raster ein.",
   "settings.editing.attachments-layer.label": "Anhänge auf eine eigene Ebene legen",
   "settings.editing.attachments-layer.description":
-    "Eingefügte Bilder und PDF-Seiten, die auf eine Seite gelegt werden, landen auf einer eigenen Ebene „Attachments“ unter der Ebene Hintergrundmuster, statt auf der aktiven Ebene. So kann die Linierung über ihnen liegen und die Tinte bleibt getrennt.",
+    "Legt eingefügte Bilder und PDF-Seiten auf eine Ebene „Attachments“ unter dem Hintergrundmuster, nicht auf die aktive Ebene.",
 
   "settings.pages.last-page.label": "Neue Seiten übernehmen die aktuelle Seite",
   "settings.pages.last-page.description":
-    "Eine neue Seite bekommt Größe, Papier und Farbe der Seite, auf der du gerade bist. Schalte dies aus, um immer mit einer leeren A4-Seite zu beginnen.",
+    "Neue Seiten übernehmen Größe, Papier und Farbe der aktuellen Seite. Aus: leeres A4.",
   "settings.pages.dates.label": "Datum auf Seiten anzeigen",
   "settings.pages.dates.description":
-    "Schreibt oben rechts in den Rand, wann jede Seite hinzugefügt wurde, damit du Vorlesungen datieren kannst. Auch in Exporten, Miniaturansichten und der Präsentationsansicht. Das Datum jeder Seite kannst du unter Seiteneinrichtung ändern oder setzen.",
+    "Schreibt oben rechts in den Rand, wann die Seite hinzugefügt wurde, auch in Exporten, Miniaturansichten und der Präsentationsansicht. Ändern unter Seiteneinrichtung.",
   "settings.pages.dark.label": "Dunkle Seiten",
   "settings.pages.dark.description":
-    "Zeigt helle Seiten beim Arbeiten dunkel an, z. B. in einem dunklen Hörsaal: weißes Papier wird dunkelgrau, importierte PDF-Seiten werden invertiert und dunkle Tinte wird hell angezeigt. Deine Notizen behalten ihre Farben: Exporte, Miniaturansichten und die Präsentationsansicht bleiben unverändert. Tinte, die auf dunklem Papier schlecht lesbar ist, wird immer heller angezeigt.",
+    "Zeigt helle Seiten beim Arbeiten dunkel. Exporte, Miniaturansichten und die Präsentationsansicht behalten ihre Farben. Auf dunklem Papier schlecht lesbare Tinte wird immer heller angezeigt.",
   "settings.pages.rail.label": "Seitenwechsel-Leiste",
   "settings.pages.rail.description":
-    "Eine Leiste an einer Seite des Editors mit einem Strich für jede Seite: Fahre darüber, ziehe sie oder tippe darauf, um die Seite zu wechseln. Wähle die Hand, mit der du schreibst, damit die Leiste an der Kante sitzt, auf der diese Hand nicht aufliegt.",
+    "Eine Leiste mit einem Strich pro Seite. Tippe oder ziehe darauf, um die Seite zu wechseln. Wähle deine Schreibhand, dann sitzt die Leiste auf der anderen Seite.",
   "settings.pages.rail.aria": "Seitenwechsel-Leiste",
   "settings.pages.rail.off": "Aus",
   "settings.pages.rail.off.hint":
@@ -112,7 +112,7 @@ export const settings: Record<keyof typeof enSettings, Message> = {
 
   "settings.saving.autosave.label": "Automatisch speichern",
   "settings.saving.autosave.description":
-    "Speichert geöffnete Notizen kurz, nachdem du aufgehört hast zu schreiben. Neue Notizen werden in deinem Notizbuch-Ordner gespeichert. Schalte dies aus, um nur mit Strg+S oder der Schaltfläche zum Speichern am Tab zu speichern.",
+    "Speichert kurz, nachdem du aufhörst zu schreiben. Neue Notizen landen im Notizbuch-Ordner. Aus: speichern mit Strg+S oder dem Speichern-Knopf am Tab.",
   "settings.saving.prompt-external.label": "Externe Notizbücher in der Bibliothek speichern anbieten",
   "settings.saving.prompt-external.description":
     "Wenn du eine .rnpf-Datei von außerhalb deiner Bibliothek öffnest (z. B. aus Downloads, per Drag & Drop oder über „Öffnen mit“), öffnet sich sofort der Dialog „In Bibliothek speichern…“. Aus: stattdessen erscheint ein Banner im Editor.",
@@ -192,13 +192,13 @@ export const settings: Record<keyof typeof enSettings, Message> = {
 
   "settings.window.system-title-bar.label": "Systemeigene Titelleiste verwenden",
   "settings.window.system-title-bar.description":
-    "Zeigt die Titelleiste deines Betriebssystems über den Tabs, statt die Fensterknöpfe in die Tab-Leiste zu setzen. Nützlich mit Fenster-Kachelprogrammen oder wenn das Verschieben und Größenändern des Fensters Probleme macht.",
+    "Nutzt die Titelleiste deines Systems statt der Fensterknöpfe in der Tab-Leiste. Hilft, wenn Verschieben oder Größenändern des Fensters Probleme macht.",
   "settings.window.restart":
     "Starte RedNotes Plus neu, damit dies wirkt. Unter Linux kann die Titelleiste nur beim Öffnen des Fensters gewählt werden.",
 
   "settings.presenting.fullscreen.label": "Vollbild auf einem zweiten Bildschirm",
   "settings.presenting.fullscreen.description":
-    "Der Präsentationsmodus (F5) füllt deinen zweiten Bildschirm. Schalte dies aus, um ihn dort stattdessen als maximiertes Fenster zu öffnen, z. B. um die Taskleiste zu behalten. Ohne zweiten Bildschirm öffnet er sich immer als Fenster hinter dem Editor.",
+    "Der Präsentationsmodus (F5) füllt deinen zweiten Bildschirm. Aus: dort ein maximiertes Fenster. Mit nur einem Bildschirm öffnet er sich hinter dem Editor.",
 
   "settings.collab.name.label": "Anzeigename",
   "settings.collab.name.placeholder": "Gast",
@@ -243,7 +243,7 @@ export const settings: Record<keyof typeof enSettings, Message> = {
   "settings.about.update.latest": "Du hast die neueste Version.",
   "settings.about.update.error": "Der Update-Server ist nicht erreichbar. Bist du online?",
   "settings.about.update.privacy":
-    "Eine Prüfung ist eine Anfrage nach einer kleinen Datei auf GitHub, die wie jeder Download deine IP-Adresse und die App-Version sieht. Es werden kein Konto, keine Notizen und keine anderen Daten gesendet.",
+    "Eine Prüfung lädt eine kleine Datei von GitHub, das dabei deine IP-Adresse und die App-Version sieht. Es werden kein Konto, keine Notizen und keine anderen Daten gesendet.",
 
   "settings.licences.title": "Lizenzen von Drittanbietern",
   "settings.licences.search": "Nach Name oder Lizenz suchen",

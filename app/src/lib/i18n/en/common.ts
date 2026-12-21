@@ -12,8 +12,8 @@ export const common = {
   "common.window.restore": "Restore",
 
   // ColorEditPopup.svelte
-  "common.color-edit.title": "Edit color",
-  "common.color-edit.remove": "Remove color",
+  "common.color-edit.title": "Edit colour",
+  "common.color-edit.remove": "Remove colour",
 
   // TagInput.svelte
   "common.tags.label": "Tags",
@@ -23,14 +23,14 @@ export const common = {
 
   // Unsaved.svelte
   "common.unsaved.title": "Unsaved changes",
-  "common.unsaved.heading": "You have unsaved changes!",
-  "common.unsaved.continue": "Continue",
+  "common.unsaved.heading": "You have unsaved changes.",
+  "common.unsaved.continue": "Keep editing",
   "common.unsaved.discard": "Don't save",
 
   // UnsavedClose.svelte
-  "common.unsaved-close.title": "Unsaved tabs are still open!",
+  "common.unsaved-close.title": "Unsaved tabs are still open.",
   "common.unsaved-close.body": "When you close now, all unsaved changes will be lost. Would you like to continue?",
-  "common.unsaved-close.return": "Return",
+  "common.unsaved-close.return": "Back to editing",
   "common.unsaved-close.close-anyway": "Close anyway",
 
   // Overlay.svelte
@@ -51,7 +51,7 @@ export const common = {
   "common.page-picker.label": "Page {n}: {name}",
 
   // ColorSwatch.svelte
-  "common.color-swatch.label": "Choose color",
+  "common.color-swatch.label": "Choose colour",
 
   // routes/present: the audience window's title, after "RedNotes Plus".
   "common.present.title": "Audience",

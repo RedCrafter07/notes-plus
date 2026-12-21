@@ -162,7 +162,7 @@ export const exporting: Record<keyof typeof enExporting, Message> = {
   "exporting.collab.copy-failed": "Ticket konnte nicht kopiert werden: {error}",
   "exporting.collab.host": "Host „{title}“",
   "exporting.collab.untitled": "Notizbuch",
-  "exporting.collab.transport": "Verbindet sich direkt über QUIC im LAN, mit Ende-zu-Ende-Verschlüsselung und automatischem Relay als Ausweg.",
+  "exporting.collab.transport": "Ende-zu-Ende-verschlüsselt. Verbindet direkt, wenn möglich, sonst über ein Relay.",
   "exporting.collab.guest-permissions": "Rechte der Gäste",
   "exporting.collab.can-edit": "Kann bearbeiten",
   "exporting.collab.starting": "Wird gestartet…",

@@ -268,7 +268,7 @@ export const editor = {
   "editor.lasso.undo.fill": "Change fill",
   "editor.lasso.undo.width": "Change width",
   "editor.lasso.undo.reset-crop": "Reset crop",
-  "editor.lasso.undo.recolour": "Change color",
+  "editor.lasso.undo.recolour": "Change colour",
   "editor.lasso.undo.transform": "Transform",
   "editor.font.sans": "Sans",
   "editor.font.display": "Display",

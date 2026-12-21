@@ -372,6 +372,10 @@ buttons in lists, 14–16 inside chips and small text. Idle icons are
 - Plain, short and specific: say what happened and what to do
   ("The notebook could not be saved, so it stays in this window.").
   No "Oops", no exclamation marks except the "saved" toast.
+- A little dry wit is fine in empty states and placeholders ("All quiet.",
+  "Very important"). Buttons, errors, warnings and anything about data,
+  privacy or plugins stay plain. Helper text says what a thing does, with
+  no sales pitch.
 - British/American: follow the surrounding file; UI text so far says
   "colour".
 - `title` and `aria-label` on every icon-only button.

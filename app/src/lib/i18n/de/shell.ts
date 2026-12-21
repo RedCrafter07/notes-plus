@@ -104,7 +104,7 @@ export const shell: Record<keyof typeof enShell, Message> = {
   "shell.notifications.errors-warnings": "Fehler und Warnungen",
   "shell.notifications.recent": "Neueste",
   "shell.notifications.alert": "Meldung",
-  "shell.notifications.empty-all": "Noch keine Benachrichtigungen.",
+  "shell.notifications.empty-all": "Alles ruhig.",
   "shell.notifications.empty-filter": "Nichts in dieser Kategorie.",
   "shell.notifications.just-now": "Gerade eben",
   "shell.notifications.minutes-ago": "vor {n} Min.",
@@ -171,7 +171,7 @@ export const shell: Record<keyof typeof enShell, Message> = {
   "shell.jot-notes.jot-down-title": "Notiz festhalten (Strg+J)",
   "shell.jot-notes.jot-down": "Notiz festhalten",
   "shell.jot-notes.hint":
-    "Schnelle Gedanken, die noch in kein Notizbuch gehören. Drücke überall Strg+J, um eine anzulegen. In der Liste fügt Enter eine Notiz darunter hinzu, Pfeil hoch und Pfeil runter wechseln zwischen den Notizen, und Delete entfernt eine.",
+    "Strg+J legt überall eine Notiz an. In der Liste: Enter fügt darunter eine hinzu, Pfeil hoch und runter wechseln, Entf löscht.",
 
   "shell.jot-down.title": "Notiz festhalten",
   "shell.jot-down.placeholder": "Sehr wichtig",
@@ -258,7 +258,7 @@ export const shell: Record<keyof typeof enShell, Message> = {
   "shell.quick-open.placeholder-editor": "Seiten, Notizbücher, Befehle…",
   "shell.quick-open.placeholder": "Notizbücher, Befehle…",
   "shell.quick-open.search-aria": "Suchen",
-  "shell.quick-open.empty": "Nichts passt zu „{query}“.",
+  "shell.quick-open.empty": "Nichts passt zu „{query}“. Nicht mal annähernd.",
   "shell.quick-open.kind-command": "Befehl",
   "shell.quick-open.kind-bookmark": "Lesezeichen",
   "shell.quick-open.kind-page": "Seite",

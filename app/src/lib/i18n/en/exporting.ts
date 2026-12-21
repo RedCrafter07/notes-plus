@@ -166,7 +166,7 @@ export const exporting = {
   "exporting.collab.copy-failed": "Could not copy ticket: {error}",
   "exporting.collab.host": "Host “{title}”",
   "exporting.collab.untitled": "Notebook",
-  "exporting.collab.transport": "Connects directly over QUIC on LAN with end-to-end encryption and automatic relay fallback.",
+  "exporting.collab.transport": "End-to-end encrypted. Connects directly where it can, through a relay otherwise.",
   "exporting.collab.guest-permissions": "Guest permissions",
   "exporting.collab.can-edit": "Can edit",
   "exporting.collab.starting": "Starting…",
