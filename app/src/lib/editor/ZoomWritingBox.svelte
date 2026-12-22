@@ -13,6 +13,7 @@
   import type { Point } from "#lib/tauri/bindings.ts";
   import { boundsFromRect } from "#lib/util/canvasBounds.ts";
   import { sessionAssets } from "./assets";
+  import { blockVisibleIn } from "./blocks";
   import { penInfo, pressureOf } from "./stylus";
   import { adaptInk, displayPaper, isDarkPaper } from "./inkColor";
   import { hasPatternLayer, hasPdfLayer, isPatternLayer, isPdfLayer } from "./layers";
@@ -138,7 +139,8 @@
       if (!visible) continue;
       if (isPdfLayer(layer)) drawPaperPdf(ctx, displayPage, assets, invertPdf);
       else if (isPatternLayer(layer)) drawPaperPattern(ctx, displayPage, area, s);
-      else drawLayer(ctx, plainBlocks(blocks), assets, ink, dark);
+      // Only what the box shows: this runs after every stroke, and a full page is thousands.
+      else drawLayer(ctx, plainBlocks(blocks).filter((b) => blockVisibleIn(b, area)), assets, ink, dark);
     }
     // Tape covers the strip as it covers the page (see TapeOverlay).
     drawTapes(ctx, pageTapes(plainPage(page)), (t) =>
