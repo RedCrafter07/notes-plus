@@ -67,8 +67,8 @@ hardware (a pen tablet on X11 and Wayland), so it waits until that is at
 hand. *(Plugin loading over `rnplugin://` was verified on Fedora in `alpha.8`.)*
 
 - ✅ **CI for both** — GitHub Actions (`ci.yml`, `release.yml`) checks, tests, and builds installers on Windows (NSIS/MSI) and Linux (AppImage, `.deb`, `.rpm`); a web job builds the wasm packages and runs the web build and server tests.
-- ✅ **Desktop integration** `[Linux]` — `.rnpf` MIME type (`application/x-rednotes-plus`), `.rnpp` plugin packages (`application/x-rednotes-plus-plugin`, unreleased), `.desktop` metadata, `file://` URI decoding in `handle_args.rs`, and single-instance handoff.
-- 🚧 **Pen input on WebKitGTK** `[Linux]` `(M)` — GTK motion compression is off, so a busy app no longer drops pen points *(unreleased)*. *Remaining:* Verify pressure, eraser end, barrel buttons, and `getCoalescedEvents` with a real tablet on X11 and Wayland. Document any WebKitGTK limitations in-app instead of failing silently.
+- ✅ **Desktop integration** `[Linux]` — `.rnpf` MIME type (`application/x-rednotes-plus`), `.rnpp` plugin packages (`application/x-rednotes-plus-plugin`), `.desktop` metadata, `file://` URI decoding in `handle_args.rs`, and single-instance handoff.
+- 🚧 **Pen input on WebKitGTK** `[Linux]` `(M)` — Pressure, the eraser end and the barrel button work since `alpha.15`. GTK motion compression is off, so a busy app no longer drops pen points *(unreleased)*. *Remaining:* Verify pressure, eraser end, barrel buttons, and `getCoalescedEvents` with a real tablet on X11 and Wayland. Document any WebKitGTK limitations in-app instead of failing silently.
 - 🚧 **Rendering performance on WebKitGTK** `[Linux]` `(M)` — Fractional display scaling (125% is drawn at 200%) was the main cause of lag on a KDE Wayland laptop; the README says to use 100% or 200%. *Remaining:* Make 125% usable. Profile a dense page (the "Lag" note) on Linux with and without GPU acceleration; decides how early Phase 7 off-main-thread / WebGPU work is needed.
 - 💭 **Lighter effects** `(S)` — A setting that turns off blur behind menus and bars. Measured at about 0.4 ms of GPU time a frame on Intel graphics at 100% scale, so only worth it if a slower device or a 2x screen shows more.
 - 📋 **Window behaviour** `[Linux]` `(S)` — Verify custom title bar dragging and resizing under GNOME, KDE, and tiling compositors; pen window drag on Wayland (use compositor `start_dragging`, not cursor polling).
@@ -107,7 +107,7 @@ A phone is a different app more than a smaller tablet: mostly reading, quick not
   - `[Windows]` Built-in offline recogniser (`Windows.UI.Input.Inking`).
   - `[Android]` ML Kit Digital Ink Recognition (on-device after one-time model download).
   - `[Linux]` No system recogniser — evaluate a bundled ONNX model in Rust vs. read-only display of text recognised on other devices.
-- ✅ **Links between notes** — Link a selection of ink, text or images to a page or a whole notebook ("Link…", "Open link", "Remove link" in the lasso menu); follow it from a button beside the linked group on the page, in this tab, another tab or the window that has the file open. The Links panel in the right bar lists the pages that link here (backlinks, indexed in the search entry) and the links on the current page. *(Unreleased; ships in `alpha.13`.)*
+- ✅ **Links between notes** — Link a selection of ink, text or images to a page or a whole notebook ("Link…", "Open link", "Remove link" in the lasso menu); follow it from a button beside the linked group on the page, in this tab, another tab or the window that has the file open. The Links panel in the right bar lists the pages that link here (backlinks, indexed in the search entry) and the links on the current page. *(Since `alpha.13`.)*
 
 ### Phase 5 — Classroom Superpowers 🚧
 
@@ -118,9 +118,9 @@ Features the big apps charge for.
 - 📋 **Audio recording synced to ink** `(L)` — Record a lecture; store stroke timestamps; tap a stroke to jump to that moment and replay the page being written.
 - ✅ **Zoom writing box** — Magnified strip docked at the bottom that writes small into a dashed box on the page; drag the box, step it with arrows or "Next line" along the page's ruling, and auto-advance (`ZoomWritingBox.svelte`, `zoomBox.ts`).
 - 📋 **Notes side by side — Step 2: Split view in one window** `(L)` — Two editor panes in one window with cross-pane drag-and-drop. Requires per-pane view/editor state instead of singletons.
-- ✅ **Study mode** — "Tape" over parts of a page (drag a strip or box, or "Cover with tape" from the lasso) that you tap to reveal in the study tool; every tape is a flashcard reviewed in five Leitner boxes; exports keep tape only on request; remove all tape from a page or a notebook. *(Unreleased; ships in `alpha.13`.)* Later: a cross-notebook due list, SM-2/FSRS, and tape that is not a card.
+- ✅ **Study mode** — "Tape" over parts of a page (drag a strip or box, or "Cover with tape" from the lasso) that you tap to reveal in the study tool; every tape is a flashcard reviewed in five Leitner boxes; exports keep tape only on request; remove all tape from a page or a notebook. *(Since `alpha.13`.)* Later: a cross-notebook due list, SM-2/FSRS, and tape that is not a card.
 - ✅ **Rich text** — Bold, italic, underline, strikethrough, inline colour/size/font runs, alignment and offline font presets in a `contenteditable` editor, drawn on canvas, SVG and vector PDF (format v10). Later: lists and headings.
-- ✅ **LaTeX blocks** — Formula tool with MathJax typeset to vector shapes in a worker, a symbol palette for pen and touch, formulas inline in text boxes (Alt+=, typed or pasted `$…$`), exported as vector paths. *(Unreleased; ships in `alpha.13`.)*
+- ✅ **LaTeX blocks** — Formula tool with MathJax typeset to vector shapes in a worker, a symbol palette for pen and touch, formulas inline in text boxes (Alt+=, typed or pasted `$…$`), exported as vector paths. *(Since `alpha.13`.)*
 - 📋 **Handwriting-to-maths** `(L)` — Convert handwritten formulas into LaTeX blocks later.
 
 ### Phase 6 — Your Notes Everywhere 🚧
@@ -163,7 +163,7 @@ compiled in; plugins talk to a small, versioned facade API.
 plugins that wait on it (GoodNotes export, the OneNote importer, a `.xopp`
 exporter; see Phase 6).
 
-- 🚧 **Runtime & trust model** — Plugins live in `<data>/plugins/<id>/` (`manifest.json` + single-file ESM `main.js`), served read-only over `rnplugin://` only when enabled (verified on Windows and Linux/Fedora in `alpha.8`, never in the `audience` window), with explicit hash-bound consent in an isolated consent window and `--safe-mode`. `.rnpp` (*RedNotes Plus Plugin*) packages install from Settings → Plugins, drag-and-drop, double-click / "Open with" or the command line, size-limited and staged, and stay off until confirmed. Settings → Plugins shows what each plugin adds and stores, clears its data and uninstalls it *(unreleased; ships in `alpha.13`)*.
+- 🚧 **Runtime & trust model** — Plugins live in `<data>/plugins/<id>/` (`manifest.json` + single-file ESM `main.js`), served read-only over `rnplugin://` only when enabled (verified on Windows and Linux/Fedora in `alpha.8`, never in the `audience` window), with explicit hash-bound consent in an isolated consent window and `--safe-mode`. `.rnpp` (*RedNotes Plus Plugin*) packages install from Settings → Plugins, drag-and-drop, double-click / "Open with" or the command line, size-limited and staged, and stay off until confirmed. Settings → Plugins shows what each plugin adds and stores, clears its data and uninstalls it *(Since `alpha.13`.)*.
   - *Remaining:* Plugin-bundled `.wasm`.
 - ✅ **Step 1 — Unify internal registries** — Single `commandRegistry` (`lib/commands/`) and UI slot registries (`sidebarItems`, `toolbarItems` in `lib/slots/`).
 - 🚧 **Step 2 — Versioned `PluginAPI` facade** — Done: the `note` facade (snapshots, undoable `addBlocks`; plugins never see the raw Svelte singletons), scoped `storage` in `plugins/<id>/data.json` via Rust, and tracked registrations removed when a plugin is turned off.
@@ -181,7 +181,7 @@ exporter; see Phase 6).
 
 Tackle these when a feature or benchmark demands them, not up front.
 
-- ✅ **Per-page saves** — Format v11 stores each page as its own entry with compact delta-encoded ink, and a save writes only the pages that changed (desktop; the web build writes whole notes). *(Unreleased; ships in `alpha.13`.)*
+- ✅ **Per-page saves** — Format v11 stores each page as its own entry with compact delta-encoded ink, and a save writes only the pages that changed (desktop; the web build writes whole notes). *(Since `alpha.13`.)*
 - 📋 **Load pages lazily** `(L)` — Keep only visible pages' blocks in the frontend; needed for very large notes.
 - 📋 **Stroke-level history patches** `(M)` — Lighter undo; prerequisite for stroke-by-stroke sync merging.
 - 📋 **Raw note state** `(L)` — Replace deep `$state` proxies on block arrays with `$state.raw` (relying on the immutability rule everywhere) to remove proxy overhead permanently.
@@ -257,52 +257,60 @@ all earlier releases.
 - Run the release smoke test above on the installed builds.
 - Check with a real pen: pressure, eraser end, barrel button, and taps on tape and on link buttons.
 
-### v0.1.0-alpha.14 (planned) 📋
+### v0.1.0-alpha.16 (next) 📋
 
-**Priority:**
+A performance release: no new features, so that a problem with the ink points at
+these changes. Done on `main`; what is left is the smoke test with a real pen, on
+Windows as well as Linux.
 
-- ✅ **Export button in the top bar** — Export is a bar button and the last action to collapse; Collaborate moves into More actions (it stays in the bar during a live session).
-- ✅ **Pinch to zoom on the touchpad** — Windows (WebView2 pinch zoom is switched back on per window). 📋 Linux (WebKitGTK) is untested.
-- ✅ **Languages** — English and German: a typed string catalogue, a Language setting (System, English, Deutsch) and all UI text moved over. Rust-side dialog text and plugin-supplied text stay English.
+- ✅ **Smoother pen on Linux** — GTK no longer drops pen points while the app is busy.
+- ✅ **Faster dense pages** — Ink outlines are built directly, the stroke being written is outlined once a frame, and panning past the drawn area redraws only the new strip.
+- ✅ **Less work and memory while panning** — Empty layers and an empty selection keep no bitmap.
+- ✅ **Faster page overview** — Thumbnails use simpler ink and load without blocking the app.
+- ✅ **Keyboard focus** — Buttons and text fields show it, buttons only while tabbing.
+- ✅ **Plainer helper texts** and empty states.
 
-**Also planned:**
+**Also check for this release:** the zoom writing box, the audience window while drawing, panning over highlighters, and the overview of a large notebook.
 
-- ✅ **Custom themes** — User-defined colour sets on top of the semantic tokens.
-- ✅ **Separator between tab bar / navigation and the content.**
-- ✅ **Search button (Ctrl+K) in the sidebar.**
-- ✅ **Export name preset** — Choose what the file name is built from (notebook name, page name, …).
-- ✅ **Cover switch for export and share** — Include the cover or leave it out (`.rnpf` notebooks).
-- ✅ **Sidebar animation** when collapsing and expanding.
-- ✅ **Clearer active item in the sidebar** — Restyle the active state.
-- ✅ **Plugin list spacing** — The version sits right against the plugin name.
-- ✅ **Moving the notes location** — A picker when the folder changes, offering to move or copy the existing files.
-- 💭 **OneNote importer plugin** `(L)` — Moved to `alpha.15`: needs sample files (`.one`, `.onepkg`) and a decision on the source format first.
-
-**Open questions:** where collaboration goes once export has its spot; which OneNote format to read (`.one`, `.onepkg`, or the Graph API export).
-
-
-**Already on `main`:**
-
-- ✅ **Study mode** — Tape tool (drag a strip or a box, or "Cover with tape" from the lasso), the study tool where a tap reveals or covers tape and a drag pans, flashcard review of every tape in five Leitner boxes, an export switch that keeps tape over content, and two commands that remove all tape from a page or a notebook (one undo step each). The study bar's five buttons are icons.
-- ✅ **Formulas (LaTeX)** — Formula tool and editor with a live preview, MathJax 4.1.3 typesetting to vector shapes in a worker (glyphs bundled, nothing fetched), a symbol palette with Tab between empty places, "Edit formula" and "Copy LaTeX" in the lasso, and "Insert formula" (Alt+=). Formulas also sit inline in text boxes, and typed or pasted `$…$` turns into one. Drawn on canvas and exported to SVG and vector PDF as paths.
-- ✅ **Links between notes** — "Link…", "Open link" and "Remove link" in the lasso menu, a link button beside each linked group on the page, and the Links panel with backlinks. Shared and embedded copies leave out links to other notebooks (a switch, on by default).
-- ✅ **Format v11** — Each page is its own entry, saves write only the changed pages, ink is stored compactly (a dense test note's ink shrank from 2.50 to 0.84 MB compressed), and tape, formula and link data are stored. Older files are migrated on read, and a note over the 256 MiB page limit is never saved.
-- ✅ **Safer saves** — Notes and versions are replaced atomically: the new file is synced first, and the replace is retried while antivirus or a sync client holds the file.
-- ✅ **Live sessions on `rednotes/sync/3`** — Older builds cannot join a room, so they cannot drop the new content.
-- ✅ **Plugin management** — `.rnpp` opens by double-click; Settings → Plugins shows what each plugin adds and stores, and can clear its data or uninstall it; installs are size-limited and staged, and crash leftovers are swept at start.
-- ✅ **Jot notes revamp** — The list, the jot dialog, the date calendar and the page picker work from the keyboard.
-- ✅ **Faster presenting** — Page changes go to the audience as patches (in a debug build, a finished stroke arrives in about 0.1 s instead of 1.7–1.9 s), and the audience backdrop is drawn on the CPU, which stops white flashes on Intel graphics.
-- ✅ **Fixes & speed** — Loaded blocks double as their plain copies (heap after the first save of a dense note: 229 → 30 MB), blank thumbnails are never cached or saved, a lasso selection survives a small move, "Show toolbars" sits at the bottom left, and the top-bar icons are one size.
-- ✅ **Breaking:** the "Pen / highlighter" double-press action is gone; "Two tools" does the same with any pair, and stored settings are migrated.
-- ✅ **Straighten selection** — Level a tilted selection, straighten written lines with a slider, and smooth wobbly lines and shapes (recognised writing is left alone); one undo step per release of a slider.
-- ✅ **Notebook covers** — A colour, a 3:4 picture, a title, a subtitle and an icon, set from the library or the notebook settings.
-- ✅ **Slimmer top-bar buttons** next to the window controls.
-- ✅ **Segmented control** — One shared component for the sidebar and the Export page.
-- ✅ **Web build shows its commit.**
-
-**Postponed past this alpha:** plugin work (the export hook, GoodNotes export, a OneNote importer), scribble to delete, editing shape points, and the Linux / WebKitGTK parity pass (needs real hardware). See their phases above.
+**After it (`alpha.17`):** "Jump back" and "Undo where you deleted" from [Everyday Comfort](#everyday-comfort-).
 
 ### Release History
+
+<details>
+<summary><strong>✅ v0.1.0-alpha.15</strong> (2026-12-19) — Pen, pinch and touch on Linux</summary>
+
+- Pen pressure, the eraser end and the barrel button work on Linux (read from GDK).
+- A touchpad pinch zooms the note instead of the window, and WebKitGTK no longer acts on touches the editor handles.
+- Ink no longer kinks where the pen delivers points unevenly.
+
+</details>
+
+<details>
+<summary><strong>✅ v0.1.0-alpha.14</strong> (2026-12-17) — German, themes, export names</summary>
+
+- The interface in English and German, with a Language setting.
+- Built-in and custom colour themes, and the app's own colour picker everywhere.
+- Export in the top bar (Collaborate moved to More actions), file name templates, and a switch for the cover in shares and embedded exports.
+- Move or copy the notebooks when their folder changes.
+- Search button, clearer active row and animation in the sidebar; animated dialogs and page changes.
+- Touchpad pinch zooms the note on Windows.
+
+</details>
+
+<details>
+<summary><strong>✅ v0.1.0-alpha.13</strong> (2026-12-13) — Study mode, formulas, note links, covers, format v11</summary>
+
+- Study mode: tape over parts of a page, tap to reveal, and flashcard review in five Leitner boxes.
+- LaTeX formulas as blocks and inside text boxes, with a symbol palette, exported as vector paths.
+- Links from a selection to a page or notebook, with a Links panel and backlinks.
+- Straighten: level a selection, straighten lines of writing, smooth wobbly lines and shapes.
+- Notebook covers with a colour or picture, title, subtitle and icon.
+- Format v11: a save writes only the changed pages, ink is stored compactly, and files are replaced atomically.
+- `.rnpp` plugin files and plugin management; Jot notes with keyboard support; third-party licences in About.
+- Page changes reach the audience window as patches, and memory use of dense notes dropped sharply.
+- **Breaking:** the "Pen / highlighter" double-press is gone ("Two tools" replaces it), and older builds cannot join live sessions.
+
+</details>
 
 <details>
 <summary><strong>✅ v0.1.0-alpha.12</strong> (2026-12-09) — Updater and single instance back</summary>
