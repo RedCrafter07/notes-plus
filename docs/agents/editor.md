@@ -163,7 +163,8 @@ and tool are known, and sends the window `StylusState` (`active`, `eraser`, `bar
 (`penInfo`, `pressureOf`) turns it back into pen `buttons` and pressure, and the
 pointer handlers in `canvasController` use that instead of `pointerType`. GDK sees an
 event before the DOM event it causes and both reach the page in order, so the state is
-current when the matching pointer event arrives.
+current when the matching pointer event arrives. `stylus.rs` also turns off GDK motion
+event compression on each webview, so a busy main loop does not drop pen points.
 A quick one-finger tap with `touch_draw` off reveals the tape under it in any
 tool (`isRevealTap`: it moves at most 12 px and lifts within 300 ms), unless
 the touch moved the ruler or a selection.

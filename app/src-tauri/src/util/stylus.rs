@@ -1,4 +1,4 @@
-//! Stylus buttons on Linux.
+//! Stylus input on Linux.
 //!
 //! WebKitGTK builds its pointer events from plain GTK mouse events. A stylus
 //! arrives as `pointerType: "mouse"`, the eraser end looks like the tip (`buttons`
@@ -11,6 +11,10 @@
 //! The GDK event comes before the DOM event it causes, and the page gets this
 //! event through the same channel as the DOM events, so the state is in place
 //! by the time the matching `pointerdown` or `pointermove` arrives.
+//!
+//! It also turns off GTK's motion compression for the webview, which keeps only
+//! the newest of the queued motion events: a busy app would lose pen points and
+//! strokes would turn angular.
 
 use tauri::WebviewWindow;
 
@@ -31,7 +35,17 @@ pub(crate) fn watch(window: &WebviewWindow) {
     let result = window.with_webview(move |webview| {
         let last = Cell::new(StylusState::default());
         let state = Cell::new(StylusState::default());
-        webview.inner().connect_event(move |_, event| {
+        let view = webview.inner();
+        // The flag belongs to the GDK window, which only a realized widget has.
+        let keep_every_motion = |view: &gtk::Widget| {
+            if let Some(window) = view.window() {
+                window.set_event_compression(false);
+            }
+        };
+        keep_every_motion(view.upcast_ref());
+        view.connect_realize(move |view| keep_every_motion(view.upcast_ref()));
+
+        view.connect_event(move |_, event| {
             let kind = event.event_type();
             if !matches!(
                 kind,
@@ -78,7 +92,7 @@ pub(crate) fn watch(window: &WebviewWindow) {
         });
     });
     if let Err(e) = result {
-        eprintln!("could not reach the webview for stylus buttons: {e}");
+        eprintln!("could not reach the webview for stylus input: {e}");
     }
 }
 
