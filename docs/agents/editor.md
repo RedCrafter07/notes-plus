@@ -65,7 +65,8 @@ thousands of strokes 3-4 times slower) that covers the view plus a
 margin: panning moves the picture instead of having the GPU draw every
 stroke again (65-375 ms a frame on a 7000-stroke page). Appended strokes and
 the eraser's area are drawn into it in place; during a zoom it is shown
-scaled and drawn sharp once the zoom rests. Anything that changes how the
+scaled and drawn sharp once the zoom rests. A layer with no ink in reach, and
+the selection canvas while nothing is selected, keep no bitmap and only clear. Anything that changes how the
 same blocks draw without a state change (an image or font loading) calls
 `invalidateInk()`.
 

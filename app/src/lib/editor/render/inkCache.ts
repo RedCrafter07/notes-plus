@@ -1,5 +1,6 @@
 import type { Block } from "#lib/tauri/bindings.ts";
 import { boundsFromRect, boundsIntersect, type ContentBounds } from "#lib/util/canvasBounds.ts";
+import { blockVisibleIn } from "../blocks";
 import { drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "./draw";
 
 /*
@@ -13,7 +14,8 @@ import { drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "./draw
  * drawn again when the view leaves it, when the zoom settles at a new
  * value (until then the old one is shown scaled), or when what it shows
  * changes; a stroke added at the end of the layer and the eraser's area
- * are drawn into it in place.
+ * are drawn into it in place. With nothing in view there is no bitmap at
+ * all (`#empty`): it is not made, and one that existed shrinks to 1x1.
  */
 
 /** Extra room around the view, as a fraction of its size on each side. */
@@ -62,6 +64,12 @@ export class InkCache {
   #region: ContentBounds | null = null;
   #look: InkLook | undefined;
   #blocks: Block[] = [];
+  /**
+   * Nothing is visible in the region. Most layers have no ink in view, and
+   * the selection is empty most of the time: they keep no bitmap and copy
+   * nothing, and keep `#region` and `#look` so the rest works as before.
+   */
+  #empty = true;
 
   /**
    * Brings the bitmap up to date for `view` and copies it to `target`
@@ -92,8 +100,14 @@ export class InkCache {
     let scaled = false;
     if (sameLook && old!.zoom === look.zoom && covered) {
       // Same picture, maybe moved: patch in what changed.
-      if (opts.area) this.#redrawArea(blocks, opts.area, assets, ink);
-      else if (!sameIds(this.#blocks, blocks)) {
+      if (this.#empty) {
+        // Nothing to patch into an empty cache: only a new set of blocks needs a look.
+        if (!sameIds(this.#blocks, blocks)) this.#render(blocks, look, view, assets, ink);
+      } else if (opts.area) {
+        this.#redrawArea(blocks, opts.area, assets, ink);
+        // The eraser may have taken the last of the ink in view.
+        if (!hasInk(blocks, this.#region, look.skip)) this.#free();
+      } else if (!sameIds(this.#blocks, blocks)) {
         if (startsWith(blocks, this.#blocks)) this.#drawOver(blocks.slice(this.#blocks.length), assets, ink);
         else this.#render(blocks, look, view, assets, ink);
       }
@@ -139,8 +153,14 @@ export class InkCache {
     }
     this.#region = region;
 
-    const w = region ? Math.max(1, Math.min(16384, Math.round(region.width * scale))) : 1;
-    const h = region ? Math.max(1, Math.min(16384, Math.round(region.height * scale))) : 1;
+    if (!region || !hasInk(blocks, region, look.skip)) {
+      this.#free();
+      return;
+    }
+    this.#empty = false;
+
+    const w = Math.max(1, Math.min(16384, Math.round(region.width * scale)));
+    const h = Math.max(1, Math.min(16384, Math.round(region.height * scale)));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -148,8 +168,19 @@ export class InkCache {
       this.#ctx.resetTransform();
       this.#ctx.clearRect(0, 0, w, h);
     }
-    if (!region) return;
     this.#drawOver(blocks, assets, ink);
+  }
+
+  /**
+   * Drops the bitmap, because nothing is in view. A canvas that exists
+   * shrinks to 1x1 to free its memory; one that does not is not made.
+   */
+  #free() {
+    this.#empty = true;
+    if (this.#canvasEl && (this.#canvasEl.width !== 1 || this.#canvasEl.height !== 1)) {
+      this.#canvasEl.width = 1;
+      this.#canvasEl.height = 1;
+    }
   }
 
   /** Draws `blocks` over the bitmap, within its region and the clip. */
@@ -208,7 +239,7 @@ export class InkCache {
     target.clearRect(0, 0, target.canvas.width, target.canvas.height);
     const region = this.#region;
     const look = this.#look;
-    if (!region || !look) return;
+    if (!region || !look || this.#empty) return;
     target.save();
     if (transform) transform(target);
     const s = at.zoom * at.dpr;
@@ -223,6 +254,11 @@ export class InkCache {
     }
     target.restore();
   }
+}
+
+/** Whether a block not in `skip` shows in `region`: the test `drawBlocks` culls by. */
+function hasInk(blocks: Block[], region: ContentBounds | null, skip: ReadonlySet<string>) {
+  return !!region && blocks.some((b) => !skip.has(b.id) && blockVisibleIn(b, region));
 }
 
 function sameBounds(a: ContentBounds | null, b: ContentBounds | null) {
