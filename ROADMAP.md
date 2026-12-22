@@ -185,7 +185,8 @@ Tackle these when a feature or benchmark demands them, not up front.
 - 📋 **Load pages lazily** `(L)` — Keep only visible pages' blocks in the frontend; needed for very large notes.
 - 📋 **Stroke-level history patches** `(M)` — Lighter undo; prerequisite for stroke-by-stroke sync merging.
 - 📋 **Raw note state** `(L)` — Replace deep `$state` proxies on block arrays with `$state.raw` (relying on the immutability rule everywhere) to remove proxy overhead permanently.
-- ✅ **Cheaper ink** — Outlines go straight into `Path2D`, the live stroke is outlined once a frame, and empty layers and an empty selection no longer copy a bitmap on every pan frame *(unreleased)*.
+- ✅ **Cheaper ink** — Outlines go straight into `Path2D`, the live stroke is outlined once a frame, empty layers and an empty selection no longer copy a bitmap on every pan frame, panning past the drawn area redraws only the new strip, and thumbnails use simpler ink *(unreleased)*.
+- 📋 **Pan on the compositor** `(M)` — Move the layer canvases with a CSS transform instead of copying the ink bitmap every frame. On a test page this halved the cost of a pan frame (GPU 2.6 → 1.2 ms), at the price of larger canvases in GPU memory. Selection, eraser and zoom need care.
 - 💭 **Rendering off the main thread** `(L)` — Measured and set aside for thumbnails and outlines: copying a dense page to a worker costs about as much as it saves, and more energy (see `docs/agents/editor.md`). It pays only if the worker keeps its own copy of the page and draws the ink bitmap (about 230 ms on a dense page). If the live canvas hits a wall, move only the canvas to WebGPU inside Tauri (keeping Canvas 2D as fallback where WebKitGTK lags).
 
 ---

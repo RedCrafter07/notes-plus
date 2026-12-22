@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Block } from "#lib/tauri/bindings.ts";
-import { boundsFromRect, type ContentBounds } from "#lib/util/canvasBounds.ts";
+import { boundsFromRect, boundsIntersect, type ContentBounds } from "#lib/util/canvasBounds.ts";
 import { drawBlocks } from "./draw";
 import { InkCache, type InkLook, type Placement } from "./inkCache";
 
@@ -174,5 +174,154 @@ describe("InkCache with nothing to show", () => {
     expect(drawBlocks).toHaveBeenCalledTimes(1);
     expect(vi.mocked(drawBlocks).mock.calls[0][1]).toEqual([b]);
     expect(target.ctx.drawImage).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("InkCache panning", () => {
+  /** Ink in the old region (x and y -50..150) and in the new ones a pan reaches. */
+  function scene(): Block[] {
+    return [stroke(10, 10), stroke(100, 100), stroke(190, 190)];
+  }
+
+  /** A cache that has drawn `blocks` at VIEW, with the calls of that first draw cleared. */
+  function warmed(blocks: Block[]) {
+    const cache = new InkCache();
+    paint(cache, blocks);
+    vi.mocked(drawBlocks).mockClear();
+    target.ctx.drawImage.mockClear();
+    return cache;
+  }
+
+  /** How many times each device pixel of a w x h bitmap lies inside one of `rects`. */
+  function timesCovered(rects: number[][], w: number, h: number) {
+    const n = new Array<number>(w * h).fill(0);
+    for (const [x, y, rw, rh] of rects) {
+      for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) n[j * w + i]++;
+    }
+    return n;
+  }
+
+  // The new region of each pan is 200 x 200 and keeps the old bitmap's
+  // device pixels from (dx, dy) on; the stroke at (100, 100) is kept, not drawn again.
+  test.each([
+    ["right", boundsFromRect(120, 0, 100, 100), -120, 0, 1],
+    ["down", boundsFromRect(0, 120, 100, 100), 0, -120, 1],
+    ["diagonally", boundsFromRect(60, 60, 100, 100), -60, -60, 2],
+  ])("panning %s copies the part still covered once and draws only the new strips", (_name, view, dx, dy, strips) => {
+    const blocks = scene();
+    const cache = warmed(blocks);
+
+    paint(cache, blocks, { view });
+
+    const [old, next] = made;
+    expect(made).toHaveLength(2);
+    expect(old.canvas.width).toBe(1);
+    expect(next.canvas.width).toBe(200);
+    expect(next.canvas.height).toBe(200);
+    expect(next.ctx.drawImage).toHaveBeenCalledTimes(1);
+    expect(next.ctx.drawImage).toHaveBeenCalledWith(old.canvas, dx, dy);
+    expect(target.ctx.drawImage).toHaveBeenCalledWith(next.canvas, expect.any(Number), expect.any(Number));
+
+    // Every pixel outside the copied part is drawn exactly once, the copied part not at all.
+    const kept = (i: number) => i % 200 < 200 + dx && Math.floor(i / 200) < 200 + dy;
+    const wrong = timesCovered(next.ctx.rect.mock.calls, 200, 200).filter((n, i) => n !== (kept(i) ? 0 : 1));
+    expect(wrong).toHaveLength(0);
+
+    // Only the strips are drawn, each culled to its own area, which leaves out the kept stroke.
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(strips);
+    for (const call of calls) {
+      expect(call[0]).toBe(asCtx(next));
+      expect(boundsIntersect(call[3]!, boundsFromRect(99, 99, 12, 12))).toBe(false);
+    }
+  });
+
+  test("panning to where no ink is in view frees the bitmap", () => {
+    const blocks = [stroke(-40, 10)];
+    const cache = warmed(blocks);
+
+    paint(cache, blocks, { view: boundsFromRect(120, 0, 100, 100) });
+
+    expect(made).toHaveLength(1);
+    expect(made[0].canvas.width).toBe(1);
+    expect(drawBlocks).not.toHaveBeenCalled();
+    expect(target.ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  test("a view that jumps away from the bitmap is drawn anew", () => {
+    const blocks = [...scene(), stroke(1050, 1050)];
+    const cache = warmed(blocks);
+
+    paint(cache, blocks, { view: boundsFromRect(1000, 1000, 100, 100) });
+
+    expect(made).toHaveLength(1);
+    expect(made[0].ctx.drawImage).not.toHaveBeenCalled();
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][3]).toEqual(boundsFromRect(950, 950, 200, 200));
+  });
+
+  test("a pan that also changes the blocks is drawn anew", () => {
+    const cache = warmed(scene());
+
+    paint(cache, [stroke(100, 100)], { view: boundsFromRect(120, 0, 100, 100) });
+
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][3]).toEqual(boundsFromRect(70, -50, 200, 200));
+    expect(made).toHaveLength(1);
+    expect(made[0].ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  test("a zoom change is drawn anew, not moved", () => {
+    const blocks = scene();
+    const cache = warmed(blocks);
+
+    cache.paint(
+      asCtx(target),
+      blocks,
+      { ...LOOK, zoom: 2 },
+      boundsFromRect(120, 0, 100, 100),
+      AT,
+      ASSETS,
+      INK,
+      { sharp: true },
+    );
+
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][3]).toEqual(boundsFromRect(70, -50, 200, 200));
+    expect(made).toHaveLength(1);
+    expect(made[0].ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  test("a pan out of an empty bitmap draws the view anew", () => {
+    // Inside the region the pan reaches (x 70..270, y -50..150), outside VIEW's.
+    const blocks = [stroke(190, 10)];
+    const cache = new InkCache();
+    paint(cache, blocks);
+    paint(cache, blocks, { view: boundsFromRect(120, 0, 100, 100) });
+
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][3]).toEqual(boundsFromRect(70, -50, 200, 200));
+    expect(made).toHaveLength(1);
+    expect(made[0].ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  test("a block added after a pan is drawn into the new bitmap", () => {
+    const blocks = scene();
+    const cache = warmed(blocks);
+    const view = boundsFromRect(120, 0, 100, 100);
+    paint(cache, blocks, { view });
+    vi.mocked(drawBlocks).mockClear();
+
+    const late = stroke(160, 20);
+    paint(cache, [...blocks, late], { view });
+
+    const calls = vi.mocked(drawBlocks).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe(asCtx(made[1]));
+    expect(calls[0][1]).toEqual([late]);
   });
 });

@@ -204,6 +204,10 @@ In WebKitGTK 2.54 on an Intel laptop, with a page of 3000 strokes of 50 points:
   The stored preview, scroll pages and export keep the full ink.
 - WebKitGTK has no `requestIdleCallback`; `whenIdle` waits for a painted frame
   instead, so queued thumbnails do not run back to back.
+- When a pan leaves the ink bitmap, `InkCache` keeps the overlap and draws only the
+  new strips: 45 to 70 ms instead of 120 to 160 on a dense page. Strokes that cross
+  the join differ from a full redraw in a few edge pixels (about 1 in 30,000 by more
+  than 8 of 255); it does not add up over many pans, and any full redraw removes it.
 - Outlining or drawing thumbnails in a worker was not worth it: sending the page's
   blocks takes 65 ms of the main thread, a `Path2D` cannot be sent back, and
   the worker would outline every stroke a second time, which costs more energy.

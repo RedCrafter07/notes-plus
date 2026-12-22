@@ -10,8 +10,10 @@ import { drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "./draw
  * and more per frame, which is what made panning lag.
  *
  * The bitmap covers the view plus a margin, at the zoom it was drawn at.
- * Each frame the layer canvas only copies it at the current pan. It is
- * drawn again when the view leaves it, when the zoom settles at a new
+ * Each frame the layer canvas only copies it at the current pan. When the
+ * view leaves it but still overlaps it, the part still covered moves into a
+ * new bitmap and only the strips the view newly shows are drawn. It is drawn
+ * again from scratch when the view jumps away, when the zoom settles at a new
  * value (until then the old one is shown scaled), or when what it shows
  * changes; a stroke added at the end of the layer and the eraser's area
  * are drawn into it in place. With nothing in view there is no bitmap at
@@ -22,6 +24,10 @@ import { drawBlocks, drawCoveredTapes, type Assets, type InkColor } from "./draw
 const MARGIN = 0.5;
 /** The bitmap never has more pixels than this (about 64 MB). */
 const MAX_PIXELS = 16_000_000;
+/** The longest side a canvas may have; a larger region is cut to it. */
+const MAX_SIDE = 16_384;
+/** A pan keeps the bitmap only while this share of the new region is still covered by it. */
+const MIN_KEPT = 0.25;
 
 /** Everything besides the blocks and the view that changes what the ink looks like. */
 export interface InkLook {
@@ -115,6 +121,9 @@ export class InkCache {
     } else if (sameLook && old!.zoom !== look.zoom && !opts.sharp && !opts.area && sameIds(this.#blocks, blocks) && this.#region) {
       // Zooming: show the old picture scaled until the zoom settles.
       scaled = true;
+    } else if (sameLook && old!.zoom === look.zoom && !opts.area && !this.#empty && sameIds(this.#blocks, blocks)) {
+      // Panned off the bitmap: keep the part still in it, draw the rest.
+      this.#shift(blocks, look, view, assets, ink);
     } else {
       this.#render(blocks, look, view, assets, ink);
     }
@@ -127,6 +136,32 @@ export class InkCache {
   #render(blocks: Block[], look: InkLook, view: ContentBounds, assets: Assets, ink: InkColor) {
     this.#look = look;
     this.#blocks = blocks;
+    const scale = look.zoom * look.dpr;
+    const region = this.#regionFor(look, view);
+    this.#region = region;
+
+    if (!region || !hasInk(blocks, region, look.skip)) {
+      this.#free();
+      return;
+    }
+    this.#empty = false;
+
+    const { w, h } = this.#sizeFor(region, scale);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    } else {
+      this.#ctx.resetTransform();
+      this.#ctx.clearRect(0, 0, w, h);
+    }
+    this.#drawOver(blocks, assets, ink);
+  }
+
+  /**
+   * The content area a bitmap for `view` covers: the view plus a margin,
+   * cut to the clip and snapped to whole device pixels.
+   */
+  #regionFor(look: InkLook, view: ContentBounds): ContentBounds | null {
     const scale = look.zoom * look.dpr;
     let mx = view.width * MARGIN;
     let my = view.height * MARGIN;
@@ -151,24 +186,96 @@ export class InkCache {
       const y1 = Math.ceil(region.max.y * scale) / scale;
       region = boundsFromRect(x0, y0, x1 - x0, y1 - y0);
     }
-    this.#region = region;
+    return region;
+  }
 
-    if (!region || !hasInk(blocks, region, look.skip)) {
+  /** The bitmap's size in pixels for `region`; `capped` when the side limit cut it. */
+  #sizeFor(region: ContentBounds, scale: number) {
+    const w = Math.round(region.width * scale);
+    const h = Math.round(region.height * scale);
+    return {
+      w: Math.max(1, Math.min(MAX_SIDE, w)),
+      h: Math.max(1, Math.min(MAX_SIDE, h)),
+      capped: w > MAX_SIDE || h > MAX_SIDE,
+    };
+  }
+
+  /**
+   * The view moved off the bitmap but still overlaps it (a pan). The part
+   * still covered is copied to a new bitmap at its new place, and only the
+   * strips the view newly shows are drawn. Falls back to a full render when
+   * little is kept, the view jumped, or a side was capped.
+   */
+  #shift(blocks: Block[], look: InkLook, view: ContentBounds, assets: Assets, ink: InkColor) {
+    const old = this.#region;
+    const next = this.#regionFor(look, view);
+    const overlap = old && next ? intersect(old, next) : null;
+    const scale = look.zoom * look.dpr;
+    if (
+      !old ||
+      !next ||
+      !overlap ||
+      overlap.width * overlap.height < MIN_KEPT * next.width * next.height ||
+      this.#sizeFor(old, scale).capped ||
+      this.#sizeFor(next, scale).capped
+    ) {
+      this.#render(blocks, look, view, assets, ink);
+      return;
+    }
+
+    // The old bitmap's device pixels as they land in the new one, and the part of the new one they cover.
+    const { w, h } = this.#sizeFor(next, scale);
+    const oldCanvas = this.canvas;
+    const dx = Math.round((old.min.x - next.min.x) * scale);
+    const dy = Math.round((old.min.y - next.min.y) * scale);
+    const x0 = Math.max(0, dx);
+    const y0 = Math.max(0, dy);
+    const x1 = Math.min(w, dx + oldCanvas.width);
+    const y1 = Math.min(h, dy + oldCanvas.height);
+    if (x1 <= x0 || y1 <= y0) {
+      this.#render(blocks, look, view, assets, ink);
+      return;
+    }
+
+    this.#look = look;
+    this.#blocks = blocks;
+    this.#region = next;
+    if (!hasInk(blocks, next, look.skip)) {
       this.#free();
       return;
     }
-    this.#empty = false;
 
-    const w = Math.max(1, Math.min(16384, Math.round(region.width * scale)));
-    const h = Math.max(1, Math.min(16384, Math.round(region.height * scale)));
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-    } else {
-      this.#ctx.resetTransform();
-      this.#ctx.clearRect(0, 0, w, h);
+    // A new canvas rather than the old one moved: the sizes differ near the
+    // page edges, and changing a canvas's size clears it.
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    // Only the old bitmap's overlap with the new one lands inside it.
+    ctx.drawImage(oldCanvas, dx, dy);
+    this.#canvasEl = canvas;
+    this.#context = ctx;
+    oldCanvas.width = 1;
+    oldCanvas.height = 1;
+
+    // Each pixel is drawn at most once: a second pass would darken a highlighter.
+    // The area is padded by two device pixels, which only widens the culling.
+    const pad = 2 / scale;
+    for (const [x, y, sw, sh] of exposedStrips(w, h, x0, y0, x1, y1)) {
+      ctx.save();
+      ctx.resetTransform();
+      ctx.beginPath();
+      ctx.rect(x, y, sw, sh);
+      ctx.clip();
+      const area = boundsFromRect(
+        next.min.x + x / scale - pad,
+        next.min.y + y / scale - pad,
+        sw / scale + 2 * pad,
+        sh / scale + 2 * pad,
+      );
+      this.#drawOver(blocks, assets, ink, area);
+      ctx.restore();
     }
-    this.#drawOver(blocks, assets, ink);
   }
 
   /**
@@ -254,6 +361,19 @@ export class InkCache {
     }
     target.restore();
   }
+}
+
+/**
+ * The device-pixel rects of a w x h bitmap outside the kept part (x0, y0)-(x1, y1).
+ * At most four, and they tile the rest without overlap.
+ */
+function exposedStrips(w: number, h: number, x0: number, y0: number, x1: number, y1: number) {
+  const strips: [number, number, number, number][] = [];
+  if (y0 > 0) strips.push([0, 0, w, y0]);
+  if (y1 < h) strips.push([0, y1, w, h - y1]);
+  if (x0 > 0) strips.push([0, y0, x0, y1 - y0]);
+  if (x1 < w) strips.push([x1, y0, w - x1, y1 - y0]);
+  return strips;
 }
 
 /** Whether a block not in `skip` shows in `region`: the test `drawBlocks` culls by. */
