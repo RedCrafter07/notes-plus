@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Point, Stroke } from "#lib/tauri/bindings.ts";
-import { centerLine, inputToPath, simplifyLine, smoothedToPath, strokeToPath } from "./svg";
+import {
+  centerLine,
+  inputToPath,
+  inputToPath2D,
+  simplifyLine,
+  smoothedToPath,
+  smoothedToPath2D,
+  strokeToPath,
+  strokeToPath2D,
+} from "./svg";
 import { svgPathToPdf } from "./export/vectorPdf";
 import { formatSize } from "#lib/util/format.ts";
 
@@ -148,6 +157,104 @@ describe("stroke outline edge cases", () => {
       expect(pdf).not.toBe("");
       expect(pdf).not.toContain("NaN");
     }
+  });
+});
+
+/** Stands in for `Path2D` (not in Node) and records the calls it gets. */
+class RecordingPath2D {
+  commands: [string, ...number[]][] = [];
+  moveTo(x: number, y: number) {
+    this.commands.push(["M", x, y]);
+  }
+  lineTo(x: number, y: number) {
+    this.commands.push(["L", x, y]);
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
+    this.commands.push(["Q", cx, cy, x, y]);
+  }
+  closePath() {
+    this.commands.push(["Z"]);
+  }
+}
+
+/** The commands of SVG path text, with the numbers of a repeated letter split out. */
+function parseCommands(d: string): [string, ...number[]][] {
+  const tokens = d.match(/[A-Za-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi) ?? [];
+  const out: [string, ...number[]][] = [];
+  let cmd = "";
+  let i = 0;
+  while (i < tokens.length) {
+    if (/^[A-Za-z]$/.test(tokens[i])) {
+      cmd = tokens[i++];
+      if (cmd === "Z") out.push(["Z"]);
+      continue;
+    }
+    // Numbers after a letter repeat that command's arguments.
+    const size = cmd === "Q" ? 4 : 2;
+    out.push([cmd, ...tokens.slice(i, i + size).map(Number)] as [string, ...number[]]);
+    i += size;
+  }
+  return out;
+}
+
+describe("canvas outlines match the SVG text", () => {
+  beforeEach(() => vi.stubGlobal("Path2D", RecordingPath2D));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const commandsOf = (path: Path2D) => (path as unknown as RecordingPath2D).commands;
+
+  // A dot, a two-point line, a curvy pressure stroke, a sharp corner, a
+  // rectangle with long edges (the hybrid path), and empty input.
+  const dot: Point[] = [{ x: 10.123, y: 20.456, pressure: 0.5 }];
+  const pair: Point[] = [
+    { x: 0, y: 0, pressure: 0.5 },
+    { x: 50.5, y: 25.25, pressure: 0.5 },
+  ];
+  const curvy = raw.map((p, i) => ({ ...p, pressure: 0.2 + 0.6 * Math.sin(i / 8) ** 2 }));
+  const corner: Point[] = [
+    { x: 0, y: 0, pressure: 0.5 },
+    { x: 10, y: 40, pressure: 0.5 },
+    { x: 12, y: 0, pressure: 0.5 },
+  ];
+  const rectangle: Point[] = [
+    { x: 0, y: 0, pressure: 0.5 },
+    { x: 60, y: 0, pressure: 0.5 },
+    { x: 60, y: 40, pressure: 0.5 },
+    { x: 0, y: 40, pressure: 0.5 },
+    { x: 0, y: 0, pressure: 0.5 },
+  ];
+  const fixtures: [string, Point[]][] = [
+    ["a dot", dot],
+    ["two points", pair],
+    ["a curvy pressure stroke", curvy],
+    ["a sharp corner", corner],
+    ["a rectangle with long edges", rectangle],
+    ["empty input", []],
+  ];
+
+  it.each(fixtures)("inputToPath2D draws the commands of the text for %s", (_, points) => {
+    const d = inputToPath(points, 4, false, 0.65);
+    expect(commandsOf(inputToPath2D(points, 4, 0.65))).toEqual(parseCommands(d));
+  });
+
+  it.each(fixtures)("smoothedToPath2D draws the commands of the text for %s", (_, points) => {
+    const d = smoothedToPath(points, 4, 0.65);
+    expect(commandsOf(smoothedToPath2D(points, 4, 0.65))).toEqual(parseCommands(d));
+  });
+
+  it("strokeToPath2D draws what strokeToPath draws, for both kinds of stroke", () => {
+    const line = centerLine(curvy, 4);
+    for (const s of [
+      { ...stroke(curvy, false), thinning: 0.65 },
+      { ...stroke(line, true), thinning: 0.65 },
+    ]) {
+      expect(commandsOf(strokeToPath2D(s))).toEqual(parseCommands(strokeToPath(s)));
+    }
+  });
+
+  it("writes an empty input as no commands and an empty string", () => {
+    expect(inputToPath([], 4, false)).toBe("");
+    expect(commandsOf(inputToPath2D([], 4))).toEqual([]);
   });
 });
 

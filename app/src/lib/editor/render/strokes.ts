@@ -1,6 +1,6 @@
 import type { StrokeBlock } from "../blocks";
 import { fillPathData } from "../fills";
-import { strokeToPath } from "../svg";
+import { strokeToPath2D } from "../svg";
 
 /*
  * Outlining a stroke (`svg.ts`) is the expensive part of drawing,
@@ -23,10 +23,10 @@ export function fillPath(s: StrokeBlock, cache = true): Path2D {
 }
 
 export function strokePath(s: StrokeBlock, cache = true): Path2D {
-  if (!cache) return new Path2D(strokeToPath(s));
+  if (!cache) return strokeToPath2D(s);
   let p = paths.get(s.id);
   if (!p) {
-    p = new Path2D(strokeToPath(s));
+    p = strokeToPath2D(s);
     paths.set(s.id, p);
   }
   return p;

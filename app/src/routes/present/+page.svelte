@@ -16,7 +16,7 @@
   import { clearTextBounds, usedAssets } from "#lib/editor/blocks.ts";
   import { clearTextLayouts } from "#lib/editor/text.ts";
   import { pageArea } from "#lib/editor/render/page.ts";
-  import { inputToPath, smoothedToPath } from "#lib/editor/svg.ts";
+  import { inputToPath2D, smoothedToPath2D } from "#lib/editor/svg.ts";
   import { applyPatch } from "#lib/present/delta.ts";
   import {
     PRESENT_EVENT,
@@ -165,7 +165,7 @@
   function laserPath(s: LaserStroke, width: number): Path2D {
     const cached = laserPaths.get(s.id);
     if (cached && cached.len === s.points.length && cached.width === width) return cached.path;
-    const path = new Path2D(inputToPath(s.points, width, false));
+    const path = inputToPath2D(s.points, width);
     laserPaths.set(s.id, { len: s.points.length, width, path });
     return path;
   }
@@ -186,11 +186,9 @@
       for (const points of ink.strokes)
         if (points.length)
           ctx.fill(
-            new Path2D(
-              ink.shape
-                ? smoothedToPath(points, ink.thickness)
-                : inputToPath(points, ink.thickness, true, ink.thinning),
-            ),
+            ink.shape
+              ? smoothedToPath2D(points, ink.thickness)
+              : inputToPath2D(points, ink.thickness, ink.thinning),
           );
       ctx.globalAlpha = 1;
     }

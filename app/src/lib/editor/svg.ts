@@ -1,33 +1,129 @@
 import type { Point, Stroke } from "#lib/tauri/bindings.ts";
 import { arcLengths, dedupePoints, denoise } from "./denoise";
 
+/**
+ * Rounds to 0.01, the precision of the SVG path text. `+ 0` turns -0 into 0,
+ * which is what the text reads back.
+ */
+function round2(v: number): number {
+  return Math.round(v * 100) / 100 + 0;
+}
+
 function fmt(v: number): string {
-  return (Math.round(v * 100) / 100).toString();
+  return round2(v).toString();
 }
 
 /**
- * Converts a closed outline polygon to an SVG path using only `M`, `L`, `Q`, `Z`
- * so Canvas `Path2D`, SVG export, and `svgPathToPdf` all consume it directly.
+ * Receives an outline as path commands. One tracer feeds both SVG text (export,
+ * `svgPathToPdf`) and a `Path2D` (canvas), so the two cannot drift apart.
+ */
+export interface PathSink {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  closePath(): void;
+}
+
+class SvgTextSink implements PathSink {
+  private tokens: string[] = [];
+  private last = "";
+
+  moveTo(x: number, y: number) {
+    this.tokens.push("M", fmt(x), fmt(y));
+    this.last = "M";
+  }
+
+  lineTo(x: number, y: number) {
+    this.tokens.push("L", fmt(x), fmt(y));
+    this.last = "L";
+  }
+
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
+    // SVG repeats a command's arguments, so a run of curves needs one `Q`.
+    if (this.last !== "Q") this.tokens.push("Q");
+    this.tokens.push(fmt(cx), fmt(cy), fmt(x), fmt(y));
+    this.last = "Q";
+  }
+
+  closePath() {
+    this.tokens.push("Z");
+    this.last = "Z";
+  }
+
+  toString(): string {
+    return this.tokens.join(" ");
+  }
+}
+
+/**
+ * Feeds a `Path2D` directly. Each number is rounded as the SVG text is, so the
+ * canvas draws the outline that the text would have given it.
+ */
+class Path2DSink implements PathSink {
+  private path: Path2D;
+
+  constructor(path: Path2D) {
+    this.path = path;
+  }
+
+  moveTo(x: number, y: number) {
+    this.path.moveTo(round2(x), round2(y));
+  }
+
+  lineTo(x: number, y: number) {
+    this.path.lineTo(round2(x), round2(y));
+  }
+
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
+    this.path.quadraticCurveTo(round2(cx), round2(cy), round2(x), round2(y));
+  }
+
+  closePath() {
+    this.path.closePath();
+  }
+}
+
+function asText(trace: (sink: PathSink) => void): string {
+  const sink = new SvgTextSink();
+  trace(sink);
+  return sink.toString();
+}
+
+function asPath2D(trace: (sink: PathSink) => void): Path2D {
+  const path = new Path2D();
+  trace(new Path2DSink(path));
+  return path;
+}
+
+/**
+ * Traces a closed outline polygon using only `M`, `L`, `Q`, `Z`, so Canvas
+ * `Path2D`, SVG export, and `svgPathToPdf` all consume it directly.
  * Long straight segments (e.g. geometric shapes) stay straight (`L`), while
  * curved segments are smoothed with midpoint quadratics (`Q`).
  */
-export function getSvgPathFromStroke(stroke: [number, number][], straightThreshold = Infinity): string {
+function traceOutline(stroke: [number, number][], straightThreshold: number, sink: PathSink): void {
   const n = stroke.length;
-  if (!n) return "";
+  if (!n) return;
   if (n < 3) {
-    return `M ${stroke.map(([x, y]) => `${fmt(x)} ${fmt(y)}`).join(" L ")} Z`;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = stroke[i];
+      if (i === 0) sink.moveTo(x, y);
+      else sink.lineTo(x, y);
+    }
+    sink.closePath();
+    return;
   }
 
   // Fast path: all segments curved (classic midpoint-quadratic closed loop).
   if (!Number.isFinite(straightThreshold)) {
-    const parts: string[] = [`M ${fmt(stroke[0][0])} ${fmt(stroke[0][1])} Q`];
+    sink.moveTo(stroke[0][0], stroke[0][1]);
     for (let i = 0; i < n; i++) {
       const [x0, y0] = stroke[i];
       const [x1, y1] = stroke[(i + 1) % n];
-      parts.push(`${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) * 0.5)} ${fmt((y0 + y1) * 0.5)}`);
+      sink.quadraticCurveTo(x0, y0, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
     }
-    parts.push("Z");
-    return parts.join(" ");
+    sink.closePath();
+    return;
   }
 
   // Hybrid path: keep long straight edges exact while rounding curved runs.
@@ -44,12 +140,15 @@ export function getSvgPathFromStroke(stroke: [number, number][], straightThresho
       anyLong = true;
     }
   }
-  if (!anyLong) return getSvgPathFromStroke(stroke);
+  if (!anyLong) {
+    traceOutline(stroke, Infinity, sink);
+    return;
+  }
 
   // Start at the midpoint of edge (n-1 -> 0), or at stroke[0] if edge n-1 is long.
   const startX = isLong[n - 1] ? stroke[0][0] : (stroke[n - 1][0] + stroke[0][0]) * 0.5;
   const startY = isLong[n - 1] ? stroke[0][1] : (stroke[n - 1][1] + stroke[0][1]) * 0.5;
-  const parts: string[] = [`M ${fmt(startX)} ${fmt(startY)}`];
+  sink.moveTo(startX, startY);
 
   for (let i = 0; i < n; i++) {
     const prevLong = isLong[(i - 1 + n) % n];
@@ -57,16 +156,20 @@ export function getSvgPathFromStroke(stroke: [number, number][], straightThresho
     const [x0, y0] = stroke[i];
     const [x1, y1] = stroke[(i + 1) % n];
     if (currLong) {
-      if (!prevLong) parts.push(`L ${fmt(x0)} ${fmt(y0)}`);
-      parts.push(`L ${fmt(x1)} ${fmt(y1)}`);
+      if (!prevLong) sink.lineTo(x0, y0);
+      sink.lineTo(x1, y1);
     } else if (prevLong) {
-      parts.push(`L ${fmt((x0 + x1) * 0.5)} ${fmt((y0 + y1) * 0.5)}`);
+      sink.lineTo((x0 + x1) * 0.5, (y0 + y1) * 0.5);
     } else {
-      parts.push(`Q ${fmt(x0)} ${fmt(y0)} ${fmt((x0 + x1) * 0.5)} ${fmt((y0 + y1) * 0.5)}`);
+      sink.quadraticCurveTo(x0, y0, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
     }
   }
-  parts.push("Z");
-  return parts.join(" ");
+  sink.closePath();
+}
+
+/** SVG path text of a closed outline polygon (see `traceOutline`). */
+export function getSvgPathFromStroke(stroke: [number, number][], straightThreshold = Infinity): string {
+  return asText((sink) => traceOutline(stroke, straightThreshold, sink));
 }
 
 /** Centripetal knot spacing: no cusps or loops however unevenly the input is sampled. */
@@ -200,10 +303,10 @@ function capPoints(
  * joins at sharp bends, clamped inner miters (no bowties or corner thinning),
  * and semicircular end caps.
  */
-function buildOutlinePath(rawPts: Point[], size: number, thinning: number): string {
+function buildOutline(rawPts: Point[], size: number, thinning: number, sink: PathSink): void {
   const pts = dedupePoints(rawPts);
   const n = pts.length;
-  if (n === 0) return "";
+  if (n === 0) return;
   if (n === 1) {
     const r = strokeRadius(size, thinning, pts[0].pressure);
     const { x, y } = pts[0];
@@ -213,7 +316,8 @@ function buildOutlinePath(rawPts: Point[], size: number, thinning: number): stri
       const a = (k * 2 * Math.PI) / steps;
       circle.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
     }
-    return getSvgPathFromStroke(circle);
+    traceOutline(circle, Infinity, sink);
+    return;
   }
 
   const ux = new Array<number>(n - 1);
@@ -315,7 +419,7 @@ function buildOutlinePath(rawPts: Point[], size: number, thinning: number): stri
   );
 
   const outline: [number, number][] = [...left, ...endCap, ...right.reverse(), ...startCap];
-  return getSvgPathFromStroke(outline, Math.max(size * 2, 4));
+  traceOutline(outline, Math.max(size * 2, 4), sink);
 }
 
 /**
@@ -377,6 +481,10 @@ export function simplifyLine(
   return points.filter((_, i) => keep[i]);
 }
 
+function traceInput(inputPoints: Point[], t: number, thinning: number, sink: PathSink): void {
+  buildOutline(centerLine(inputPoints, t), t, thinning, sink);
+}
+
 /**
  * Outline of raw input (a stroke as drawn, or the one being drawn), after
  * corner-aware denoising and resampling.
@@ -387,7 +495,12 @@ export function inputToPath(
   _drawing: boolean,
   thinning = 0,
 ): string {
-  return buildOutlinePath(centerLine(inputPoints, t), t, thinning);
+  return asText((sink) => traceInput(inputPoints, t, thinning, sink));
+}
+
+/** `inputToPath` as a `Path2D`, built without going through SVG text. */
+export function inputToPath2D(inputPoints: Point[], t: number, thinning = 0): Path2D {
+  return asPath2D((sink) => traceInput(inputPoints, t, thinning, sink));
 }
 
 /**
@@ -396,12 +509,26 @@ export function inputToPath(
  * round a shape's corners.
  */
 export function smoothedToPath(points: Point[], t: number, thinning = 0): string {
-  return buildOutlinePath(points, t, thinning);
+  return asText((sink) => buildOutline(points, t, thinning, sink));
+}
+
+/** `smoothedToPath` as a `Path2D`, built without going through SVG text. */
+export function smoothedToPath2D(points: Point[], t: number, thinning = 0): Path2D {
+  return asPath2D((sink) => buildOutline(points, t, thinning, sink));
+}
+
+function traceStroke(s: Stroke, sink: PathSink): void {
+  const thinning = s.thinning ?? 0;
+  if (!s.smoothed) traceInput(s.points, s.thickness, thinning, sink);
+  else buildOutline(s.points, s.thickness, thinning, sink);
 }
 
 /** SVG path of a committed stroke. */
 export function strokeToPath(s: Stroke): string {
-  const thinning = s.thinning ?? 0;
-  if (!s.smoothed) return inputToPath(s.points, s.thickness, false, thinning);
-  return smoothedToPath(s.points, s.thickness, thinning);
+  return asText((sink) => traceStroke(s, sink));
+}
+
+/** `strokeToPath` as a `Path2D`, built without going through SVG text. */
+export function strokeToPath2D(s: Stroke): Path2D {
+  return asPath2D((sink) => traceStroke(s, sink));
 }
