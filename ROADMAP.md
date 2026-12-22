@@ -4,7 +4,7 @@ Where the app goes from "works in class" to a notes app you would pick over
 OneNote, Notability, or GoodNotes. `docs/agents/` keeps the record of what is
 built and why; this file is the plan.
 
-**Current release:** `v0.1.0-alpha.12` · **Next:** `v0.1.0-alpha.13` · **Target:** `v0.1.0` (stable file format + rock-solid lecture workflow on Windows and Linux)
+**Current release:** `v0.1.0-alpha.15` · **Next:** `v0.1.0-alpha.16` · **Target:** `v0.1.0` (stable file format + rock-solid lecture workflow on Windows and Linux)
 
 ### Legend
 
@@ -31,6 +31,7 @@ Within each section, items are in suggested order.
 | **Phase 4 — Finding Things** | 🚧 | Ctrl+K, search, tags, links between notes with backlinks done; handwriting OCR remains |
 | **Phase 5 — Classroom Superpowers** | 🚧 | Multi-window, presenter extras, zoom writing box, rich text, study mode & formulas done; audio, split view, handwriting-to-maths remain |
 | **Phase 6 — Your Notes Everywhere** | 🚧 | Version history, vector PDF, GoodNotes import, live collaboration & web build done; safe sync & more importers/exporters remain |
+| **Everyday Comfort** | 📋 | Jump back, undo after deleting pages, colour picking, export again |
 | **Plugin System** | 🚧 | Runtime, consent, `.rnpp` packages, `note` API, file handlers, host-drawn buttons & plugin management done; export hook & custom UI remain *(postponed past alpha.13)* |
 | **Phase 7 — Under the Hood** | 🚧 | Per-page saves & compact ink done; lazy pages, stroke-level patches, raw state, off-main-thread rendering (as needed) |
 | **Android Tablets & Phones** | 📋 | Tablets after desktop parity; phones maybe last |
@@ -67,8 +68,9 @@ hand. *(Plugin loading over `rnplugin://` was verified on Fedora in `alpha.8`.)*
 
 - ✅ **CI for both** — GitHub Actions (`ci.yml`, `release.yml`) checks, tests, and builds installers on Windows (NSIS/MSI) and Linux (AppImage, `.deb`, `.rpm`); a web job builds the wasm packages and runs the web build and server tests.
 - ✅ **Desktop integration** `[Linux]` — `.rnpf` MIME type (`application/x-rednotes-plus`), `.rnpp` plugin packages (`application/x-rednotes-plus-plugin`, unreleased), `.desktop` metadata, `file://` URI decoding in `handle_args.rs`, and single-instance handoff.
-- 📋 **Pen input on WebKitGTK** `[Linux]` `(M)` — Verify pressure, eraser end, barrel buttons, and `getCoalescedEvents` with a real tablet on X11 and Wayland. Document any WebKitGTK limitations in-app instead of failing silently.
-- 📋 **Rendering performance on WebKitGTK** `[Linux]` `(M)` — Profile a dense page (the "Lag" note) on Linux with and without GPU acceleration; decides how early Phase 7 off-main-thread / WebGPU work is needed.
+- 🚧 **Pen input on WebKitGTK** `[Linux]` `(M)` — GTK motion compression is off, so a busy app no longer drops pen points *(unreleased)*. *Remaining:* Verify pressure, eraser end, barrel buttons, and `getCoalescedEvents` with a real tablet on X11 and Wayland. Document any WebKitGTK limitations in-app instead of failing silently.
+- 🚧 **Rendering performance on WebKitGTK** `[Linux]` `(M)` — Fractional display scaling (125% is drawn at 200%) was the main cause of lag on a KDE Wayland laptop; the README says to use 100% or 200%. *Remaining:* Make 125% usable. Profile a dense page (the "Lag" note) on Linux with and without GPU acceleration; decides how early Phase 7 off-main-thread / WebGPU work is needed.
+- 📋 **Lighter effects** `(S)` — A setting that turns off blur behind menus and bars, for slow or fractionally scaled screens. Measure first that it helps.
 - 📋 **Window behaviour** `[Linux]` `(S)` — Verify custom title bar dragging and resizing under GNOME, KDE, and tiling compositors; pen window drag on Wayland (use compositor `start_dragging`, not cursor polling).
 - 📋 **Flatpak** `[Linux]` `(M)` — Single package for all distros; notebooks folder accessed via the file chooser portal or a granted folder.
 
@@ -137,6 +139,17 @@ Features the big apps charge for.
   - 📋 *Export to `.goodnotes`* `(L)` — Delayed.
 - 📋 **Folder sync that is safe** `(L)` — For OneDrive, Nextcloud, Synology Drive, etc. Watch the notebooks folder (`notify` on Windows/Linux), reload open notes changed on disk, and never silently overwrite: write a conflict copy or merge stroke-by-stroke (enabled by Phase 7 stroke-level patches).
 - 📋 **Mobile builds** — See [Android Tablets](#android-tablets-after-desktop-parity) above. iOS/iPadOS is not planned.
+
+### Everyday Comfort 📋
+
+Small things that save a step in class. None of them may interrupt writing: no
+dialogs or tips the user did not ask for, and nothing new over the page while
+the pen is down.
+
+- 📋 **Jump back** `(S)` — After following a link or jumping from search, Quick Open or the page overview, a small button (and `Alt+Left`) returns to the page and position you were at.
+- 📋 **Undo where you deleted** `(S)` — Deleting pages or a section shows a toast with an "Undo" button, for pen and touch users without `Ctrl+Z` at hand.
+- 📋 **Pick a colour from the page** `(S)` — An eyedropper in the colour popup that takes the colour of ink, an image or a PDF, to match a diagram or a handout.
+- 📋 **Export again** `(S)` — Repeat the last export of this notebook (same pages, format and file) in one step, for handing in a newer version.
 
 ---
 
