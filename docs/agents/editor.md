@@ -165,6 +165,8 @@ pointer handlers in `canvasController` use that instead of `pointerType`. GDK se
 event before the DOM event it causes and both reach the page in order, so the state is
 current when the matching pointer event arrives. `stylus.rs` also turns off GDK motion
 event compression on each webview, so a busy main loop does not drop pen points.
+GTK3 has no fractional scaling: at 125% the webview is drawn at 2x and the compositor
+shrinks it, which lags (see the README).
 A quick one-finger tap with `touch_draw` off reveals the tape under it in any
 tool (`isRevealTap`: it moves at most 12 px and lifts within 300 ms), unless
 the touch moved the ruler or a selection.

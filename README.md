@@ -39,6 +39,12 @@ window stays blank or flickers, start the app with that renderer turned off
 WEBKIT_DISABLE_DMABUF_RENDERER=1 rednotes-plus
 ```
 
+### Linux: laggy drawing with fractional scaling
+
+At a display scale such as 125%, the app's window is drawn at 200% and then
+shrunk, which can make drawing and scrolling lag. If it does, set the display
+scale to 100% or 200% and restart the app.
+
 ## Planned features/TODO
 
 - [ ] Limited canvas
