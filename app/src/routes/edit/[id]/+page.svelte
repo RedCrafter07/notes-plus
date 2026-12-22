@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { inputToPath, smoothedToPath } from "#lib/editor/svg.ts";
   import ToolCursor from "#lib/editor/ToolCursor.svelte";
   import { contentManager } from "#lib/state/contentManager.svelte.ts";
   import { lassoManager } from "#lib/editor/state/lassoManager.svelte.ts";
@@ -56,20 +55,6 @@
   const clip = $derived(canvasManager.sheet);
   /** The zoom writing box strip is drawn (a view-only guest never gets it). */
   const stripOpen = $derived(zoomBoxManager.open && !collabManager.isViewOnlyTab(tabManager.tab));
-
-  // The stroke being drawn; a shape (an arrow, axes) may be several.
-  const preview = $derived(
-    canvasManager.shapes
-      ? canvasManager.liveStrokes().map((s) => smoothedToPath(s, canvasManager.thickness))
-      : [
-          inputToPath(
-            canvasManager.points,
-            canvasManager.thickness,
-            canvasManager.drawing,
-            canvasManager.thinning,
-          ),
-        ],
-  );
 
   // Without an open tab there is nothing to edit (e.g. after a reload).
   $effect(() => {
@@ -227,7 +212,7 @@
       fill-opacity={canvasManager.opacity}
       clip-path={clip ? "url(#page-clip)" : undefined}
     >
-      {#each preview as d, i (i)}
+      {#each canvasManager.livePaths as d, i (i)}
         <path {d} />
       {/each}
     </g>

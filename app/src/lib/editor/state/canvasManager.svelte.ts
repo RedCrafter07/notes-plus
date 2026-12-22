@@ -35,7 +35,7 @@ import {
   type Tool,
 } from "../tools/registry";
 import { erase, untouched } from "../tools/erase";
-import { centerLine, simplifyLine } from "../svg";
+import { centerLine, inputToPath, simplifyLine, smoothedToPath } from "../svg";
 import { adaptInk, displayPaper, isDarkPaper, type PaperColors } from "../inkColor";
 import { nextTwoTools } from "../penButtons";
 import { dragTransform, recognizeShape, shapePoints, snapLineEnd, type Shape } from "../shapes";
@@ -132,7 +132,17 @@ class CanvasManager {
   eraserMode = $state<"partial" | "stroke">("partial");
 
   drawing = $state(false);
-  points = $state<Point[]>([]);
+  /*
+   * The stroke being drawn is plain, not deep $state: a deep proxy made every
+   * pointer move re-outline the whole stroke through proxies. It only grows
+   * (and is replaced on reset), so `#pointsVersion` says when to re-read it,
+   * at most once a frame (`#scheduleVersion`).
+   */
+  #points: Point[] = [];
+  #pointsVersion = $state(0);
+  #pointsFrame = 0;
+  /** Lowest y of the stroke being drawn, kept as points arrive (for `sheet`). */
+  #liveBottom = 0;
   /**
    * What is being drawn when it is not free ink: the shape the stroke
    * snapped to when the pen rested (`shape_snap` setting), a line along the
@@ -141,6 +151,19 @@ class CanvasManager {
    * shape is resized and turned by it (`dragTransform`).
    */
   shapes = $state<Shape[]>();
+  /** The stroke being drawn, read through `points` (the version tracks it). */
+  get points(): Point[] {
+    void this.#pointsVersion;
+    return this.#points;
+  }
+  /**
+   * SVG outlines of what is being drawn: one per shape, or the free stroke.
+   * Both zoom strips draw this, so it is made here once, not in each view.
+   */
+  livePaths: string[] = $derived.by(() => {
+    if (this.shapes) return this.liveStrokes().map((s) => smoothedToPath(s, this.thickness));
+    return [inputToPath(this.points, this.thickness, this.drawing, this.thinning)];
+  });
   /** The figure the shape tool draws. */
   figure = $state<Figure>("rectangle");
   /** What the tape tool draws: a strip along the drag, or a box. */
@@ -295,7 +318,9 @@ class CanvasManager {
     if (!isEndless(page)) return sheetBounds(page);
     let liveBottom = 0;
     if (this.drawing) {
-      for (const p of this.points) if (p.y > liveBottom) liveBottom = p.y;
+      // Read the version so the sheet follows the stroke as it grows.
+      void this.#pointsVersion;
+      liveBottom = this.#liveBottom;
       if (this.shapes) {
         for (const s of this.shapes) {
           for (const p of shapePoints(s)) if (p.y > liveBottom) liveBottom = p.y;
@@ -957,7 +982,7 @@ class CanvasManager {
     // line keeps no points, only `shapes`, so both say whether this is the
     // stroke's first point; testing `points` alone found the edge again on
     // every move and shrank the line to a dot.
-    if (!this.points.length && !this.shapes) {
+    if (!this.#points.length && !this.shapes) {
       const line = rulerManager.edgeAt(p, this.thickness);
       const t = line && along(line, p);
       this.#edge = line && { line, min: t!, max: t! };
@@ -984,9 +1009,32 @@ class CanvasManager {
       this.shapes = [dragTransform(base, a, p)];
       return;
     }
-    const last = this.points[this.points.length - 1];
-    if (!last || last.x !== p.x || last.y !== p.y) this.points.push(p);
+    const last = this.#points[this.#points.length - 1];
+    if (!last || last.x !== p.x || last.y !== p.y) this.#pushPoint(p);
     this.#watchHold(p);
+  }
+
+  #pushPoint(p: Point) {
+    this.#points.push(p);
+    if (p.y > this.#liveBottom) this.#liveBottom = p.y;
+    this.#scheduleVersion();
+  }
+
+  /*
+   * Moves `#pointsVersion` once per frame, so a 240 Hz pen re-outlines once
+   * a frame. The frame runs before the page is painted, so nothing is late.
+   */
+  #scheduleVersion() {
+    if (this.#pointsFrame) return;
+    // No animation frames outside the browser (node tests): bump at once.
+    if (typeof requestAnimationFrame === "undefined") {
+      this.#pointsVersion++;
+      return;
+    }
+    this.#pointsFrame = requestAnimationFrame(() => {
+      this.#pointsFrame = 0;
+      this.#pointsVersion++;
+    });
   }
 
   /** Restarts the hold timer whenever the pen moves more than a few pixels. */
@@ -1001,7 +1049,7 @@ class CanvasManager {
 
   #snapToShape() {
     if (!this.drawing || this.shapes) return;
-    const pts = $state.snapshot(this.points);
+    const pts = this.#points;
     if (pts.length === 0) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const q of pts) {
@@ -1031,7 +1079,7 @@ class CanvasManager {
 
   /** The strokes being drawn, as points: the free stroke, or each shape's outline. */
   liveStrokes(): Point[][] {
-    return this.shapes ? this.shapes.map((s) => shapePoints(s)) : [$state.snapshot(this.points)];
+    return this.shapes ? this.shapes.map((s) => shapePoints(s)) : [this.points];
   }
 
   /** The shape tool goes down: the figure's box starts here. */
@@ -1177,7 +1225,14 @@ class CanvasManager {
   }
 
   #resetStroke() {
-    this.points = [];
+    // Cleared in this frame, not the next: the live path must go when the
+    // finished stroke is painted.
+    if (this.#pointsFrame) cancelAnimationFrame(this.#pointsFrame);
+    this.#pointsFrame = 0;
+    // Replaced, not emptied: finishStroke keeps the old array for its block.
+    this.#points = [];
+    this.#liveBottom = 0;
+    this.#pointsVersion++;
     this.shapes = undefined;
     this.#snap = undefined;
     this.#figureFrom = undefined;
@@ -1187,7 +1242,7 @@ class CanvasManager {
   }
 
   finishStroke() {
-    const points = $state.snapshot(this.points);
+    const points = this.#points;
     const shapes = $state.snapshot(this.shapes);
     this.#resetStroke();
     // Each shape is its own clean outline, drawn as it is, at an even width.

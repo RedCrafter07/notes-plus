@@ -46,7 +46,9 @@ ruling does not. Painting is reactive: `canvasManager.watch()`
 runs in one `$effect`, and any change schedules a single repaint through
 `render/scheduler.ts` (one rAF loop, dirty flag). Blocks outside the viewport
 are culled using cached bounds (`blocks.ts`). The in-progress stroke is an SVG
-`<path>` overlay, committed on pointer-up. The lasso selection is drawn on its
+`<path>` overlay, committed on pointer-up. Its points are a plain array behind
+a version that moves once a frame, and `canvasManager.livePaths` outlines it once
+for every view, however fast the pen reports. The lasso selection is drawn on its
 own canvas above the layers (same `drawBlocks`), which a drag only moves with
 a CSS transform; the frame and the lasso loop stay SVG. Gestures that change
 many blocks (eraser, lasso drop) work outside the note's deep `$state` and

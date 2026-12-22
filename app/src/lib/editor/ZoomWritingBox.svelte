@@ -20,7 +20,6 @@
   import { drawLayer, drawPaperBase, drawPaperPattern, drawPaperPdf, drawTapes } from "./render/draw";
   import { pageTapes } from "./tape";
   import { tapeView } from "#lib/study/tapeView.svelte.ts";
-  import { inputToPath, smoothedToPath } from "./svg";
   import { canvasManager } from "./state/canvasManager.svelte";
   import { zoomBoxManager } from "./state/zoomBoxManager.svelte";
   import { toolDef, type Tool } from "./tools/registry";
@@ -93,19 +92,6 @@
   /** Where the auto-advance zone starts in the strip, as a percentage of its width. */
   const advanceLeft = $derived(
     Math.max(0, Math.min(100, ((advanceThreshold(box) - viewX) / viewW) * 100)),
-  );
-
-  const preview = $derived(
-    canvasManager.shapes
-      ? canvasManager.liveStrokes().map((s) => smoothedToPath(s, canvasManager.thickness))
-      : [
-          inputToPath(
-            canvasManager.points,
-            canvasManager.thickness,
-            canvasManager.drawing,
-            canvasManager.thinning,
-          ),
-        ],
   );
 
   // Repaint the magnified canvas whenever the page, layers, box or theme change.
@@ -354,7 +340,7 @@
           fill={canvasManager.inkShown(canvasManager.inkColor)}
           fill-opacity={canvasManager.opacity}
         >
-          {#each preview as d, i (i)}
+          {#each canvasManager.livePaths as d, i (i)}
             <path {d} />
           {/each}
         </g>
