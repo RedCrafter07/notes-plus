@@ -57,7 +57,16 @@ export interface RenderOptions {
   smallImages?: boolean;
   /** Tape over the ink (see `TapeMode`). Omitted unless a caller asks; export leaves it out. */
   tapes?: TapeMode;
+  /** Draw small ink rough, as polylines (see `ROUGH_BELOW`). Only thumbnails set it. */
+  roughInk?: boolean;
 }
+
+/**
+ * Ink on a render with fewer output pixels per content unit than this is
+ * drawn rough (`strokeRough`) when the caller allows it. A thumbnail cannot show the difference, and the smooth
+ * outline is what made opening the overview freeze.
+ */
+const ROUGH_BELOW = 0.75;
 
 export interface AreaOptions {
   /** Output size in pixels; the area is stretched to it (keep the ratio). */
@@ -75,6 +84,8 @@ export interface AreaOptions {
   images?: ImageSet;
   /** Tape over the ink; left out by default. */
   tapes?: TapeMode;
+  /** Draw small ink rough (see `RenderOptions.roughInk`). */
+  roughInk?: boolean;
 }
 
 /**
@@ -85,7 +96,17 @@ export async function renderArea(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { width, height, paper = true, background, only, invertBackground = false, images = FULL_IMAGES, tapes = "omit" }: AreaOptions,
+  {
+    width,
+    height,
+    paper = true,
+    background,
+    only,
+    invertBackground = false,
+    images = FULL_IMAGES,
+    tapes = "omit",
+    roughInk = false,
+  }: AreaOptions,
 ): Promise<HTMLCanvasElement | null> {
   await preload(page, assets, images);
 
@@ -130,6 +151,7 @@ export async function renderArea(
 
   const ink = (c: string) => adaptInk(c, bg.ink);
   const darkPaper = isDarkPaper(bg.ink);
+  const roughPx = roughInk && zoom < ROUGH_BELOW ? 1 / zoom : undefined;
   for (const l of page.layers) {
     if (!l.visible) continue;
     if (isPdfLayer(l)) {
@@ -142,7 +164,7 @@ export async function renderArea(
     }
     // Plain copies, not the note's proxies: painting walks every point (see plain.svelte.ts).
     const blocks = plainBlocks(l.blocks);
-    drawLayer(ctx, only ? blocks.filter((b) => only.has(b.id)) : blocks, assets, ink, darkPaper, images);
+    drawLayer(ctx, only ? blocks.filter((b) => only.has(b.id)) : blocks, assets, ink, darkPaper, images, roughPx);
   }
 
   // Tape lies above every layer of the page, so it comes last.
@@ -172,7 +194,7 @@ function drawPage(
   page: Page,
   assets: Assets,
   area: ContentBounds,
-  { scale, maxSize, invertBackground, smallImages = false, tapes }: RenderOptions,
+  { scale, maxSize, invertBackground, smallImages = false, tapes, roughInk }: RenderOptions,
 ): Promise<HTMLCanvasElement | null> {
   const k = maxSize ? maxSize / Math.max(area.width, area.height) : (scale ?? 1);
   return renderArea(page, assets, area, {
@@ -181,6 +203,7 @@ function drawPage(
     invertBackground,
     images: smallImages && maxSize ? sizedImages(maxSize) : undefined,
     tapes,
+    roughInk,
   });
 }
 

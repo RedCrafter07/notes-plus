@@ -11,9 +11,14 @@
 
 export type Idle = (run: () => void) => void;
 
-/** Runs `run` when the browser is idle, or soon after where that is missing. */
+/**
+ * Runs `run` when the browser is idle. Without `requestIdleCallback` (WebKitGTK)
+ * it waits for a frame first, so the browser paints between two jobs instead
+ * of running them back to back.
+ */
 export const whenIdle: Idle = (run) => {
   if (typeof requestIdleCallback === "function") requestIdleCallback(() => run(), { timeout: 200 });
+  else if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(run, 0));
   else setTimeout(run, 0);
 };
 

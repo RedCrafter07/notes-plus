@@ -245,7 +245,7 @@ function resampleCenterline(points: Point[], step: number): Point[] {
  * at nominal pressure 0.5 (mouse or neutral pen), radius is `size * 0.5`
  * regardless of `thinning`.
  */
-function strokeRadius(size: number, thinning: number, pressure: number): number {
+export function strokeRadius(size: number, thinning: number, pressure: number): number {
   const p = Math.max(0, Math.min(1, pressure));
   return Math.max(0.05, size * (0.5 - thinning * (0.5 - p)));
 }

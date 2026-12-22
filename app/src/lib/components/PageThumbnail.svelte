@@ -89,6 +89,7 @@
           maxSize,
           smallImages: true,
           tapes: "cover",
+          roughInk: true,
         });
         const next = rendered ? await encodeCanvas(rendered.canvas) : undefined;
         // Cached even if this thumbnail has left the view: the work is done.

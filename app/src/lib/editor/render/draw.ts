@@ -6,7 +6,7 @@ import { layoutRichText, TEXT_BASELINE, textFont, type RichSegment } from "../te
 import { FULL_IMAGES, imagesFor, type ImageLike, type ImageSet } from "./images";
 import { PAGE_DATE } from "../pageDate";
 import { lineBand, paperGuides, paperLabels, paperTile } from "../paper";
-import { fillPath, strokePath } from "./strokes";
+import { fillPath, strokePath, strokeRough } from "./strokes";
 import { strokeFill } from "../fills";
 import { mathPlacement, type MathShape } from "../math/mathShape";
 import { getMathShape, MATH_ERROR_COLOR, MATH_SOURCE_FONT, MATH_TEXT_FONT, shapePaths } from "./math";
@@ -181,6 +181,8 @@ export function drawBlock(
   darkPaper = false,
   uncached = false,
   images: ImageSet = FULL_IMAGES,
+  /** Set: the ink is drawn rough, as polylines for output pixels of this size (see `strokeRough`). */
+  roughPx?: number,
 ) {
   switch (b.type) {
     case "Stroke": {
@@ -194,8 +196,13 @@ export function drawBlock(
       const highlight = b.opacity < 1;
       if (highlight) ctx.globalCompositeOperation = darkPaper ? "screen" : "multiply";
       ctx.globalAlpha = b.opacity;
-      ctx.fillStyle = ink(b.color);
-      ctx.fill(strokePath(b, !uncached));
+      if (roughPx) {
+        ctx.strokeStyle = ink(b.color);
+        strokeRough(ctx, b, roughPx);
+      } else {
+        ctx.fillStyle = ink(b.color);
+        ctx.fill(strokePath(b, !uncached));
+      }
       ctx.globalAlpha = 1;
       if (highlight) ctx.globalCompositeOperation = "source-over";
       return;
@@ -313,11 +320,12 @@ export function drawBlocks(
   ink?: InkColor,
   darkPaper = false,
   images: ImageSet = FULL_IMAGES,
+  roughPx?: number,
 ) {
   for (const b of blocks) {
     if (b.type === "Tape" || skip?.has(b.id)) continue;
     if (view && !blockVisibleIn(b, view)) continue;
-    drawBlock(ctx, b, assets, ink, darkPaper, false, images);
+    drawBlock(ctx, b, assets, ink, darkPaper, false, images, roughPx);
   }
 }
 
@@ -340,9 +348,10 @@ export function drawLayer(
   ink?: InkColor,
   darkPaper = false,
   images: ImageSet = FULL_IMAGES,
+  roughPx?: number,
 ) {
   if (!blocks.some(isHighlight)) {
-    return drawBlocks(ctx, blocks, assets, undefined, undefined, ink, darkPaper, images);
+    return drawBlocks(ctx, blocks, assets, undefined, undefined, ink, darkPaper, images, roughPx);
   }
 
   const { width, height } = ctx.canvas;
@@ -354,7 +363,7 @@ export function drawLayer(
   s.resetTransform();
   s.clearRect(0, 0, width, height);
   s.setTransform(ctx.getTransform());
-  drawBlocks(s, blocks, assets, undefined, undefined, ink, darkPaper, images);
+  drawBlocks(s, blocks, assets, undefined, undefined, ink, darkPaper, images, roughPx);
 
   ctx.save();
   ctx.resetTransform();

@@ -170,3 +170,62 @@ describe("formula drawing", () => {
     ]);
   });
 });
+
+describe("stroke drawing", () => {
+  // Outlines are built with Path2D, whose calls the fake only has to accept.
+  beforeAll(() =>
+    vi.stubGlobal(
+      "Path2D",
+      class {
+        constructor(readonly d?: string) {}
+        moveTo() {}
+        lineTo() {}
+        quadraticCurveTo() {}
+        closePath() {}
+      },
+    ),
+  );
+  afterAll(() => vi.unstubAllGlobals());
+
+  const stroke = (over: Record<string, unknown> = {}) =>
+    ({
+      type: "Stroke",
+      id: "ink",
+      points: [
+        { x: 0, y: 0, pressure: 0.5 },
+        { x: 10, y: 0, pressure: 0.5 },
+      ],
+      color: "#112233",
+      thickness: 2,
+      opacity: 1,
+      ...over,
+    }) as Block;
+
+  test("a stroke is its outline filled, and never stroked", () => {
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, stroke(), assets);
+    expect(calls).toEqual(["fill:#112233@1"]);
+  });
+
+  test("drawn rough, a stroke is a stroked polyline in its colour, not filled", () => {
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, stroke(), assets, undefined, false, false, undefined, 1);
+    expect(calls).toEqual(["stroke:#112233"]);
+  });
+
+  test("drawn rough, a shape's fill is still filled", () => {
+    const { ctx, calls } = recorder();
+    drawBlock(ctx, stroke({ fill: "#abcdef", fill_opacity: 0.5 }), assets, undefined, false, false, undefined, 1);
+    expect(calls).toEqual(["fill:#abcdef@0.5", "stroke:#112233"]);
+  });
+
+  test("drawBlocks and drawLayer pass the rough step on to their strokes", () => {
+    const blocks = recorder();
+    drawBlocks(blocks.ctx, [stroke()], assets, undefined, undefined, undefined, false, undefined, 1);
+    expect(blocks.calls).toEqual(["stroke:#112233"]);
+
+    const layer = recorder();
+    drawLayer(layer.ctx, [stroke()], assets, undefined, false, undefined, 1);
+    expect(layer.calls).toEqual(["stroke:#112233"]);
+  });
+});

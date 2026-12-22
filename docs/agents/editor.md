@@ -198,6 +198,12 @@ In WebKitGTK 2.54 on an Intel laptop, with a page of 3000 strokes of 50 points:
 - Canvas outlines are built straight into a `Path2D` (`strokeToPath2D`), not as
   SVG text that is parsed again: 160 ms instead of 430. Both come from one tracer
   (`traceOutline`), and both round to 0.01, so canvas and export match.
+- Thumbnails draw strokes as plain polylines (`strokeRough`, `roughInk` in
+  `RenderOptions`): under 10 ms a page instead of 85, which froze the page overview.
+  Thin lines come out paler than filled outlines, so they are widened a little.
+  The stored preview, scroll pages and export keep the full ink.
+- WebKitGTK has no `requestIdleCallback`; `whenIdle` waits for a painted frame
+  instead, so queued thumbnails do not run back to back.
 - Outlining or drawing thumbnails in a worker was not worth it: sending the page's
   blocks takes 65 ms of the main thread, a `Path2D` cannot be sent back, and
   the worker would outline every stroke a second time, which costs more energy.

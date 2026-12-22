@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createThumbQueue, depsKey } from "./thumbQueue.ts";
+import { createThumbQueue, depsKey, whenIdle } from "./thumbQueue.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -157,5 +157,47 @@ describe("depsKey", () => {
     expect(depsKey([1])).not.toBe(depsKey(["1"]));
     expect(depsKey(["a|b"])).not.toBe(depsKey(["a", "b"]));
     expect(depsKey([undefined])).not.toBe(depsKey([null]));
+  });
+});
+
+describe("whenIdle", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("waits for requestIdleCallback where the browser has it", () => {
+    const idle = vi.fn();
+    const frame = vi.fn();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("requestAnimationFrame", frame);
+    const run = vi.fn();
+    whenIdle(run);
+    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 200 });
+    expect(frame).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    idle.mock.calls[0][0]();
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("without requestIdleCallback, waits a frame, then a timer tick, so a frame is painted between jobs", async () => {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => frames.push(cb));
+    const run = vi.fn();
+    whenIdle(run);
+    expect(frames).toHaveLength(1);
+    expect(run).not.toHaveBeenCalled();
+    frames[0]();
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to a plain timer where there is no animation frame either", async () => {
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const run = vi.fn();
+    whenIdle(run);
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
   });
 });
