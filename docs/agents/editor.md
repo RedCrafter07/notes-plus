@@ -191,6 +191,22 @@ cut pages does the same for their tapes. Shares and embeds start with no
 treats a saved filter of exactly Stroke, Text and Image as all types, since
 it predates tape and formulas.
 
+### Performance choices that were measured
+
+In WebKitGTK 2.54 on an Intel laptop, with a page of 3000 strokes of 50 points:
+
+- Canvas outlines are built straight into a `Path2D` (`strokeToPath2D`), not as
+  SVG text that is parsed again: 160 ms instead of 430. Both come from one tracer
+  (`traceOutline`), and both round to 0.01, so canvas and export match.
+- Outlining or drawing thumbnails in a worker was not worth it: sending the page's
+  blocks takes 65 ms of the main thread, a `Path2D` cannot be sent back, and
+  the worker would outline every stroke a second time, which costs more energy.
+- Thinning the centre line before outlining changes the ink visibly and saves
+  little.
+- A canvas for the live stroke uses more than twice the GPU time of the SVG path.
+- Backdrop blur costs about 0.4 ms of GPU time a frame; each stacked full-size
+  canvas that is copied costs 1.5 to 2 ms.
+
 ## Straightening (`editor/straighten/`)
 
 Pure functions (no runes), tested with vitest; `lassoManager` only applies

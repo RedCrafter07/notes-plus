@@ -70,7 +70,7 @@ hand. *(Plugin loading over `rnplugin://` was verified on Fedora in `alpha.8`.)*
 - ✅ **Desktop integration** `[Linux]` — `.rnpf` MIME type (`application/x-rednotes-plus`), `.rnpp` plugin packages (`application/x-rednotes-plus-plugin`, unreleased), `.desktop` metadata, `file://` URI decoding in `handle_args.rs`, and single-instance handoff.
 - 🚧 **Pen input on WebKitGTK** `[Linux]` `(M)` — GTK motion compression is off, so a busy app no longer drops pen points *(unreleased)*. *Remaining:* Verify pressure, eraser end, barrel buttons, and `getCoalescedEvents` with a real tablet on X11 and Wayland. Document any WebKitGTK limitations in-app instead of failing silently.
 - 🚧 **Rendering performance on WebKitGTK** `[Linux]` `(M)` — Fractional display scaling (125% is drawn at 200%) was the main cause of lag on a KDE Wayland laptop; the README says to use 100% or 200%. *Remaining:* Make 125% usable. Profile a dense page (the "Lag" note) on Linux with and without GPU acceleration; decides how early Phase 7 off-main-thread / WebGPU work is needed.
-- 📋 **Lighter effects** `(S)` — A setting that turns off blur behind menus and bars, for slow or fractionally scaled screens. Measure first that it helps.
+- 💭 **Lighter effects** `(S)` — A setting that turns off blur behind menus and bars. Measured at about 0.4 ms of GPU time a frame on Intel graphics at 100% scale, so only worth it if a slower device or a 2x screen shows more.
 - 📋 **Window behaviour** `[Linux]` `(S)` — Verify custom title bar dragging and resizing under GNOME, KDE, and tiling compositors; pen window drag on Wayland (use compositor `start_dragging`, not cursor polling).
 - 📋 **Flatpak** `[Linux]` `(M)` — Single package for all distros; notebooks folder accessed via the file chooser portal or a granted folder.
 
@@ -185,7 +185,8 @@ Tackle these when a feature or benchmark demands them, not up front.
 - 📋 **Load pages lazily** `(L)` — Keep only visible pages' blocks in the frontend; needed for very large notes.
 - 📋 **Stroke-level history patches** `(M)` — Lighter undo; prerequisite for stroke-by-stroke sync merging.
 - 📋 **Raw note state** `(L)` — Replace deep `$state` proxies on block arrays with `$state.raw` (relying on the immutability rule everywhere) to remove proxy overhead permanently.
-- 📋 **Rendering off the main thread** `(M)` — Render thumbnails, previews, and exports in a Web Worker with `OffscreenCanvas`. If the live canvas hits a wall, move only the canvas to WebGPU inside Tauri (keeping Canvas 2D as fallback where WebKitGTK lags).
+- ✅ **Cheaper ink** — Outlines go straight into `Path2D`, the live stroke is outlined once a frame, and empty layers and an empty selection no longer copy a bitmap on every pan frame *(unreleased)*.
+- 💭 **Rendering off the main thread** `(L)` — Measured and set aside for thumbnails and outlines: copying a dense page to a worker costs about as much as it saves, and more energy (see `docs/agents/editor.md`). It pays only if the worker keeps its own copy of the page and draws the ink bitmap (about 230 ms on a dense page). If the live canvas hits a wall, move only the canvas to WebGPU inside Tauri (keeping Canvas 2D as fallback where WebKitGTK lags).
 
 ---
 
