@@ -30,6 +30,13 @@
     ];
   }
 
+  /**
+   * How long a page rests after an edit before its thumbnail is drawn again.
+   * Longer than the pauses between words, or writing with a page list open
+   * would draw and encode the whole page again every few strokes.
+   */
+  const EDIT_DELAY_MS = 1200;
+
   const same = (a: unknown[], b: unknown[]) =>
     a.length === b.length && a.every((x, i) => x === b[i]);
 </script>
@@ -93,7 +100,7 @@
         if (!cancelled) src = next;
       });
     };
-    const timer = untrack(() => src) ? setTimeout(render, 400) : undefined;
+    const timer = untrack(() => src) ? setTimeout(render, EDIT_DELAY_MS) : undefined;
     if (timer === undefined) render();
     return () => {
       cancelled = true;
